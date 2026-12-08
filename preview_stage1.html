@@ -401,6 +401,7 @@
         "tileset.png",
         "props.png",
         "hero_spritesheet.png",
+        "hero_ranged_spritesheet.png",
         "enemies.png",
         "vfx_slash.png",
         "projectiles.png",
@@ -428,6 +429,7 @@
         "tileset.png": "4 种 16×16 像素地面瓦片（草地/野花/营地暖土/迷雾草）",
         "props.png": "15 格 64×64 统一分辨率道具图集（实拍8帧篝火燃烧动画 + 松树/石矿/富铁矿/工作台 + 围墙/箭塔/火盆）",
         "hero_spritesheet.png": "PixelLab V3 四向主角图集（4行×16列 · 68×68/帧 · idle 8帧 + walk 8帧）",
+        "hero_ranged_spritesheet.png": "PixelLab 四向端枪身体图集（已收起垂落双臂，供连弩/三连炮胸前双手端持）",
         "enemies.png": "3 种黑夜怪物2帧动画（史莱姆/突袭影狼/夜魔Boss）",
         "vfx_slash.png": "Lv.1 大刀 3 帧白刃月牙剑气特效（32×32/帧）",
         "projectiles.png": "飞行弹药图集（16×16/帧 · 1:1像素对齐 · 青光弩箭 / 炎阳火弹 / 箭塔木箭）",
@@ -442,8 +444,8 @@
       const grid = document.getElementById("sheets-grid");
       imgNames.forEach((name) => {
         const hash = (manifest.asset_sha256 && manifest.asset_sha256[name]) || "";
-        const isSmall = name !== "hero_spritesheet.png" && name !== "props.png";
-        const imgClass = (name === "hero_spritesheet.png" || name === "props.png") ? "hero-sheet" : (isSmall ? "small-sheet" : "");
+        const isSmall = !["hero_spritesheet.png", "hero_ranged_spritesheet.png", "props.png"].includes(name);
+        const imgClass = ["hero_spritesheet.png", "hero_ranged_spritesheet.png", "props.png"].includes(name) ? "hero-sheet" : (isSmall ? "small-sheet" : "");
         const div = document.createElement("div");
         div.className = "sheet-item";
         div.innerHTML = `
@@ -1148,13 +1150,16 @@
         const grips = weapon.compiled_grip_hands || [piv];
         const gripWorlds = grips.map((pt) => gripToWorld(pt, piv, sock.socketX, sock.socketY, wRot, sock.facingLeft));
 
+        const useRangedBody = (weapon.mode !== "melee") || activeAttack || previewAttack;
+        const heroSheetName = useRangedBody ? "hero_ranged_spritesheet.png" : "hero_spritesheet.png";
+
         const drawHero = () => {
           rctx.save();
           if (frameSpec.tint === "hurt_red") {
             rctx.filter = "sepia(1) saturate(6) hue-rotate(-30deg) brightness(1.15)";
           }
           rctx.drawImage(
-            imgs["hero_spritesheet.png"],
+            imgs[heroSheetName],
             frameSpec.col * fw,
             dirSpec.row * fh,
             fw,
@@ -1169,7 +1174,7 @@
 
         const drawWeapon = () => {
           // Off-hand articulated support arm behind ranged weapon
-          if (!dirSpec.weapon_behind_hero && gripWorlds.length > 1) {
+          if (!dirSpec.weapon_behind_hero && useRangedBody && gripWorlds.length > 1) {
             drawPixelArm(sock.shoulderSupport.x, sock.shoulderSupport.y, gripWorlds[1].x, gripWorlds[1].y, false);
           }
 
@@ -1188,10 +1193,19 @@
             wSz * HERO_ZOOM,
             wSz * HERO_ZOOM
           );
+          if (!useRangedBody) {
+            const gx = Math.round(grips[0].x - piv.x) * HERO_ZOOM;
+            const gy = Math.round(grips[0].y - piv.y) * HERO_ZOOM;
+            rctx.fillStyle = "#1c1412";
+            rctx.fillRect(gx - HERO_ZOOM, gy - 2 * HERO_ZOOM, 2 * HERO_ZOOM, 3 * HERO_ZOOM);
+            rctx.fillRect(gx - 2 * HERO_ZOOM, gy - HERO_ZOOM, 4 * HERO_ZOOM, HERO_ZOOM);
+            rctx.fillStyle = "#eab38f";
+            rctx.fillRect(gx - HERO_ZOOM, gy - HERO_ZOOM, 2 * HERO_ZOOM, HERO_ZOOM);
+          }
           rctx.restore();
 
           // Primary articulated pixel arm (with white cloth forearm bandage) reaching handle grip
-          if (!dirSpec.weapon_behind_hero) {
+          if (!dirSpec.weapon_behind_hero && useRangedBody) {
             drawPixelArm(sock.shoulderPrimary.x, sock.shoulderPrimary.y, gripWorlds[0].x, gripWorlds[0].y, true);
           }
         };

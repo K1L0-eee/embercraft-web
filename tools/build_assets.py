@@ -773,6 +773,72 @@ def build_hero_spritesheet(rig: dict[str, Any]) -> PixelCanvas:
     return sheet
 
 
+def build_hero_ranged_spritesheet(hero_atlas: PixelCanvas, rig: dict[str, Any]) -> PixelCanvas:
+    """Create a tucked-arm hero torso atlas by erasing dangling hands/bandages for 2-hand chest aiming."""
+    fw, fh = rig["frame_width"], rig["frame_height"]
+    cols = hero_atlas.width // fw
+    out = PixelCanvas(hero_atlas.width, hero_atlas.height)
+    out.buf[:] = hero_atlas.buf
+
+    def is_bandage_gray(r: int, g: int, b: int, a: int) -> bool:
+        return a >= 128 and max(r, g, b) >= 108 and (max(r, g, b) - min(r, g, b)) <= 24
+
+    def is_skin_tone(r: int, g: int, b: int, a: int) -> bool:
+        return a >= 128 and r >= 165 and g >= 95 and b >= 55 and (r - b) >= 35 and g < 210
+
+    def is_cloak_or_tunic(r: int, g: int, b: int, a: int) -> bool:
+        return a >= 128 and not is_bandage_gray(r, g, b, a) and not is_skin_tone(r, g, b, a) and max(r, g, b) >= 65
+
+    for row in (0, 2, 3):  # south, east, west (north has cloak over arms)
+        for col in range(cols):
+            ox, oy = col * fw, row * fh
+            flagged: set[tuple[int, int]] = set()
+            for ly in range(34, 46):
+                x_start = 18 if row == 0 else 14
+                x_end = 50 if row == 0 else 54
+                for lx in range(x_start, x_end):
+                    if row == 0 and 29 <= lx <= 38:
+                        continue  # preserve center tunic & belt buckle on south
+                    if row == 0 and (lx < 21 or lx > 46):
+                        continue  # preserve outer cloak edges on south
+                    idx = ((oy + ly) * hero_atlas.width + (ox + lx)) * 4
+                    r, g, b, a = hero_atlas.buf[idx : idx + 4]
+                    if is_bandage_gray(r, g, b, a) or is_skin_tone(r, g, b, a):
+                        flagged.add((lx, ly))
+
+            # Also clear hanging 1px dark hand outline directly beneath/beside flagged hands
+            extra_outline: set[tuple[int, int]] = set()
+            for lx, ly in flagged:
+                if ly < 39:
+                    continue
+                for dx, dy in ((-1, 0), (1, 0), (0, 1)):
+                    nx, ny = lx + dx, ly + dy
+                    if (nx, ny) not in flagged and 39 <= ny <= 45:
+                        nidx = ((oy + ny) * hero_atlas.width + (ox + nx)) * 4
+                        nr, ng, nb, na = hero_atlas.buf[nidx : nidx + 4]
+                        if na >= 128 and max(nr, ng, nb) < 55:
+                            extra_outline.add((nx, ny))
+            flagged |= extra_outline
+
+            for lx, ly in flagged:
+                replacement = (108, 92, 68, 255)
+                found = False
+                for dist in range(1, 9):
+                    for dx, dy in ((0, -dist), (-dist, 0), (dist, 0), (0, dist)):
+                        nx, ny = lx + dx, ly + dy
+                        if 14 <= nx < fw - 14 and 24 <= ny < fh - 14 and (nx, ny) not in flagged:
+                            nidx = ((oy + ny) * hero_atlas.width + (ox + nx)) * 4
+                            nr, ng, nb, na = hero_atlas.buf[nidx : nidx + 4]
+                            if is_cloak_or_tunic(nr, ng, nb, na):
+                                replacement = (nr, ng, nb, 255)
+                                found = True
+                                break
+                    if found:
+                        break
+                out.set_px(ox + lx, oy + ly, replacement)
+    return out
+
+
 def build_vfx_slash() -> PixelCanvas:
     """3-frame 32x32 crisp white-silver crescent blade slash VFX."""
     cs = 32
@@ -1069,10 +1135,12 @@ def build_all() -> int:
         return 1
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    hero_sheet = build_hero_spritesheet(rig_spec)
     png_targets = {
         "tileset.png": build_tileset(scene_spec["tile_size"]),
         "props.png": build_props(scene_spec),
-        "hero_spritesheet.png": build_hero_spritesheet(rig_spec),
+        "hero_spritesheet.png": hero_sheet,
+        "hero_ranged_spritesheet.png": build_hero_ranged_spritesheet(hero_sheet, rig_spec),
         "enemies.png": build_enemies(),
         "vfx_slash.png": build_vfx_slash(),
         "projectiles.png": build_projectiles(),

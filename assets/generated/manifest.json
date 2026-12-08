@@ -15,6 +15,7 @@
   },
   "asset_sha256": {
     "enemies.png": "8ad42424b3a14733cddb5734b562da2b244cee9b0e30256d8018c55c3d6f5794",
+    "hero_ranged_spritesheet.png": "607effae21c2421e591d37c0368cbd812fd4ea8cfc4afb03b45acef0dbf9257b",
     "hero_spritesheet.png": "19c99b1f84818fe4523adc32565213573588a10bed0541208ed8dec0cb09ed4a",
     "icons.png": "a3439b70eb45f907637f06f13dd5d6ac2aa07e6d71e54c3fd2c54752949234b1",
     "projectiles.png": "2a03e4808485361d0b250e07dc6c8ca3cbe581dc483df57c2088142c8e460053",
