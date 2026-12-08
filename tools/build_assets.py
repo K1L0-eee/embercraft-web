@@ -166,13 +166,25 @@ def validate_rig_spec(spec: dict[str, Any]) -> list[str]:
     if not weapons:
         errs.append("character_rig.weapons must not be empty")
     for wid, w in weapons.items():
-        cs = w.get("cell_size", 0)
+        ss = w.get("source_size", w.get("cell_size", 0))
         piv = w.get("pivot", {})
         px, py = piv.get("x", -1), piv.get("y", -1)
-        if cs <= 0 or not (0 <= px <= cs and 0 <= py <= cs):
-            errs.append(f"character_rig.weapons.{wid}.pivot=({px},{py}) out of cell_size={cs}")
-        if not isinstance(w.get("cell_index"), int) or w["cell_index"] < 0:
-            errs.append(f"character_rig.weapons.{wid}.cell_index must be >= 0")
+        if ss <= 0 or not (0 <= px <= ss and 0 <= py <= ss):
+            errs.append(f"character_rig.weapons.{wid}.pivot=({px},{py}) out of source_size={ss}")
+        muz = w.get("muzzle", {})
+        mx, my = muz.get("x", -1), muz.get("y", -1)
+        if not (0 <= mx <= ss and 0 <= my <= ss):
+            errs.append(f"character_rig.weapons.{wid}.muzzle=({mx},{my}) out of source_size={ss}")
+        ctype = w.get("consume_type")
+        if ctype not in ("durability", "ammo"):
+            errs.append(f"character_rig.weapons.{wid}.consume_type='{ctype}' must be 'durability' or 'ammo'")
+        if ctype == "durability" and w.get("max_durability", 0) <= 0:
+            errs.append(f"character_rig.weapons.{wid}.max_durability must be > 0")
+        if ctype == "ammo" and w.get("initial_ammo", 0) <= 0:
+            errs.append(f"character_rig.weapons.{wid}.initial_ammo must be > 0")
+        src_rel = w.get("pixellab_source")
+        if not src_rel or not (ROOT / src_rel).is_file():
+            errs.append(f"character_rig.weapons.{wid}.pixellab_source missing on disk: {src_rel}")
     return errs
 
 
@@ -446,36 +458,95 @@ def build_hero_spritesheet(rig: dict[str, Any]) -> PixelCanvas:
     return sheet
 
 
-def build_weapons() -> PixelCanvas:
+def build_vfx_slash() -> PixelCanvas:
+    """3-frame 32x32 crisp white-silver crescent blade slash VFX."""
+    cs = 32
+    sheet = PixelCanvas(cs * 3, cs)
+    angles_per_frame = [
+        (-1.15, -0.10, (226, 232, 240, 220), (255, 255, 255, 255)),
+        (-0.85,  0.75, (203, 213, 225, 235), (255, 255, 255, 255)),
+        ( 0.05,  1.15, (148, 163, 184, 190), (241, 245, 249, 235)),
+    ]
+    cx, cy = 8, 16
+    for idx, (a0, a1, outer_col, inner_col) in enumerate(angles_per_frame):
+        f = PixelCanvas(cs, cs)
+        steps = 64
+        for s in range(steps + 1):
+            t = s / steps
+            ang = a0 + (a1 - a0) * t
+            thickness = 3.2 if idx == 1 else 2.4
+            for r_off in (-thickness, -1.2, 0.0, 1.2):
+                rad = 18.0 + r_off
+                px = round(cx + math.cos(ang) * rad)
+                py = round(cy + math.sin(ang) * rad)
+                col = inner_col if abs(r_off) < 1.3 and 0.15 < t < 0.92 else outer_col
+                f.set_px(px, py, col)
+        # Steel glint sparks along arc
+        mid_ang = (a0 + a1) * 0.5
+        sx = round(cx + math.cos(mid_ang) * 21)
+        sy = round(cy + math.sin(mid_ang) * 21)
+        f.set_px(sx, sy, (255, 255, 255, 255))
+        f.set_px(sx + 1, sy - 1, (186, 230, 253, 220))
+        sheet.blit(f, idx * cs, 0)
+    return sheet
+
+
+def build_projectiles() -> PixelCanvas:
+    """3 projectile cells (24x24 each): 0=cyan bolt, 1=ember shell, 2=turret arrow."""
     cs = 24
     sheet = PixelCanvas(cs * 3, cs)
 
-    # 0: Broad Blade (pivot ~ 5, 16)
-    w0 = PixelCanvas(cs, cs)
-    w0.line(4, 17, 7, 14, (120, 72, 34, 255))
-    w0.line(5, 13, 9, 17, (217, 119, 6, 255))
-    w0.line(8, 14, 19, 3, (226, 232, 240, 255))
-    w0.line(9, 15, 20, 4, (148, 163, 184, 255))
-    w0.line(7, 13, 17, 3, (248, 250, 252, 255))
-    sheet.blit(w0, 0, 0)
+    # Cell 0: Glowing Cyan Lightning Bolt (for Lv.2 Crossbow)
+    p0 = PixelCanvas(cs, cs)
+    p0.rect(4, 11, 13, 2, (14, 165, 233, 255))
+    p0.rect(6, 11, 11, 2, (103, 232, 249, 255))
+    p0.line(16, 9, 20, 11, (224, 242, 254, 255))
+    p0.line(16, 14, 20, 12, (224, 242, 254, 255))
+    p0.rect(17, 11, 4, 2, (255, 255, 255, 255))
+    p0.line(3, 9, 6, 11, (56, 189, 248, 255))
+    p0.line(3, 14, 6, 12, (56, 189, 248, 255))
+    sheet.blit(p0, 0, 0)
 
-    # 1: Demon Crossbow (pivot ~ 6, 12)
-    w1 = PixelCanvas(cs, cs)
-    w1.rect(4, 11, 13, 3, (124, 82, 41, 255))
-    w1.rect(14, 7, 2, 11, (71, 85, 105, 255))
-    w1.line(15, 7, 10, 12, (203, 213, 225, 255))
-    w1.line(15, 17, 10, 12, (203, 213, 225, 255))
-    w1.rect(16, 11, 6, 2, (56, 189, 248, 255))
-    sheet.blit(w1, cs, 0)
+    # Cell 1: Glowing Ember Shell (for Lv.3 Sun Cannon)
+    p1 = PixelCanvas(cs, cs)
+    p1.circle(12, 12, 5.2, (234, 88, 12, 255))
+    p1.circle(13, 12, 3.8, (249, 115, 22, 255))
+    p1.circle(14, 12, 2.2, (254, 240, 138, 255))
+    p1.rect(4, 11, 5, 2, (251, 146, 60, 210))
+    p1.set_px(3, 10, (253, 224, 71, 200))
+    p1.set_px(3, 13, (253, 224, 71, 200))
+    sheet.blit(p1, cs, 0)
 
-    # 2: Sun Triple Cannon (pivot ~ 6, 12)
-    w2 = PixelCanvas(cs, cs)
-    w2.rect(4, 10, 14, 5, (71, 85, 105, 255))
-    w2.rect(6, 9, 9, 2, (245, 158, 11, 255))
-    w2.rect(17, 9, 4, 2, (249, 115, 22, 255))
-    w2.rect(17, 12, 5, 2, (253, 224, 71, 255))
-    w2.rect(17, 15, 4, 2, (249, 115, 22, 255))
-    sheet.blit(w2, cs * 2, 0)
+    # Cell 2: Wooden Turret Arrow
+    p2 = PixelCanvas(cs, cs)
+    p2.rect(5, 11, 12, 2, (161, 98, 7, 255))
+    p2.rect(16, 10, 4, 4, (226, 232, 240, 255))
+    p2.set_px(20, 11, (255, 255, 255, 255))
+    p2.set_px(20, 12, (255, 255, 255, 255))
+    p2.rect(4, 9, 3, 2, (239, 68, 68, 255))
+    p2.rect(4, 13, 3, 2, (239, 68, 68, 255))
+    sheet.blit(p2, cs * 2, 0)
+    return sheet
+
+
+def build_vfx_hit() -> PixelCanvas:
+    """3 impact burst cells (24x24): 0=cyan electric, 1=ember explosion, 2=steel blade spark."""
+    cs = 24
+    sheet = PixelCanvas(cs * 3, cs)
+
+    palettes = [
+        ((56, 189, 248, 240), (224, 242, 254, 255)),   # 0: cyan bolt impact
+        ((234, 88, 12, 240), (254, 240, 138, 255)),    # 1: ember blast
+        ((203, 213, 225, 235), (255, 255, 255, 255)),  # 2: white steel hit
+    ]
+    for idx, (outer, core) in enumerate(palettes):
+        c = PixelCanvas(cs, cs)
+        c.circle(12, 12, 5.5, outer)
+        c.circle(12, 12, 2.8, core)
+        for dx, dy in [(-8, -6), (8, -6), (-8, 6), (8, 6), (0, -9), (0, 9), (-9, 0), (9, 0)]:
+            c.line(12 + dx // 2, 12 + dy // 2, 12 + dx, 12 + dy, outer)
+            c.set_px(12 + dx, 12 + dy, core)
+        sheet.blit(c, idx * cs, 0)
     return sheet
 
 
@@ -545,11 +616,21 @@ def build_all() -> int:
         "tileset.png": build_tileset(scene_spec["tile_size"]),
         "props.png": build_props(),
         "hero_spritesheet.png": build_hero_spritesheet(rig_spec),
-        "weapons.png": build_weapons(),
         "enemies.png": build_enemies(),
+        "vfx_slash.png": build_vfx_slash(),
+        "projectiles.png": build_projectiles(),
+        "vfx_hit.png": build_vfx_hit(),
     }
+    generated_files = list(png_targets.keys())
     for fname, canvas in png_targets.items():
         canvas.write_png(OUT_DIR / fname)
+
+    # Copy imported PixelLab weapon PNGs deterministically into assets/generated/
+    for _wid, w in rig_spec["weapons"].items():
+        src = ROOT / w["pixellab_source"]
+        dst_name = w["source_file"]
+        (OUT_DIR / dst_name).write_bytes(src.read_bytes())
+        generated_files.append(dst_name)
 
     scene_out = OUT_DIR / "scene_compiled.json"
     rig_out = OUT_DIR / "rig_compiled.json"
@@ -557,7 +638,7 @@ def build_all() -> int:
     rig_out.write_text(json.dumps(rig_spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     manifest = {
-        "schema_version": 1,
+        "schema_version": 2,
         "counts": {
             "rings": len(compiled_scene["fog_progression"]["rings"]),
             "nodes": len(compiled_scene["nodes"]),
@@ -568,7 +649,7 @@ def build_all() -> int:
             "scene_spec.json": _sha256(scene_path),
             "character_rig.json": _sha256(rig_path),
         },
-        "asset_sha256": {fname: _sha256(OUT_DIR / fname) for fname in sorted(png_targets)},
+        "asset_sha256": {fname: _sha256(OUT_DIR / fname) for fname in sorted(set(generated_files))},
     }
     manifest_out = OUT_DIR / "manifest.json"
     manifest_out.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")

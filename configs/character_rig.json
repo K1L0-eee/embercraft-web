@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "frame_width": 24,
   "frame_height": 24,
   "states": {
@@ -28,9 +28,9 @@
       "fps": 12,
       "loop": true,
       "frames": [
-        { "col": 0, "hand_socket": { "x": 15, "y": 12, "angle_offset_deg": -38 } },
-        { "col": 1, "hand_socket": { "x": 18, "y": 13, "angle_offset_deg": 18 } },
-        { "col": 2, "hand_socket": { "x": 17, "y": 15, "angle_offset_deg": 42 } }
+        { "col": 0, "hand_socket": { "x": 15, "y": 12, "angle_offset_deg": -42 } },
+        { "col": 1, "hand_socket": { "x": 18, "y": 13, "angle_offset_deg": 20 } },
+        { "col": 2, "hand_socket": { "x": 17, "y": 15, "angle_offset_deg": 48 } }
       ]
     },
     "hurt": {
@@ -46,24 +46,50 @@
   "weapons": {
     "broad_blade": {
       "name": "Lv.1 铁血大刀",
-      "cell_index": 0,
-      "cell_size": 24,
-      "pivot": { "x": 5, "y": 16 },
-      "mode": "melee"
+      "source_file": "weapon_broad_blade.png",
+      "pixellab_source": "assets/pixellab/weapons/broad_blade.png",
+      "source_size": 256,
+      "render_size": 28,
+      "pivot": { "x": 50, "y": 128 },
+      "muzzle": { "x": 236, "y": 128 },
+      "mode": "melee",
+      "consume_type": "durability",
+      "max_durability": 45,
+      "cost_per_use": 1,
+      "slash_vfx": "vfx_slash.png",
+      "impact_cell": 2
     },
     "crossbow": {
       "name": "Lv.2 猎魔连弩",
-      "cell_index": 1,
-      "cell_size": 24,
-      "pivot": { "x": 6, "y": 12 },
-      "mode": "ranged"
+      "source_file": "weapon_crossbow.png",
+      "pixellab_source": "assets/pixellab/weapons/crossbow.png",
+      "source_size": 256,
+      "render_size": 30,
+      "pivot": { "x": 96, "y": 134 },
+      "muzzle": { "x": 244, "y": 114 },
+      "mode": "ranged",
+      "consume_type": "ammo",
+      "ammo_id": "bolt",
+      "ammo_name": "雷光弩箭",
+      "initial_ammo": 20,
+      "projectile_cell": 0,
+      "impact_cell": 0
     },
     "sun_cannon": {
       "name": "Lv.3 炎阳三连炮",
-      "cell_index": 2,
-      "cell_size": 24,
-      "pivot": { "x": 6, "y": 12 },
-      "mode": "spread"
+      "source_file": "weapon_sun_cannon.png",
+      "pixellab_source": "assets/pixellab/weapons/sun_cannon.png",
+      "source_size": 256,
+      "render_size": 28,
+      "pivot": { "x": 66, "y": 160 },
+      "muzzle": { "x": 242, "y": 116 },
+      "mode": "spread",
+      "consume_type": "ammo",
+      "ammo_id": "ember_shell",
+      "ammo_name": "炎阳火弹",
+      "initial_ammo": 18,
+      "projectile_cell": 1,
+      "impact_cell": 1
     }
   }
 }

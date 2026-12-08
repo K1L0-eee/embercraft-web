@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "counts": {
     "rings": 3,
     "nodes": 64,
@@ -8,13 +8,18 @@
   },
   "source_sha256": {
     "scene_spec.json": "aff26f18c4fb7772fe050c8caf7f1d34270c65b92f67b97789248a1ac82776dd",
-    "character_rig.json": "4827c9bc03b1c09dc5b93480dbd34e2a22c86677e88315e835a21b90f86afdd9"
+    "character_rig.json": "20e3395d5ee674cbfa725094a43b255774bbac77267e46134b95787671e24089"
   },
   "asset_sha256": {
     "enemies.png": "8ad42424b3a14733cddb5734b562da2b244cee9b0e30256d8018c55c3d6f5794",
     "hero_spritesheet.png": "5027c0b30ff5e50755b1577c3ed16ce8583b785f57c62e42bd61f56dcf1076a5",
+    "projectiles.png": "ac85bcb65d90e8bd85d2f5769b80f8241179fa270fb89347afd90ee91cb7bece",
     "props.png": "5afd70919db41e6bc2a5c8e90427a9cffbb36d00067ddc3037bbd193893e52e2",
     "tileset.png": "a30e0c92917f30e8e13ee9485d152b240910cfb2c2b344d6ab6c011a0c6a8687",
-    "weapons.png": "d50488645e29674807b8ef2aaafd7388867e404b733da95aa9796dc4c8a6317d"
+    "vfx_hit.png": "9c33db9a7a55a53e431c95bd479744b04fed5b0772e00001375b99c0494144be",
+    "vfx_slash.png": "29074afeddc0c4bcbf1611c2e5d9d929038f4b0562acd9e81c4d53a13b82e33a",
+    "weapon_broad_blade.png": "d908be3a8b05252120b6019782903d9571aad07778fa8926a489b1d5a3ad95c8",
+    "weapon_crossbow.png": "36f446489decc7af12a45322ade46c7e1be7c2810962c26136758e9ff68d4487",
+    "weapon_sun_cannon.png": "c1294d218a6fc091ef53473215b3f772f55d0a3e7e02ca5618a305aeeae6e77c"
   }
 }

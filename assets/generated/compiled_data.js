@@ -4275,7 +4275,7 @@ window.EMBERCRAFT_ASSETS = {
     ]
   },
   "rig": {
-    "schema_version": 1,
+    "schema_version": 2,
     "frame_width": 24,
     "frame_height": 24,
     "states": {
@@ -4351,7 +4351,7 @@ window.EMBERCRAFT_ASSETS = {
             "hand_socket": {
               "x": 15,
               "y": 12,
-              "angle_offset_deg": -38
+              "angle_offset_deg": -42
             }
           },
           {
@@ -4359,7 +4359,7 @@ window.EMBERCRAFT_ASSETS = {
             "hand_socket": {
               "x": 18,
               "y": 13,
-              "angle_offset_deg": 18
+              "angle_offset_deg": 20
             }
           },
           {
@@ -4367,7 +4367,7 @@ window.EMBERCRAFT_ASSETS = {
             "hand_socket": {
               "x": 17,
               "y": 15,
-              "angle_offset_deg": 42
+              "angle_offset_deg": 48
             }
           }
         ]
@@ -4399,38 +4399,73 @@ window.EMBERCRAFT_ASSETS = {
     "weapons": {
       "broad_blade": {
         "name": "Lv.1 铁血大刀",
-        "cell_index": 0,
-        "cell_size": 24,
+        "source_file": "weapon_broad_blade.png",
+        "pixellab_source": "assets/pixellab/weapons/broad_blade.png",
+        "source_size": 256,
+        "render_size": 28,
         "pivot": {
-          "x": 5,
-          "y": 16
+          "x": 50,
+          "y": 128
         },
-        "mode": "melee"
+        "muzzle": {
+          "x": 236,
+          "y": 128
+        },
+        "mode": "melee",
+        "consume_type": "durability",
+        "max_durability": 45,
+        "cost_per_use": 1,
+        "slash_vfx": "vfx_slash.png",
+        "impact_cell": 2
       },
       "crossbow": {
         "name": "Lv.2 猎魔连弩",
-        "cell_index": 1,
-        "cell_size": 24,
+        "source_file": "weapon_crossbow.png",
+        "pixellab_source": "assets/pixellab/weapons/crossbow.png",
+        "source_size": 256,
+        "render_size": 30,
         "pivot": {
-          "x": 6,
-          "y": 12
+          "x": 96,
+          "y": 134
         },
-        "mode": "ranged"
+        "muzzle": {
+          "x": 244,
+          "y": 114
+        },
+        "mode": "ranged",
+        "consume_type": "ammo",
+        "ammo_id": "bolt",
+        "ammo_name": "雷光弩箭",
+        "initial_ammo": 20,
+        "projectile_cell": 0,
+        "impact_cell": 0
       },
       "sun_cannon": {
         "name": "Lv.3 炎阳三连炮",
-        "cell_index": 2,
-        "cell_size": 24,
+        "source_file": "weapon_sun_cannon.png",
+        "pixellab_source": "assets/pixellab/weapons/sun_cannon.png",
+        "source_size": 256,
+        "render_size": 28,
         "pivot": {
-          "x": 6,
-          "y": 12
+          "x": 66,
+          "y": 160
         },
-        "mode": "spread"
+        "muzzle": {
+          "x": 242,
+          "y": 116
+        },
+        "mode": "spread",
+        "consume_type": "ammo",
+        "ammo_id": "ember_shell",
+        "ammo_name": "炎阳火弹",
+        "initial_ammo": 18,
+        "projectile_cell": 1,
+        "impact_cell": 1
       }
     }
   },
   "manifest": {
-    "schema_version": 1,
+    "schema_version": 2,
     "counts": {
       "rings": 3,
       "nodes": 64,
@@ -4439,14 +4474,19 @@ window.EMBERCRAFT_ASSETS = {
     },
     "source_sha256": {
       "scene_spec.json": "aff26f18c4fb7772fe050c8caf7f1d34270c65b92f67b97789248a1ac82776dd",
-      "character_rig.json": "4827c9bc03b1c09dc5b93480dbd34e2a22c86677e88315e835a21b90f86afdd9"
+      "character_rig.json": "20e3395d5ee674cbfa725094a43b255774bbac77267e46134b95787671e24089"
     },
     "asset_sha256": {
       "enemies.png": "8ad42424b3a14733cddb5734b562da2b244cee9b0e30256d8018c55c3d6f5794",
       "hero_spritesheet.png": "5027c0b30ff5e50755b1577c3ed16ce8583b785f57c62e42bd61f56dcf1076a5",
+      "projectiles.png": "ac85bcb65d90e8bd85d2f5769b80f8241179fa270fb89347afd90ee91cb7bece",
       "props.png": "5afd70919db41e6bc2a5c8e90427a9cffbb36d00067ddc3037bbd193893e52e2",
       "tileset.png": "a30e0c92917f30e8e13ee9485d152b240910cfb2c2b344d6ab6c011a0c6a8687",
-      "weapons.png": "d50488645e29674807b8ef2aaafd7388867e404b733da95aa9796dc4c8a6317d"
+      "vfx_hit.png": "9c33db9a7a55a53e431c95bd479744b04fed5b0772e00001375b99c0494144be",
+      "vfx_slash.png": "29074afeddc0c4bcbf1611c2e5d9d929038f4b0562acd9e81c4d53a13b82e33a",
+      "weapon_broad_blade.png": "d908be3a8b05252120b6019782903d9571aad07778fa8926a489b1d5a3ad95c8",
+      "weapon_crossbow.png": "36f446489decc7af12a45322ade46c7e1be7c2810962c26136758e9ff68d4487",
+      "weapon_sun_cannon.png": "c1294d218a6fc091ef53473215b3f772f55d0a3e7e02ca5618a305aeeae6e77c"
     }
   }
 };
