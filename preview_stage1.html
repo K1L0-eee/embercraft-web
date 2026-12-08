@@ -292,12 +292,6 @@
         <button class="btn" id="btn-brazier">🔥 模拟外围放火盆（+75px 暖光）</button>
       </div>
 
-      <div class="controls">
-        <button class="btn active-emerald" data-fire="1">🔥 篝火一级亮（100%）</button>
-        <button class="btn" data-fire="2">🔥 篝火二级亮（78%）</button>
-        <button class="btn" data-fire="3">🔥 篝火三级亮（52%·濒灭）</button>
-      </div>
-
       <div class="canvas-wrap">
         <canvas id="scene-canvas" width="480" height="480"></canvas>
       </div>
@@ -428,7 +422,7 @@
       /* Populate bottom sheet inspection cards */
       const descMap = {
         "tileset.png": "4 种 16×16 像素地面瓦片（草地/野花/营地暖土/迷雾草）",
-        "props.png": "11 格 64×64 统一分辨率道具图集（实拍降采样：营火三档/松树/石矿/富铁矿/工作台 + 围墙/箭塔/火盆）",
+        "props.png": "15 格 64×64 统一分辨率道具图集（实拍8帧篝火燃烧动画 + 松树/石矿/富铁矿/工作台 + 围墙/箭塔/火盆）",
         "hero_spritesheet.png": "PixelLab V3 四向主角图集（4行×16列 · 68×68/帧 · idle 8帧 + walk 8帧）",
         "enemies.png": "3 种黑夜怪物2帧动画（史莱姆/突袭影狼/夜魔Boss）",
         "vfx_slash.png": "Lv.1 大刀 3 帧白刃月牙剑气特效（32×32/帧）",
@@ -462,7 +456,6 @@
       let currentDay = 1;
       let currentPhase = "day";
       let brazierActive = false;
-      let campfireLevel = 1;
 
       document.querySelectorAll("[data-day]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -475,13 +468,6 @@
         btn.addEventListener("click", () => {
           currentPhase = btn.dataset.phase;
           document.querySelectorAll("[data-phase]").forEach((b) => b.classList.toggle("active-indigo", b === btn));
-        });
-      });
-
-      document.querySelectorAll("[data-fire]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          campfireLevel = Number(btn.dataset.fire);
-          document.querySelectorAll("[data-fire]").forEach((b) => b.classList.toggle("active-emerald", b === btn));
         });
       });
 
@@ -749,12 +735,11 @@
           }
         }
 
-        /* 2. Compute live circular safe radius (with 3-tier Don't Starve campfire decay) */
+        /* 2. Compute live circular safe radius (always-bright MVP campfire) */
         const ring = scene.fog_progression.rings.find((r) => r.day === currentDay);
         const baseR = ring.radius;
         const mult = currentPhase === "night" ? scene.fog_progression.night_shrink_ratio : (currentPhase === "dusk" ? 0.90 : 1.0);
-        const fireLvSpec = (scene.campfire_levels && scene.campfire_levels[String(campfireLevel)]) || { radius_ratio: 1.0, cell: 0 };
-        const liveR = Math.round(baseR * mult * fireLvSpec.radius_ratio + Math.sin(tSec * 3.5) * 2);
+        const liveR = Math.round(baseR * mult + Math.sin(tSec * 3.5) * 2);
         const cx = scene.campfire.x;
         const cy = scene.campfire.y;
         const wb = scene.workbench || { x: cx - 44, y: cy - 12 };
@@ -763,12 +748,13 @@
         const brazierR = scene.fog_progression.brazier_light_bonus;
         const cs = scene.prop_cell_size || 64;
         const cells = scene.prop_cells || {
-          campfire_lv1: 0, campfire_lv1_flicker: 1, campfire_lv2: 2, campfire_lv3: 3,
-          tree: 4, stone: 5, rich_ore: 6, workbench: 7, wall: 8, turret: 9, brazier: 10
+          campfire_start: 0, campfire_frames: 8,
+          tree: 8, stone: 9, rich_ore: 10, workbench: 11, wall: 12, turret: 13, brazier: 14
         };
+        const cfAnim = scene.campfire_anim || { start_cell: 0, frames: 8, fps: 10 };
         const propDraw = cs * scale; // 64 * 0.5 = 32px unified with 34px hero!
 
-        /* 3. Depth-sorted resource nodes, campfire, workbench, hero & optional brazier */
+        /* 3. Depth-sorted resource nodes, 8-frame campfire, workbench, hero & optional brazier */
         let visibleCount = 0;
         let fogCount = 0;
         const drawables = [];
@@ -785,9 +771,7 @@
           });
         });
 
-        const fireCell = campfireLevel === 1
-          ? (Math.floor(tSec * 6) % 2 === 0 ? cells.campfire_lv1 : cells.campfire_lv1_flicker)
-          : fireLvSpec.cell;
+        const fireCell = cfAnim.start_cell + (Math.floor(tSec * cfAnim.fps) % cfAnim.frames);
         drawables.push({
           y: cy,
           draw: () => sctx.drawImage(propImg, fireCell * cs, 0, cs, cs, cx * scale - propDraw / 2, cy * scale - propDraw + 2, propDraw, propDraw)

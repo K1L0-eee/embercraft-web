@@ -1,21 +1,19 @@
 window.EMBERCRAFT_ASSETS = {
   "scene": {
-    "schema_version": 2,
+    "schema_version": 3,
     "world_size": 960,
     "tile_size": 16,
     "prop_cell_size": 64,
     "prop_cells": {
-      "campfire_lv1": 0,
-      "campfire_lv1_flicker": 1,
-      "campfire_lv2": 2,
-      "campfire_lv3": 3,
-      "tree": 4,
-      "stone": 5,
-      "rich_ore": 6,
-      "workbench": 7,
-      "wall": 8,
-      "turret": 9,
-      "brazier": 10
+      "campfire_start": 0,
+      "campfire_frames": 8,
+      "tree": 8,
+      "stone": 9,
+      "rich_ore": 10,
+      "workbench": 11,
+      "wall": 12,
+      "turret": 13,
+      "brazier": 14
     },
     "campfire": {
       "x": 480,
@@ -27,22 +25,11 @@ window.EMBERCRAFT_ASSETS = {
       "x": 436,
       "y": 468
     },
-    "campfire_levels": {
-      "1": {
-        "label": "一级亮（最亮）",
-        "radius_ratio": 1.0,
-        "cell": 0
-      },
-      "2": {
-        "label": "二级亮（中等）",
-        "radius_ratio": 0.78,
-        "cell": 2
-      },
-      "3": {
-        "label": "三级亮（最暗·濒灭）",
-        "radius_ratio": 0.52,
-        "cell": 3
-      }
+    "campfire_anim": {
+      "start_cell": 0,
+      "frames": 8,
+      "fps": 10,
+      "mode": "always_bright"
     },
     "fog_progression": {
       "night_shrink_ratio": 0.78,
@@ -4785,14 +4772,14 @@ window.EMBERCRAFT_ASSETS = {
       "weapons": 3
     },
     "source_sha256": {
-      "scene_spec.json": "8169006a5ff0f6865119ce982f989125734f86c1563026c539b78a7ff83795e0",
+      "scene_spec.json": "7dab0caefd94159914ebefa87ac36bb49e8385ef93fa1d31b34c2e2d7fd7a0e6",
       "character_rig.json": "433f84d51dce25ada83eac4aa3af9ca31b14e90b1b1025d4c1f09c57b9409325"
     },
     "asset_sha256": {
       "enemies.png": "8ad42424b3a14733cddb5734b562da2b244cee9b0e30256d8018c55c3d6f5794",
       "hero_spritesheet.png": "19c99b1f84818fe4523adc32565213573588a10bed0541208ed8dec0cb09ed4a",
       "projectiles.png": "2a03e4808485361d0b250e07dc6c8ca3cbe581dc483df57c2088142c8e460053",
-      "props.png": "e1fd71810b272f123c30022e3ba98bbbf453d26cef66972f3f488427ac1b64e2",
+      "props.png": "5daf10d56d20804842167989916a487bd96287ac071b0b396b293e6bf595673c",
       "tileset.png": "a30e0c92917f30e8e13ee9485d152b240910cfb2c2b344d6ab6c011a0c6a8687",
       "vfx_hit.png": "9c33db9a7a55a53e431c95bd479744b04fed5b0772e00001375b99c0494144be",
       "vfx_slash.png": "29074afeddc0c4bcbf1611c2e5d9d929038f4b0562acd9e81c4d53a13b82e33a",

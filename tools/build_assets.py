@@ -363,6 +363,10 @@ def validate_scene_spec(spec: dict[str, Any]) -> list[str]:
             errs.append(f"scene_spec.prop_sources.{pkey}.source missing on disk: {psrc}")
         if not isinstance(tsz, int) or not (8 <= tsz <= pcs):
             errs.append(f"scene_spec.prop_sources.{pkey}.target_size={tsz} must be int in 8..{pcs}")
+        if "frames" in pinfo and (not isinstance(pinfo["frames"], int) or pinfo["frames"] <= 0):
+            errs.append(f"scene_spec.prop_sources.{pkey}.frames must be positive int")
+        if "fps" in pinfo and (not isinstance(pinfo["fps"], (int, float)) or pinfo["fps"] <= 0):
+            errs.append(f"scene_spec.prop_sources.{pkey}.fps must be > 0")
     return errs
 
 
@@ -548,27 +552,32 @@ def compile_scene(spec: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
             row.append(tile_id)
         tile_rows.append(row)
 
+    cf_info = spec.get("prop_sources", {}).get("campfire", {})
+    cf_frames = cf_info.get("frames", 8)
     compiled = {
-        "schema_version": 2,
+        "schema_version": 3,
         "world_size": spec["world_size"],
         "tile_size": ts,
         "prop_cell_size": spec.get("prop_cell_size", 64),
         "prop_cells": {
-            "campfire_lv1": 0,
-            "campfire_lv1_flicker": 1,
-            "campfire_lv2": 2,
-            "campfire_lv3": 3,
-            "tree": 4,
-            "stone": 5,
-            "rich_ore": 6,
-            "workbench": 7,
-            "wall": 8,
-            "turret": 9,
-            "brazier": 10,
+            "campfire_start": 0,
+            "campfire_frames": cf_frames,
+            "tree": cf_frames,
+            "stone": cf_frames + 1,
+            "rich_ore": cf_frames + 2,
+            "workbench": cf_frames + 3,
+            "wall": cf_frames + 4,
+            "turret": cf_frames + 5,
+            "brazier": cf_frames + 6,
         },
         "campfire": spec["campfire"],
         "workbench": spec.get("workbench", {"x": cx - 44, "y": cy - 12}),
-        "campfire_levels": spec.get("campfire_levels", {}),
+        "campfire_anim": {
+            "start_cell": 0,
+            "frames": cf_frames,
+            "fps": cf_info.get("fps", 10),
+            "mode": spec.get("campfire_mode", "always_bright"),
+        },
         "fog_progression": spec["fog_progression"],
         "lighting": spec["lighting"],
         "tile_rows": tile_rows,
@@ -634,81 +643,48 @@ def _blit_bottom_centered(sheet: PixelCanvas, cell_idx: int, cs: int, item: Pixe
     sheet.blit(item, dx, dy)
 
 
-def _make_campfire_variant(base: PixelCanvas, mode: str) -> PixelCanvas:
-    """Derive flicker / dimmed Lv2 / ember-only Lv3 campfire frames cleanly from Lv1 sprite."""
-    out = PixelCanvas(base.width, base.height)
-    if mode == "flicker":
-        # Copy lower logs/stones verbatim; sway upper flame (rows 0..17) horizontally with zero row gaps
-        for y in range(base.height):
-            dx = 1 if y < 10 else (-1 if y < 16 else 0)
-            for x in range(base.width):
-                sx = x - dx
-                if 0 <= sx < base.width:
-                    idx = (y * base.width + sx) * 4
-                    a = base.buf[idx + 3]
-                    if a > 0:
-                        out.set_px(x, y, tuple(base.buf[idx : idx + 4]))  # type: ignore[arg-type]
-        return out
-
-    def is_fire_px(r: int, g: int, b: int) -> bool:
-        return (r >= 175 and g >= 60 and (r - b) >= 25) or (r >= 210 and g >= 185 and b >= 120)
-
-    if mode == "lv2":
-        # Trim tall upper flame & isolated sparks above the stone ring (rows 0..11), keep medium blaze
-        for y in range(base.height):
-            for x in range(base.width):
-                idx = (y * base.width + x) * 4
-                r, g, b, a = base.buf[idx], base.buf[idx + 1], base.buf[idx + 2], base.buf[idx + 3]
-                if a == 0:
-                    continue
-                if y < 12:
-                    continue
-                if y < 18 and (x < 14 or x > 28):
-                    continue
-                if y < 15 and is_fire_px(r, g, b):
-                    r, g, b = min(255, int(r * 0.92)), int(g * 0.78), int(b * 0.6)
-                out.set_px(x, y, (r, g, b, a))
-        return out
-
-    # lv3: Low glowing red-orange embers inside the logs, no tall flames
-    for y in range(base.height):
-        for x in range(base.width):
-            idx = (y * base.width + x) * 4
-            r, g, b, a = base.buf[idx], base.buf[idx + 1], base.buf[idx + 2], base.buf[idx + 3]
-            if a == 0:
-                continue
-            if y <= 17:
-                continue
-            if y <= 25 and 11 <= x <= 31 and is_fire_px(r, g, b):
-                if y <= 20:
-                    continue
-                r = min(230, max(155, int(r * 0.82)))
-                g = max(42, int(g * 0.45))
-                b = min(40, int(b * 0.25))
-            out.set_px(x, y, (r, g, b, a))
-    return out
-
-
 def build_props(scene_spec: dict[str, Any]) -> PixelCanvas:
     cs = scene_spec.get("prop_cell_size", 64)
-    sheet = PixelCanvas(cs * 11, cs)
     psrc = scene_spec["prop_sources"]
-
-    # Cells 0..3: Campfire (Lv1, Lv1 flicker, Lv2, Lv3) from real PixelLab campfire.png
     cf_info = psrc["campfire"]
-    cf_lv1 = downsample_prop_fit(ROOT / cf_info["source"], cf_info["target_size"])
-    _blit_bottom_centered(sheet, 0, cs, cf_lv1)
-    _blit_bottom_centered(sheet, 1, cs, _make_campfire_variant(cf_lv1, "flicker"))
-    _blit_bottom_centered(sheet, 2, cs, _make_campfire_variant(cf_lv1, "lv2"))
-    _blit_bottom_centered(sheet, 3, cs, _make_campfire_variant(cf_lv1, "lv3"))
+    cf_count = cf_info.get("frames", 8)
+    sheet = PixelCanvas(cs * (cf_count + 7), cs)
 
-    # Cells 4..7: Pine Tree, Stone Ore, Rich Iron/Ember Ore, Workbench
-    for cell_idx, key in [(4, "pine_tree"), (5, "stone_ore"), (6, "rich_ore"), (7, "workbench")]:
+    # Cells 0..7: Real 8-frame transparent campfire burning strip with shared union bbox alignment
+    cf_path = ROOT / cf_info["source"]
+    cf_frames = slice_horizontal_strip(decode_png_to_canvas(cf_path), cf_count, cf_path)
+    ux0, uy0, ux1, uy1 = cf_frames[0].width, cf_frames[0].height, -1, -1
+    for fr in cf_frames:
+        for y in range(fr.height):
+            for x in range(fr.width):
+                if fr.buf[(y * fr.width + x) * 4 + 3] > 16:
+                    if x < ux0: ux0 = x
+                    if y < uy0: uy0 = y
+                    if x > ux1: ux1 = x
+                    if y > uy1: uy1 = y
+    uw, uh = ux1 - ux0 + 1, uy1 - uy0 + 1
+    cf_scale = cf_info["target_size"] / max(uw, uh)
+    ctw, cth = max(1, round(uw * cf_scale)), max(1, round(uh * cf_scale))
+    for fidx, fr in enumerate(cf_frames):
+        cropped = PixelCanvas(uw, uh)
+        for y in range(uh):
+            s_off = ((uy0 + y) * fr.width + ux0) * 4
+            d_off = y * uw * 4
+            cropped.buf[d_off : d_off + uw * 4] = fr.buf[s_off : s_off + uw * 4]
+        _blit_bottom_centered(sheet, fidx, cs, downsample_pixel_art(cropped, ctw, cth))
+
+    # Cells 8..11: Pine Tree, Stone Ore, Rich Iron/Ember Ore, Workbench
+    for cell_idx, key in [
+        (cf_count, "pine_tree"),
+        (cf_count + 1, "stone_ore"),
+        (cf_count + 2, "rich_ore"),
+        (cf_count + 3, "workbench"),
+    ]:
         info = psrc[key]
         sprite = downsample_prop_fit(ROOT / info["source"], info["target_size"])
         _blit_bottom_centered(sheet, cell_idx, cs, sprite)
 
-    # Cell 8: Wall (36x28 crisp timber-and-stone barricade at 1:1 hero scale)
+    # Cell 12: Wall (36x28 crisp timber-and-stone barricade at 1:1 hero scale)
     w = PixelCanvas(36, 28)
     w.rect(2, 4, 32, 22, (28, 25, 23, 255))
     w.rect(3, 5, 30, 11, (124, 82, 44, 255))
@@ -720,9 +696,9 @@ def build_props(scene_spec: dict[str, Any]) -> PixelCanvas:
     w.rect(19, 17, 13, 3, (120, 136, 158, 255))
     w.rect(4, 21, 9, 3, (71, 85, 105, 255))
     w.rect(15, 21, 16, 3, (120, 136, 158, 255))
-    _blit_bottom_centered(sheet, 8, cs, w)
+    _blit_bottom_centered(sheet, cf_count + 4, cs, w)
 
-    # Cell 9: Turret (34x40 crossbow watchtower at 1:1 hero scale)
+    # Cell 13: Turret (34x40 crossbow watchtower at 1:1 hero scale)
     tu = PixelCanvas(34, 40)
     tu.rect(6, 17, 22, 21, (28, 25, 23, 255))
     tu.rect(7, 18, 20, 19, (71, 85, 105, 255))
@@ -733,9 +709,9 @@ def build_props(scene_spec: dict[str, Any]) -> PixelCanvas:
     tu.rect(15, 2, 4, 10, (28, 25, 23, 255))
     tu.rect(16, 3, 2, 8, (226, 232, 240, 255))
     tu.rect(16, 3, 2, 2, (249, 115, 22, 255))
-    _blit_bottom_centered(sheet, 9, cs, tu)
+    _blit_bottom_centered(sheet, cf_count + 5, cs, tu)
 
-    # Cell 10: Warmth Brazier (30x34 cast-iron heating brazier at 1:1 hero scale)
+    # Cell 14: Warmth Brazier (30x34 cast-iron heating brazier at 1:1 hero scale)
     br = PixelCanvas(30, 34)
     br.rect(8, 24, 14, 8, (28, 25, 23, 255))
     br.rect(9, 25, 12, 6, (51, 65, 85, 255))
@@ -745,7 +721,7 @@ def build_props(scene_spec: dict[str, Any]) -> PixelCanvas:
     br.circle(15, 13, 6.5, (234, 88, 12, 255))
     br.circle(15, 11, 4.5, (249, 115, 22, 255))
     br.circle(15, 10, 2.5, (254, 240, 138, 255))
-    _blit_bottom_centered(sheet, 10, cs, br)
+    _blit_bottom_centered(sheet, cf_count + 6, cs, br)
 
     return sheet
 

@@ -1,20 +1,18 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "world_size": 960,
   "tile_size": 16,
   "prop_cell_size": 64,
   "prop_cells": {
-    "campfire_lv1": 0,
-    "campfire_lv1_flicker": 1,
-    "campfire_lv2": 2,
-    "campfire_lv3": 3,
-    "tree": 4,
-    "stone": 5,
-    "rich_ore": 6,
-    "workbench": 7,
-    "wall": 8,
-    "turret": 9,
-    "brazier": 10
+    "campfire_start": 0,
+    "campfire_frames": 8,
+    "tree": 8,
+    "stone": 9,
+    "rich_ore": 10,
+    "workbench": 11,
+    "wall": 12,
+    "turret": 13,
+    "brazier": 14
   },
   "campfire": {
     "x": 480,
@@ -26,22 +24,11 @@
     "x": 436,
     "y": 468
   },
-  "campfire_levels": {
-    "1": {
-      "label": "一级亮（最亮）",
-      "radius_ratio": 1.0,
-      "cell": 0
-    },
-    "2": {
-      "label": "二级亮（中等）",
-      "radius_ratio": 0.78,
-      "cell": 2
-    },
-    "3": {
-      "label": "三级亮（最暗·濒灭）",
-      "radius_ratio": 0.52,
-      "cell": 3
-    }
+  "campfire_anim": {
+    "start_cell": 0,
+    "frames": 8,
+    "fps": 10,
+    "mode": "always_bright"
   },
   "fog_progression": {
     "night_shrink_ratio": 0.78,
