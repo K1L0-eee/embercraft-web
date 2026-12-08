@@ -292,6 +292,12 @@
         <button class="btn" id="btn-brazier">🔥 模拟外围放火盆（+75px 暖光）</button>
       </div>
 
+      <div class="controls">
+        <button class="btn active-emerald" data-fire="1">🔥 篝火一级亮（100%）</button>
+        <button class="btn" data-fire="2">🔥 篝火二级亮（78%）</button>
+        <button class="btn" data-fire="3">🔥 篝火三级亮（52%·濒灭）</button>
+      </div>
+
       <div class="canvas-wrap">
         <canvas id="scene-canvas" width="480" height="480"></canvas>
       </div>
@@ -422,7 +428,7 @@
       /* Populate bottom sheet inspection cards */
       const descMap = {
         "tileset.png": "4 种 16×16 像素地面瓦片（草地/野花/营地暖土/迷雾草）",
-        "props.png": "9 个 24×24 道具（营火3帧/树/石矿/富矿/围墙/箭塔/火盆）",
+        "props.png": "11 格 64×64 统一分辨率道具图集（实拍降采样：营火三档/松树/石矿/富铁矿/工作台 + 围墙/箭塔/火盆）",
         "hero_spritesheet.png": "PixelLab V3 四向主角图集（4行×16列 · 68×68/帧 · idle 8帧 + walk 8帧）",
         "enemies.png": "3 种黑夜怪物2帧动画（史莱姆/突袭影狼/夜魔Boss）",
         "vfx_slash.png": "Lv.1 大刀 3 帧白刃月牙剑气特效（32×32/帧）",
@@ -436,8 +442,8 @@
       const grid = document.getElementById("sheets-grid");
       imgNames.forEach((name) => {
         const hash = (manifest.asset_sha256 && manifest.asset_sha256[name]) || "";
-        const isSmall = name !== "hero_spritesheet.png";
-        const imgClass = name === "hero_spritesheet.png" ? "hero-sheet" : (isSmall ? "small-sheet" : "");
+        const isSmall = name !== "hero_spritesheet.png" && name !== "props.png";
+        const imgClass = (name === "hero_spritesheet.png" || name === "props.png") ? "hero-sheet" : (isSmall ? "small-sheet" : "");
         const div = document.createElement("div");
         div.className = "sheet-item";
         div.innerHTML = `
@@ -456,6 +462,7 @@
       let currentDay = 1;
       let currentPhase = "day";
       let brazierActive = false;
+      let campfireLevel = 1;
 
       document.querySelectorAll("[data-day]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -468,6 +475,13 @@
         btn.addEventListener("click", () => {
           currentPhase = btn.dataset.phase;
           document.querySelectorAll("[data-phase]").forEach((b) => b.classList.toggle("active-indigo", b === btn));
+        });
+      });
+
+      document.querySelectorAll("[data-fire]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          campfireLevel = Number(btn.dataset.fire);
+          document.querySelectorAll("[data-fire]").forEach((b) => b.classList.toggle("active-emerald", b === btn));
         });
       });
 
@@ -735,43 +749,72 @@
           }
         }
 
-        /* 2. Compute live circular safe radius */
+        /* 2. Compute live circular safe radius (with 3-tier Don't Starve campfire decay) */
         const ring = scene.fog_progression.rings.find((r) => r.day === currentDay);
         const baseR = ring.radius;
         const mult = currentPhase === "night" ? scene.fog_progression.night_shrink_ratio : (currentPhase === "dusk" ? 0.90 : 1.0);
-        const liveR = Math.round(baseR * mult + Math.sin(tSec * 3.5) * 2);
+        const fireLvSpec = (scene.campfire_levels && scene.campfire_levels[String(campfireLevel)]) || { radius_ratio: 1.0, cell: 0 };
+        const liveR = Math.round(baseR * mult * fireLvSpec.radius_ratio + Math.sin(tSec * 3.5) * 2);
         const cx = scene.campfire.x;
         const cy = scene.campfire.y;
+        const wb = scene.workbench || { x: cx - 44, y: cy - 12 };
         const brazierX = cx + Math.round(baseR * 0.72);
         const brazierY = cy - 42;
         const brazierR = scene.fog_progression.brazier_light_bonus;
+        const cs = scene.prop_cell_size || 64;
+        const cells = scene.prop_cells || {
+          campfire_lv1: 0, campfire_lv1_flicker: 1, campfire_lv2: 2, campfire_lv3: 3,
+          tree: 4, stone: 5, rich_ore: 6, workbench: 7, wall: 8, turret: 9, brazier: 10
+        };
+        const propDraw = cs * scale; // 64 * 0.5 = 32px unified with 34px hero!
 
-        /* 3. Draw resource nodes */
+        /* 3. Depth-sorted resource nodes, campfire, workbench, hero & optional brazier */
         let visibleCount = 0;
         let fogCount = 0;
+        const drawables = [];
         scene.nodes.forEach((n) => {
           const inCampfire = Math.hypot(n.x - cx, n.y - cy) <= liveR;
           const inBrazier = brazierActive && Math.hypot(n.x - brazierX, n.y - brazierY) <= brazierR;
           if (inCampfire || inBrazier) visibleCount += 1;
           else fogCount += 1;
 
-          const cell = n.kind === "tree" ? 3 : (n.kind === "stone" ? 4 : 5);
-          const px = n.x * scale - 9;
-          const py = n.y * scale - 9;
-          sctx.drawImage(propImg, cell * 24, 0, 24, 24, px, py, 18, 18);
+          const cell = n.kind === "tree" ? cells.tree : (n.kind === "stone" ? cells.stone : cells.rich_ore);
+          drawables.push({
+            y: n.y,
+            draw: () => sctx.drawImage(propImg, cell * cs, 0, cs, cs, n.x * scale - propDraw / 2, n.y * scale - propDraw + 2, propDraw, propDraw)
+          });
         });
 
-        /* 4. Draw central campfire, PixelLab hero preview, + optional brazier */
-        const fireFrame = Math.floor(tSec * 7) % 3;
-        sctx.drawImage(propImg, fireFrame * 24, 0, 24, 24, cx * scale - 14, cy * scale - 14, 28, 28);
+        const fireCell = campfireLevel === 1
+          ? (Math.floor(tSec * 6) % 2 === 0 ? cells.campfire_lv1 : cells.campfire_lv1_flicker)
+          : fireLvSpec.cell;
+        drawables.push({
+          y: cy,
+          draw: () => sctx.drawImage(propImg, fireCell * cs, 0, cs, cs, cx * scale - propDraw / 2, cy * scale - propDraw + 2, propDraw, propDraw)
+        });
+        drawables.push({
+          y: wb.y,
+          draw: () => sctx.drawImage(propImg, cells.workbench * cs, 0, cs, cs, wb.x * scale - propDraw / 2, wb.y * scale - propDraw + 2, propDraw, propDraw)
+        });
         if (imgs["hero_spritesheet.png"].complete) {
+          const hx = cx + 26;
+          const hy = cy + 6;
           const idleSt = rig.states.idle;
           const idleCol = idleSt.frames[Math.floor(tSec * idleSt.fps) % idleSt.frames.length].col;
-          sctx.drawImage(imgs["hero_spritesheet.png"], idleCol * rig.frame_width, 0, rig.frame_width, rig.frame_height, cx * scale + 2, cy * scale - 15, 34, 34);
+          drawables.push({
+            y: hy,
+            draw: () => sctx.drawImage(imgs["hero_spritesheet.png"], idleCol * rig.frame_width, 0, rig.frame_width, rig.frame_height, hx * scale - 17, hy * scale - 28, 34, 34)
+          });
         }
         if (brazierActive) {
-          sctx.drawImage(propImg, 8 * 24, 0, 24, 24, brazierX * scale - 11, brazierY * scale - 11, 22, 22);
+          drawables.push({
+            y: brazierY,
+            draw: () => sctx.drawImage(propImg, cells.brazier * cs, 0, cs, cs, brazierX * scale - propDraw / 2, brazierY * scale - propDraw + 2, propDraw, propDraw)
+          });
         }
+
+        drawables.sort((a, b) => a.y - b.y);
+        drawables.forEach((d) => d.draw());
 
         /* 5. Ambient lighting tint */
         const light = scene.lighting[currentPhase];

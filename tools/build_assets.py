@@ -10,6 +10,7 @@ import random
 import struct
 import sys
 import zlib
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -213,6 +214,99 @@ def downsample_pixel_art(src: PixelCanvas, target_w: int, target_h: int) -> Pixe
     return out
 
 
+def remove_white_background(canvas: PixelCanvas) -> PixelCanvas:
+    """Remove opaque near-white exterior background via 4-edge BFS flood-fill (preserving bright interior details)."""
+    w, h = canvas.width, canvas.height
+    out = PixelCanvas(w, h)
+    out.buf[:] = canvas.buf
+    visited = bytearray(w * h)
+    removed = bytearray(w * h)
+
+    def is_bg_candidate(x: int, y: int) -> bool:
+        idx = (y * w + x) * 4
+        r, g, b, a = out.buf[idx], out.buf[idx + 1], out.buf[idx + 2], out.buf[idx + 3]
+        if a < 128:
+            return True
+        hi = max(r, g, b)
+        lo = min(r, g, b)
+        return r >= 224 and g >= 224 and b >= 224 and (hi - lo) <= 24
+
+    q: deque[tuple[int, int]] = deque()
+    for x in range(w):
+        for y in (0, h - 1):
+            p = y * w + x
+            if not visited[p] and is_bg_candidate(x, y):
+                visited[p] = 1
+                q.append((x, y))
+    for y in range(h):
+        for x in (0, w - 1):
+            p = y * w + x
+            if not visited[p] and is_bg_candidate(x, y):
+                visited[p] = 1
+                q.append((x, y))
+
+    while q:
+        cx, cy = q.popleft()
+        p = cy * w + cx
+        removed[p] = 1
+        out.buf[p * 4 : p * 4 + 4] = b"\x00\x00\x00\x00"
+        for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+            if 0 <= nx < w and 0 <= ny < h:
+                np = ny * w + nx
+                if not visited[np] and is_bg_candidate(nx, ny):
+                    visited[np] = 1
+                    q.append((nx, ny))
+
+    # 1px pale-fringe cleanup adjacent to removed exterior pixels
+    for y in range(h):
+        for x in range(w):
+            p = y * w + x
+            if removed[p]:
+                continue
+            idx = p * 4
+            a = out.buf[idx + 3]
+            if a == 0:
+                continue
+            r, g, b = out.buf[idx], out.buf[idx + 1], out.buf[idx + 2]
+            if r >= 205 and g >= 205 and b >= 205 and (max(r, g, b) - min(r, g, b)) <= 22:
+                for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+                    if 0 <= nx < w and 0 <= ny < h and removed[ny * w + nx]:
+                        out.buf[idx : idx + 4] = b"\x00\x00\x00\x00"
+                        break
+    return out
+
+
+def crop_to_alpha_bbox(canvas: PixelCanvas) -> PixelCanvas:
+    """Crop a PixelCanvas tightly around its non-transparent bounding box."""
+    x0, y0, x1, y1 = canvas.width, canvas.height, -1, -1
+    for y in range(canvas.height):
+        for x in range(canvas.width):
+            if canvas.buf[(y * canvas.width + x) * 4 + 3] > 0:
+                x0 = min(x0, x)
+                y0 = min(y0, y)
+                x1 = max(x1, x)
+                y1 = max(y1, y)
+    if x1 < x0:
+        return PixelCanvas(1, 1)
+    cw, ch = x1 - x0 + 1, y1 - y0 + 1
+    out = PixelCanvas(cw, ch)
+    for y in range(ch):
+        src_off = ((y0 + y) * canvas.width + x0) * 4
+        dst_off = y * cw * 4
+        out.buf[dst_off : dst_off + cw * 4] = canvas.buf[src_off : src_off + cw * 4]
+    return out
+
+
+def downsample_prop_fit(path: Path, max_dim: int) -> PixelCanvas:
+    """Load white-bg PixelLab prop, flood-remove bg, crop tightly, and downsample preserving aspect ratio."""
+    raw = decode_png_to_canvas(path)
+    clean = crop_to_alpha_bbox(remove_white_background(raw))
+    scale = max_dim / max(clean.width, clean.height)
+    tw = max(1, round(clean.width * scale))
+    th = max(1, round(clean.height * scale))
+    return downsample_pixel_art(clean, tw, th)
+
+
 # -------------------- Validation Gate --------------------
 
 
@@ -258,6 +352,17 @@ def validate_scene_spec(spec: dict[str, Any]) -> list[str]:
     for phase in ("day", "dusk", "night"):
         if phase not in lighting:
             errs.append(f"scene_spec.lighting missing '{phase}'")
+
+    pcs = spec.get("prop_cell_size", 64)
+    if not isinstance(pcs, int) or pcs < 24:
+        errs.append(f"scene_spec.prop_cell_size={pcs} must be int >= 24")
+    for pkey, pinfo in spec.get("prop_sources", {}).items():
+        psrc = pinfo.get("source")
+        tsz = pinfo.get("target_size", 0)
+        if not psrc or not (ROOT / psrc).is_file():
+            errs.append(f"scene_spec.prop_sources.{pkey}.source missing on disk: {psrc}")
+        if not isinstance(tsz, int) or not (8 <= tsz <= pcs):
+            errs.append(f"scene_spec.prop_sources.{pkey}.target_size={tsz} must be int in 8..{pcs}")
     return errs
 
 
@@ -444,10 +549,26 @@ def compile_scene(spec: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
         tile_rows.append(row)
 
     compiled = {
-        "schema_version": 1,
+        "schema_version": 2,
         "world_size": spec["world_size"],
         "tile_size": ts,
+        "prop_cell_size": spec.get("prop_cell_size", 64),
+        "prop_cells": {
+            "campfire_lv1": 0,
+            "campfire_lv1_flicker": 1,
+            "campfire_lv2": 2,
+            "campfire_lv3": 3,
+            "tree": 4,
+            "stone": 5,
+            "rich_ore": 6,
+            "workbench": 7,
+            "wall": 8,
+            "turret": 9,
+            "brazier": 10,
+        },
         "campfire": spec["campfire"],
+        "workbench": spec.get("workbench", {"x": cx - 44, "y": cy - 12}),
+        "campfire_levels": spec.get("campfire_levels", {}),
         "fog_progression": spec["fog_progression"],
         "lighting": spec["lighting"],
         "tile_rows": tile_rows,
@@ -507,77 +628,124 @@ def build_tileset(tile_size: int) -> PixelCanvas:
     return sheet
 
 
-def build_props() -> PixelCanvas:
-    cs = 24
-    sheet = PixelCanvas(cs * 9, cs)
+def _blit_bottom_centered(sheet: PixelCanvas, cell_idx: int, cs: int, item: PixelCanvas, foot_y: int = 61) -> None:
+    dx = cell_idx * cs + (cs - item.width) // 2
+    dy = foot_y - item.height
+    sheet.blit(item, dx, dy)
 
-    # Cells 0,1,2: Campfire (3 flicker frames)
-    for f in range(3):
-        c = PixelCanvas(cs, cs)
-        c.rect(5, 16, 14, 4, (101, 67, 33, 255))
-        c.rect(7, 14, 10, 3, (124, 82, 41, 255))
-        c.rect(4, 18, 16, 3, (74, 48, 24, 255))
-        c.circle(12, 16, 5, (234, 88, 12, 255))
-        dy = -1 if f == 1 else (1 if f == 2 else 0)
-        dx = 1 if f == 1 else (-1 if f == 2 else 0)
-        c.circle(12 + dx, 12 + dy, 4.2, (249, 115, 22, 255))
-        c.circle(12, 10 + dy, 2.8, (250, 204, 21, 255))
-        c.set_px(12 + dx, 6 + dy, (254, 240, 138, 255))
-        sheet.blit(c, f * cs, 0)
 
-    # Cell 3: Pine Tree
-    t = PixelCanvas(cs, cs)
-    t.rect(10, 16, 4, 6, (92, 58, 33, 255))
-    t.rect(11, 16, 2, 6, (120, 78, 45, 255))
-    t.circle(12, 13, 7.2, (22, 83, 45, 255))
-    t.circle(12, 9, 5.5, (34, 120, 58, 255))
-    t.circle(11, 6, 3.6, (52, 158, 76, 255))
-    sheet.blit(t, 3 * cs, 0)
+def _make_campfire_variant(base: PixelCanvas, mode: str) -> PixelCanvas:
+    """Derive flicker / dimmed Lv2 / ember-only Lv3 campfire frames cleanly from Lv1 sprite."""
+    out = PixelCanvas(base.width, base.height)
+    if mode == "flicker":
+        # Copy lower logs/stones verbatim; sway upper flame (rows 0..17) horizontally with zero row gaps
+        for y in range(base.height):
+            dx = 1 if y < 10 else (-1 if y < 16 else 0)
+            for x in range(base.width):
+                sx = x - dx
+                if 0 <= sx < base.width:
+                    idx = (y * base.width + sx) * 4
+                    a = base.buf[idx + 3]
+                    if a > 0:
+                        out.set_px(x, y, tuple(base.buf[idx : idx + 4]))  # type: ignore[arg-type]
+        return out
 
-    # Cell 4: Stone Ore
-    s = PixelCanvas(cs, cs)
-    s.circle(12, 14, 7.0, (71, 85, 105, 255))
-    s.circle(10, 12, 4.8, (100, 116, 139, 255))
-    s.circle(15, 15, 4.2, (51, 65, 85, 255))
-    s.rect(8, 10, 4, 2, (148, 163, 184, 255))
-    sheet.blit(s, 4 * cs, 0)
+    def is_fire_px(r: int, g: int, b: int) -> bool:
+        return (r >= 175 and g >= 60 and (r - b) >= 25) or (r >= 210 and g >= 185 and b >= 120)
 
-    # Cell 5: Rich Ember Ore (Day 2/3 outer mineral with glowing crystal veins)
-    ro = PixelCanvas(cs, cs)
-    ro.circle(12, 14, 7.5, (30, 41, 59, 255))
-    ro.circle(11, 12, 5.2, (51, 65, 85, 255))
-    for px, py in [(9, 11), (10, 12), (14, 10), (14, 11), (12, 15), (13, 16)]:
-        ro.set_px(px, py, (249, 115, 22, 255))
-    ro.set_px(10, 11, (253, 224, 71, 255))
-    ro.set_px(14, 10, (253, 224, 71, 255))
-    sheet.blit(ro, 5 * cs, 0)
+    if mode == "lv2":
+        # Trim tall upper flame & isolated sparks above the stone ring (rows 0..11), keep medium blaze
+        for y in range(base.height):
+            for x in range(base.width):
+                idx = (y * base.width + x) * 4
+                r, g, b, a = base.buf[idx], base.buf[idx + 1], base.buf[idx + 2], base.buf[idx + 3]
+                if a == 0:
+                    continue
+                if y < 12:
+                    continue
+                if y < 18 and (x < 14 or x > 28):
+                    continue
+                if y < 15 and is_fire_px(r, g, b):
+                    r, g, b = min(255, int(r * 0.92)), int(g * 0.78), int(b * 0.6)
+                out.set_px(x, y, (r, g, b, a))
+        return out
 
-    # Cell 6: Wall
-    w = PixelCanvas(cs, cs)
-    w.rect(3, 6, 18, 14, (113, 76, 44, 255))
-    w.rect(3, 13, 18, 7, (100, 116, 139, 255))
-    w.rect(4, 7, 4, 6, (146, 102, 58, 255))
-    w.rect(10, 7, 4, 6, (146, 102, 58, 255))
-    w.rect(16, 7, 4, 6, (146, 102, 58, 255))
-    w.rect(3, 11, 18, 2, (74, 48, 24, 255))
-    sheet.blit(w, 6 * cs, 0)
+    # lv3: Low glowing red-orange embers inside the logs, no tall flames
+    for y in range(base.height):
+        for x in range(base.width):
+            idx = (y * base.width + x) * 4
+            r, g, b, a = base.buf[idx], base.buf[idx + 1], base.buf[idx + 2], base.buf[idx + 3]
+            if a == 0:
+                continue
+            if y <= 17:
+                continue
+            if y <= 25 and 11 <= x <= 31 and is_fire_px(r, g, b):
+                if y <= 20:
+                    continue
+                r = min(230, max(155, int(r * 0.82)))
+                g = max(42, int(g * 0.45))
+                b = min(40, int(b * 0.25))
+            out.set_px(x, y, (r, g, b, a))
+    return out
 
-    # Cell 7: Turret
-    tu = PixelCanvas(cs, cs)
-    tu.rect(6, 12, 12, 10, (71, 85, 105, 255))
-    tu.rect(8, 7, 8, 7, (124, 82, 41, 255))
-    tu.rect(5, 6, 14, 3, (180, 120, 62, 255))
-    tu.rect(11, 4, 2, 5, (226, 232, 240, 255))
-    tu.set_px(12, 4, (249, 115, 22, 255))
-    sheet.blit(tu, 7 * cs, 0)
 
-    # Cell 8: Warmth Brazier
-    br = PixelCanvas(cs, cs)
-    br.rect(8, 17, 8, 4, (51, 65, 85, 255))
-    br.rect(6, 12, 12, 5, (71, 85, 105, 255))
-    br.circle(12, 11, 4.0, (234, 88, 12, 255))
-    br.circle(12, 9, 2.5, (253, 224, 71, 255))
-    sheet.blit(br, 8 * cs, 0)
+def build_props(scene_spec: dict[str, Any]) -> PixelCanvas:
+    cs = scene_spec.get("prop_cell_size", 64)
+    sheet = PixelCanvas(cs * 11, cs)
+    psrc = scene_spec["prop_sources"]
+
+    # Cells 0..3: Campfire (Lv1, Lv1 flicker, Lv2, Lv3) from real PixelLab campfire.png
+    cf_info = psrc["campfire"]
+    cf_lv1 = downsample_prop_fit(ROOT / cf_info["source"], cf_info["target_size"])
+    _blit_bottom_centered(sheet, 0, cs, cf_lv1)
+    _blit_bottom_centered(sheet, 1, cs, _make_campfire_variant(cf_lv1, "flicker"))
+    _blit_bottom_centered(sheet, 2, cs, _make_campfire_variant(cf_lv1, "lv2"))
+    _blit_bottom_centered(sheet, 3, cs, _make_campfire_variant(cf_lv1, "lv3"))
+
+    # Cells 4..7: Pine Tree, Stone Ore, Rich Iron/Ember Ore, Workbench
+    for cell_idx, key in [(4, "pine_tree"), (5, "stone_ore"), (6, "rich_ore"), (7, "workbench")]:
+        info = psrc[key]
+        sprite = downsample_prop_fit(ROOT / info["source"], info["target_size"])
+        _blit_bottom_centered(sheet, cell_idx, cs, sprite)
+
+    # Cell 8: Wall (36x28 crisp timber-and-stone barricade at 1:1 hero scale)
+    w = PixelCanvas(36, 28)
+    w.rect(2, 4, 32, 22, (28, 25, 23, 255))
+    w.rect(3, 5, 30, 11, (124, 82, 44, 255))
+    w.rect(3, 16, 30, 9, (100, 116, 139, 255))
+    for bx in (4, 14, 24):
+        w.rect(bx, 6, 8, 9, (156, 108, 60, 255))
+        w.rect(bx + 1, 7, 6, 2, (180, 128, 74, 255))
+    w.rect(4, 17, 13, 3, (148, 163, 184, 255))
+    w.rect(19, 17, 13, 3, (120, 136, 158, 255))
+    w.rect(4, 21, 9, 3, (71, 85, 105, 255))
+    w.rect(15, 21, 16, 3, (120, 136, 158, 255))
+    _blit_bottom_centered(sheet, 8, cs, w)
+
+    # Cell 9: Turret (34x40 crossbow watchtower at 1:1 hero scale)
+    tu = PixelCanvas(34, 40)
+    tu.rect(6, 17, 22, 21, (28, 25, 23, 255))
+    tu.rect(7, 18, 20, 19, (71, 85, 105, 255))
+    tu.rect(9, 20, 16, 15, (100, 116, 139, 255))
+    tu.rect(10, 11, 14, 10, (124, 82, 41, 255))
+    tu.rect(5, 8, 24, 5, (28, 25, 23, 255))
+    tu.rect(6, 9, 22, 3, (180, 120, 62, 255))
+    tu.rect(15, 2, 4, 10, (28, 25, 23, 255))
+    tu.rect(16, 3, 2, 8, (226, 232, 240, 255))
+    tu.rect(16, 3, 2, 2, (249, 115, 22, 255))
+    _blit_bottom_centered(sheet, 9, cs, tu)
+
+    # Cell 10: Warmth Brazier (30x34 cast-iron heating brazier at 1:1 hero scale)
+    br = PixelCanvas(30, 34)
+    br.rect(8, 24, 14, 8, (28, 25, 23, 255))
+    br.rect(9, 25, 12, 6, (51, 65, 85, 255))
+    br.rect(4, 15, 22, 10, (28, 25, 23, 255))
+    br.rect(5, 16, 20, 8, (71, 85, 105, 255))
+    br.rect(7, 17, 16, 3, (100, 116, 139, 255))
+    br.circle(15, 13, 6.5, (234, 88, 12, 255))
+    br.circle(15, 11, 4.5, (249, 115, 22, 255))
+    br.circle(15, 10, 2.5, (254, 240, 138, 255))
+    _blit_bottom_centered(sheet, 10, cs, br)
 
     return sheet
 
@@ -777,7 +945,7 @@ def build_all() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     png_targets = {
         "tileset.png": build_tileset(scene_spec["tile_size"]),
-        "props.png": build_props(),
+        "props.png": build_props(scene_spec),
         "hero_spritesheet.png": build_hero_spritesheet(rig_spec),
         "enemies.png": build_enemies(),
         "vfx_slash.png": build_vfx_slash(),
