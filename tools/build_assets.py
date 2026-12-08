@@ -159,6 +159,24 @@ def decode_png_to_canvas(path: Path) -> PixelCanvas:
     return canvas
 
 
+def slice_horizontal_strip(canvas: PixelCanvas, frame_count: int, path: Path) -> list[PixelCanvas]:
+    """Slice a horizontal sprite strip PNG into `frame_count` equal-width PixelCanvas frames."""
+    if frame_count <= 0 or canvas.width % frame_count != 0:
+        raise ValueError(f"Strip width {canvas.width} not divisible by frame_count={frame_count} in {path}")
+    fw = canvas.width // frame_count
+    fh = canvas.height
+    frames: list[PixelCanvas] = []
+    for idx in range(frame_count):
+        fr = PixelCanvas(fw, fh)
+        x_off = idx * fw
+        for y in range(fh):
+            src_row = (y * canvas.width + x_off) * 4
+            dst_row = y * fw * 4
+            fr.buf[dst_row : dst_row + fw * 4] = canvas.buf[src_row : src_row + fw * 4]
+        frames.append(fr)
+    return frames
+
+
 # -------------------- Validation Gate --------------------
 
 
@@ -222,6 +240,7 @@ def validate_rig_spec(spec: dict[str, Any]) -> list[str]:
 
     hero_sources = spec.get("hero_sources", {})
     seen_rows: set[int] = set()
+    idle_slots = 1
     max_walk = 0
     for d in expected_dirs:
         if d not in hero_sources:
@@ -236,9 +255,20 @@ def validate_rig_spec(spec: dict[str, Any]) -> list[str]:
         else:
             seen_rows.add(row)
 
-        idle_rel = ds.get("idle")
-        if not idle_rel or not (ROOT / idle_rel).is_file():
-            errs.append(f"character_rig.hero_sources.{d}.idle missing on disk: {idle_rel}")
+        idle_sheet = ds.get("idle_sheet")
+        if idle_sheet is not None:
+            sheet_rel = idle_sheet.get("path")
+            sheet_frames = idle_sheet.get("frames", 0)
+            if not sheet_rel or not (ROOT / sheet_rel).is_file():
+                errs.append(f"character_rig.hero_sources.{d}.idle_sheet.path missing on disk: {sheet_rel}")
+            if not isinstance(sheet_frames, int) or sheet_frames <= 0:
+                errs.append(f"character_rig.hero_sources.{d}.idle_sheet.frames must be > 0")
+            else:
+                idle_slots = max(idle_slots, sheet_frames)
+        else:
+            idle_rel = ds.get("idle")
+            if not idle_rel or not (ROOT / idle_rel).is_file():
+                errs.append(f"character_rig.hero_sources.{d}.idle missing on disk: {idle_rel}")
 
         walk_list = ds.get("walk", [])
         if not isinstance(walk_list, list) or not walk_list:
@@ -257,7 +287,7 @@ def validate_rig_spec(spec: dict[str, Any]) -> list[str]:
             if not (isinstance(sx, int) and isinstance(sy, int) and 0 <= sx <= fw and 0 <= sy <= fh):
                 errs.append(f"character_rig.hero_sources.{d}.{sock_key}=({sx},{sy}) out of bounds {fw}x{fh}")
 
-    max_cols = 1 + max_walk
+    max_cols = idle_slots + max_walk
     states = spec.get("states", {})
     for req in ("idle", "walk", "attack", "hurt"):
         if req not in states:
@@ -512,25 +542,36 @@ def build_props() -> PixelCanvas:
 
 
 def build_hero_spritesheet(rig: dict[str, Any]) -> PixelCanvas:
-    """Pack PixelLab 4-direction idle (col 0) + 8-frame walk (cols 1..8) into a normalized atlas."""
+    """Pack PixelLab 4-direction idle strips/poses (cols 0..7) + 8-frame walk (cols 8..15) into a normalized atlas."""
     fw, fh = rig["frame_width"], rig["frame_height"]
     dirs = rig["directions"]
     hero_sources = rig["hero_sources"]
+    idle_slots = max(hero_sources[d].get("idle_sheet", {}).get("frames", 1) for d in dirs)
     max_walk = max(len(hero_sources[d]["walk"]) for d in dirs)
-    sheet = PixelCanvas(fw * (1 + max_walk), fh * len(dirs))
+    sheet = PixelCanvas(fw * (idle_slots + max_walk), fh * len(dirs))
 
     for d in dirs:
         dspec = hero_sources[d]
         row = dspec["row"]
 
-        idle_img = decode_png_to_canvas(ROOT / dspec["idle"])
-        sheet.blit(
-            idle_img,
-            (fw - idle_img.width) // 2,
-            row * fh + (fh - idle_img.height) // 2,
-        )
+        idle_sheet = dspec.get("idle_sheet")
+        if idle_sheet:
+            strip_path = ROOT / idle_sheet["path"]
+            strip_canvas = decode_png_to_canvas(strip_path)
+            idle_frames = slice_horizontal_strip(strip_canvas, idle_sheet["frames"], strip_path)
+        else:
+            idle_frames = [decode_png_to_canvas(ROOT / dspec["idle"])]
 
-        for col_idx, walk_rel in enumerate(dspec["walk"], start=1):
+        for col_idx in range(idle_slots):
+            fr = idle_frames[col_idx % len(idle_frames)]
+            sheet.blit(
+                fr,
+                col_idx * fw + (fw - fr.width) // 2,
+                row * fh + (fh - fr.height) // 2,
+            )
+
+        for idx, walk_rel in enumerate(dspec["walk"]):
+            col_idx = idle_slots + idx
             w_img = decode_png_to_canvas(ROOT / walk_rel)
             sheet.blit(
                 w_img,
@@ -719,14 +760,23 @@ def build_all() -> int:
     scene_out.write_text(json.dumps(compiled_scene, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     rig_out.write_text(json.dumps(rig_spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
-    hero_frames = sum(1 + len(rig_spec["hero_sources"][d]["walk"]) for d in rig_spec["directions"])
+    dirs = rig_spec["directions"]
+    hero_sources = rig_spec["hero_sources"]
+    idle_slots = max(hero_sources[d].get("idle_sheet", {}).get("frames", 1) for d in dirs)
+    max_walk = max(len(hero_sources[d]["walk"]) for d in dirs)
+    hero_frames = sum(
+        hero_sources[d].get("idle_sheet", {}).get("frames", 1) + len(hero_sources[d]["walk"])
+        for d in dirs
+    )
+    atlas_cells = len(dirs) * (idle_slots + max_walk)
     manifest = {
         "schema_version": 3,
         "counts": {
             "rings": len(compiled_scene["fog_progression"]["rings"]),
             "nodes": len(compiled_scene["nodes"]),
-            "directions": len(rig_spec["directions"]),
+            "directions": len(dirs),
             "hero_frames": hero_frames,
+            "atlas_cells": atlas_cells,
             "animation_states": len(rig_spec["states"]),
             "weapons": len(rig_spec["weapons"]),
         },

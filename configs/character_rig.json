@@ -12,6 +12,10 @@
     "south": {
       "row": 0,
       "idle": "assets/pixellab/hero/idle/south.png",
+      "idle_sheet": {
+        "path": "assets/pixellab/hero/idle/south_idle.png",
+        "frames": 8
+      },
       "walk": [
         "assets/pixellab/hero/walk/south/frame_000.png",
         "assets/pixellab/hero/walk/south/frame_001.png",
@@ -77,24 +81,31 @@
   },
   "states": {
     "idle": {
-      "fps": 2,
+      "fps": 7,
       "loop": true,
       "frames": [
-        { "col": 0, "hand_dx": 0, "hand_dy": 0, "angle_offset_deg": 0 }
+        { "col": 0, "hand_dx": 0, "hand_dy": 0, "angle_offset_deg": 0 },
+        { "col": 1, "hand_dx": 0, "hand_dy": 0, "angle_offset_deg": 0 },
+        { "col": 2, "hand_dx": 0, "hand_dy": 1, "angle_offset_deg": 0 },
+        { "col": 3, "hand_dx": 0, "hand_dy": 1, "angle_offset_deg": 0 },
+        { "col": 4, "hand_dx": 0, "hand_dy": 1, "angle_offset_deg": 0 },
+        { "col": 5, "hand_dx": 0, "hand_dy": 1, "angle_offset_deg": 0 },
+        { "col": 6, "hand_dx": 0, "hand_dy": 0, "angle_offset_deg": 0 },
+        { "col": 7, "hand_dx": 0, "hand_dy": 0, "angle_offset_deg": 0 }
       ]
     },
     "walk": {
       "fps": 10,
       "loop": true,
       "frames": [
-        { "col": 1, "hand_dx": 0, "hand_dy": 0, "angle_offset_deg": -4 },
-        { "col": 2, "hand_dx": 0, "hand_dy": -1, "angle_offset_deg": 2 },
-        { "col": 3, "hand_dx": 0, "hand_dy": -1, "angle_offset_deg": 5 },
-        { "col": 4, "hand_dx": 0, "hand_dy": 0, "angle_offset_deg": 1 },
-        { "col": 5, "hand_dx": 0, "hand_dy": 0, "angle_offset_deg": -4 },
-        { "col": 6, "hand_dx": 0, "hand_dy": -1, "angle_offset_deg": 2 },
-        { "col": 7, "hand_dx": 0, "hand_dy": -1, "angle_offset_deg": 5 },
-        { "col": 8, "hand_dx": 0, "hand_dy": 0, "angle_offset_deg": 1 }
+        { "col": 8, "hand_dx": 0, "hand_dy": 0, "angle_offset_deg": -4 },
+        { "col": 9, "hand_dx": 0, "hand_dy": -1, "angle_offset_deg": 2 },
+        { "col": 10, "hand_dx": 0, "hand_dy": -1, "angle_offset_deg": 5 },
+        { "col": 11, "hand_dx": 0, "hand_dy": 0, "angle_offset_deg": 1 },
+        { "col": 12, "hand_dx": 0, "hand_dy": 0, "angle_offset_deg": -4 },
+        { "col": 13, "hand_dx": 0, "hand_dy": -1, "angle_offset_deg": 2 },
+        { "col": 14, "hand_dx": 0, "hand_dy": -1, "angle_offset_deg": 5 },
+        { "col": 15, "hand_dx": 0, "hand_dy": 0, "angle_offset_deg": 1 }
       ]
     },
     "attack": {

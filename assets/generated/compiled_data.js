@@ -4293,6 +4293,10 @@ window.EMBERCRAFT_ASSETS = {
       "south": {
         "row": 0,
         "idle": "assets/pixellab/hero/idle/south.png",
+        "idle_sheet": {
+          "path": "assets/pixellab/hero/idle/south_idle.png",
+          "frames": 8
+        },
         "walk": [
           "assets/pixellab/hero/walk/south/frame_000.png",
           "assets/pixellab/hero/walk/south/frame_001.png",
@@ -4373,11 +4377,53 @@ window.EMBERCRAFT_ASSETS = {
     },
     "states": {
       "idle": {
-        "fps": 2,
+        "fps": 7,
         "loop": true,
         "frames": [
           {
             "col": 0,
+            "hand_dx": 0,
+            "hand_dy": 0,
+            "angle_offset_deg": 0
+          },
+          {
+            "col": 1,
+            "hand_dx": 0,
+            "hand_dy": 0,
+            "angle_offset_deg": 0
+          },
+          {
+            "col": 2,
+            "hand_dx": 0,
+            "hand_dy": 1,
+            "angle_offset_deg": 0
+          },
+          {
+            "col": 3,
+            "hand_dx": 0,
+            "hand_dy": 1,
+            "angle_offset_deg": 0
+          },
+          {
+            "col": 4,
+            "hand_dx": 0,
+            "hand_dy": 1,
+            "angle_offset_deg": 0
+          },
+          {
+            "col": 5,
+            "hand_dx": 0,
+            "hand_dy": 1,
+            "angle_offset_deg": 0
+          },
+          {
+            "col": 6,
+            "hand_dx": 0,
+            "hand_dy": 0,
+            "angle_offset_deg": 0
+          },
+          {
+            "col": 7,
             "hand_dx": 0,
             "hand_dy": 0,
             "angle_offset_deg": 0
@@ -4389,49 +4435,49 @@ window.EMBERCRAFT_ASSETS = {
         "loop": true,
         "frames": [
           {
-            "col": 1,
+            "col": 8,
             "hand_dx": 0,
             "hand_dy": 0,
             "angle_offset_deg": -4
           },
           {
-            "col": 2,
+            "col": 9,
             "hand_dx": 0,
             "hand_dy": -1,
             "angle_offset_deg": 2
           },
           {
-            "col": 3,
+            "col": 10,
             "hand_dx": 0,
             "hand_dy": -1,
             "angle_offset_deg": 5
           },
           {
-            "col": 4,
+            "col": 11,
             "hand_dx": 0,
             "hand_dy": 0,
             "angle_offset_deg": 1
           },
           {
-            "col": 5,
+            "col": 12,
             "hand_dx": 0,
             "hand_dy": 0,
             "angle_offset_deg": -4
           },
           {
-            "col": 6,
+            "col": 13,
             "hand_dx": 0,
             "hand_dy": -1,
             "angle_offset_deg": 2
           },
           {
-            "col": 7,
+            "col": 14,
             "hand_dx": 0,
             "hand_dy": -1,
             "angle_offset_deg": 5
           },
           {
-            "col": 8,
+            "col": 15,
             "hand_dx": 0,
             "hand_dy": 0,
             "angle_offset_deg": 1
@@ -4559,17 +4605,18 @@ window.EMBERCRAFT_ASSETS = {
       "rings": 3,
       "nodes": 64,
       "directions": 4,
-      "hero_frames": 36,
+      "hero_frames": 43,
+      "atlas_cells": 64,
       "animation_states": 4,
       "weapons": 3
     },
     "source_sha256": {
       "scene_spec.json": "aff26f18c4fb7772fe050c8caf7f1d34270c65b92f67b97789248a1ac82776dd",
-      "character_rig.json": "f58e1b73a2522c801f517d1f4129c98479e13cea36657a5711679719dda99aea"
+      "character_rig.json": "5f89c3521744d0f16266566a9b950dfd6b19df469dd5f1c3dabcdeb98f7cc8ac"
     },
     "asset_sha256": {
       "enemies.png": "8ad42424b3a14733cddb5734b562da2b244cee9b0e30256d8018c55c3d6f5794",
-      "hero_spritesheet.png": "78b38cfb4f468243236162fffda24f9f0735235dcd9d0c252409bcdfe6f25829",
+      "hero_spritesheet.png": "19c99b1f84818fe4523adc32565213573588a10bed0541208ed8dec0cb09ed4a",
       "projectiles.png": "ac85bcb65d90e8bd85d2f5769b80f8241179fa270fb89347afd90ee91cb7bece",
       "props.png": "5afd70919db41e6bc2a5c8e90427a9cffbb36d00067ddc3037bbd193893e52e2",
       "tileset.png": "a30e0c92917f30e8e13ee9485d152b240910cfb2c2b344d6ab6c011a0c6a8687",

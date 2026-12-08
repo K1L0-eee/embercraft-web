@@ -327,7 +327,7 @@
       </div>
 
       <div class="controls">
-        <button class="btn active" data-state="idle">idle（待机）</button>
+        <button class="btn active" data-state="idle">idle（待机呼吸8帧）</button>
         <button class="btn" data-state="walk">walk（跑动8帧）</button>
         <button class="btn" data-state="attack">attack（挥砍/射击）</button>
         <button class="btn" data-state="hurt">hurt（受击）</button>
@@ -423,7 +423,7 @@
       const descMap = {
         "tileset.png": "4 种 16×16 像素地面瓦片（草地/野花/营地暖土/迷雾草）",
         "props.png": "9 个 24×24 道具（营火3帧/树/石矿/富矿/围墙/箭塔/火盆）",
-        "hero_spritesheet.png": "PixelLab V3 四向主角图集（4行×9列 · 68×68/帧 · idle 1帧 + walk 8帧）",
+        "hero_spritesheet.png": "PixelLab V3 四向主角图集（4行×16列 · 68×68/帧 · idle 8帧 + walk 8帧）",
         "enemies.png": "3 种黑夜怪物2帧动画（史莱姆/突袭影狼/夜魔Boss）",
         "vfx_slash.png": "Lv.1 大刀 3 帧白刃月牙剑气特效（32×32/帧）",
         "projectiles.png": "飞行弹药图集（青色雷光弩箭 / 炎阳火弹 / 箭塔木箭）",
@@ -728,7 +728,9 @@
         const fireFrame = Math.floor(tSec * 7) % 3;
         sctx.drawImage(propImg, fireFrame * 24, 0, 24, 24, cx * scale - 14, cy * scale - 14, 28, 28);
         if (imgs["hero_spritesheet.png"].complete) {
-          sctx.drawImage(imgs["hero_spritesheet.png"], 0, 0, rig.frame_width, rig.frame_height, cx * scale + 2, cy * scale - 15, 34, 34);
+          const idleSt = rig.states.idle;
+          const idleCol = idleSt.frames[Math.floor(tSec * idleSt.fps) % idleSt.frames.length].col;
+          sctx.drawImage(imgs["hero_spritesheet.png"], idleCol * rig.frame_width, 0, rig.frame_width, rig.frame_height, cx * scale + 2, cy * scale - 15, 34, 34);
         }
         if (brazierActive) {
           sctx.drawImage(propImg, 8 * 24, 0, 24, 24, brazierX * scale - 11, brazierY * scale - 11, 22, 22);

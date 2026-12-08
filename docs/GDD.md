@@ -45,7 +45,7 @@
    * 用文本/JSON 描述草地、营火安全区、3 天迷雾扩圈半径、树林/矿区分布、昼夜环境色温与灯光半径；
    * `tools/build_assets.py` 自动校验并编译出确定性瓦片图、贴图精灵、场景分布与 SHA-256 清单。
 2. **PixelLab 四向主角 + 武器挂点与战斗特效管线（`configs/character_rig.json`）**
-   * 集成 PixelLab V3 生成的 **四向主角（`south` / `north` / `east` / `west`，68×68 标准化图集，每向 1 帧静态 `idle` + 8 帧 `walk`）**，严格采用**星露谷物语式四向映射**（斜向移动如 `W+A` 在世界坐标按归一化向量斜向位移，动画自动显示 `west` 左走帧，不做斜向八方图），并用程序化 `hand_socket` 位移/闪红覆盖攻击与受击；
+   * 集成 PixelLab V3 生成的 **四向主角（`south` / `north` / `east` / `west`，68×68 标准化 `4×16` 图集：其中 `south` 已接入 8 帧 `idle` 呼吸动作 + 全四向 8 帧 `walk`，其余三向 `idle` 条带即插即用）**，严格采用**星露谷物语式四向映射**（斜向移动如 `W+A` 在世界坐标按归一化向量斜向位移，动画自动显示 `west` 左走帧，不做斜向八方图），并用程序化 `hand_socket` 位移/闪红覆盖攻击与受击；
    * 集成 PixelLab 生成的高精度 `256×256` 武器贴图（`broad_blade` / `crossbow` / `sun_cannon`），统一校验 `source_size`、握把 `pivot` 与枪口/刃尖 `muzzle` 坐标，并按朝向区分遮挡层级（面朝 `north` 时武器绘于人物背后）；
    * 编译生成白刃剑气（`vfx_slash.png`）、子弹贴图（`projectiles.png`）与命中爆炸特效（`vfx_hit.png`）。
 3. **逻辑与渲染分离（Headless Core + Canvas View）**
