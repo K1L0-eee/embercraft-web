@@ -424,8 +424,8 @@ def validate_rig_spec(spec: dict[str, Any]) -> list[str]:
                 if not w_rel or not (ROOT / w_rel).is_file():
                     errs.append(f"character_rig.hero_sources.{d}.walk[{idx}] missing on disk: {w_rel}")
 
-        for sock_key in ("hand_socket", "hand_socket_left"):
-            if sock_key == "hand_socket_left" and sock_key not in ds:
+        for sock_key in ("hand_socket", "hand_socket_left", "shoulder_socket", "shoulder_socket_left", "ranged_socket", "ranged_socket_left"):
+            if sock_key.endswith("_left") and sock_key not in ds:
                 continue
             sock = ds.get(sock_key, {})
             sx, sy = sock.get("x", -1), sock.get("y", -1)
@@ -477,6 +477,13 @@ def validate_rig_spec(spec: dict[str, Any]) -> list[str]:
         src_rel = w.get("pixellab_source")
         if not src_rel or not (ROOT / src_rel).is_file():
             errs.append(f"character_rig.weapons.{wid}.pixellab_source missing on disk: {src_rel}")
+
+    for tid, tinfo in spec.get("harvest_tools", {}).items():
+        csz = tinfo.get("cell_size", 0)
+        piv = tinfo.get("pivot", {})
+        px, py = piv.get("x", -1), piv.get("y", -1)
+        if not isinstance(csz, int) or csz <= 0 or not (0 <= px <= csz and 0 <= py <= csz):
+            errs.append(f"character_rig.harvest_tools.{tid}.pivot=({px},{py}) out of cell_size={csz}")
     return errs
 
 
@@ -897,6 +904,149 @@ def build_enemies() -> PixelCanvas:
     return sheet
 
 
+def build_harvest_tools() -> PixelCanvas:
+    """2 harvest tools (28x28 each, horizontal right-facing, grip pivot (6,15)): 0=axe, 1=pickaxe."""
+    cs = 28
+    sheet = PixelCanvas(cs * 2, cs)
+    outline = (28, 20, 18, 255)
+    wood_dark = (96, 58, 30, 255)
+    wood_mid = (138, 86, 46, 255)
+    wood_hi = (176, 118, 66, 255)
+    iron_dark = (71, 85, 105, 255)
+    iron_mid = (148, 163, 184, 255)
+    iron_hi = (226, 232, 240, 255)
+
+    # Cell 0: Pixel Lumberjack Axe (tapered bearded crescent blade)
+    axe = PixelCanvas(cs, cs)
+    axe.rect(3, 13, 20, 5, outline)
+    axe.rect(4, 14, 18, 3, wood_mid)
+    axe.rect(5, 14, 16, 1, wood_hi)
+    axe.rect(4, 16, 18, 1, wood_dark)
+    axe.rect(3, 13, 2, 5, iron_dark)
+    axe.rect(17, 11, 5, 6, iron_dark)
+    axe.rect(17, 7, 7, 5, outline)
+    axe.rect(18, 6, 5, 2, outline)
+    axe.rect(20, 12, 4, 6, outline)
+    axe.rect(18, 7, 4, 5, iron_mid)
+    axe.rect(21, 11, 2, 5, iron_mid)
+    axe.rect(22, 8, 1, 9, iron_hi)
+    axe.set_px(23, 8, outline)
+    axe.set_px(23, 17, outline)
+    sheet.blit(axe, 0, 0)
+
+    # Cell 1: Pixel Mining Pickaxe (smooth curved crescent head)
+    pick = PixelCanvas(cs, cs)
+    pick.rect(3, 13, 20, 5, outline)
+    pick.rect(4, 14, 18, 3, wood_mid)
+    pick.rect(5, 14, 16, 1, wood_hi)
+    pick.rect(4, 16, 18, 1, wood_dark)
+    pick.rect(3, 13, 2, 5, iron_dark)
+    pick.rect(19, 12, 4, 7, outline)
+    pick.rect(20, 13, 2, 5, iron_dark)
+    pick.rect(19, 8, 3, 5, outline)
+    pick.rect(18, 6, 3, 4, outline)
+    pick.rect(16, 5, 3, 3, outline)
+    pick.rect(20, 8, 1, 4, iron_mid)
+    pick.rect(19, 7, 1, 3, iron_mid)
+    pick.rect(17, 6, 2, 1, iron_hi)
+    pick.set_px(15, 6, iron_hi)
+    pick.rect(19, 18, 3, 5, outline)
+    pick.rect(18, 21, 3, 4, outline)
+    pick.rect(16, 23, 3, 3, outline)
+    pick.rect(20, 19, 1, 4, iron_mid)
+    pick.rect(19, 21, 1, 3, iron_mid)
+    pick.rect(17, 24, 2, 1, iron_hi)
+    pick.set_px(15, 24, iron_hi)
+    sheet.blit(pick, cs, 0)
+    return sheet
+
+
+def build_icons() -> PixelCanvas:
+    """7 unified 16x16 UI & drop icons: wood, stone, rich_ore, bolt, ember_shell, heart, durability."""
+    cs = 16
+    sheet = PixelCanvas(cs * 7, cs)
+    ol = (24, 20, 20, 255)
+
+    # 0: Wood logs
+    w = PixelCanvas(cs, cs)
+    w.rect(2, 6, 11, 6, ol)
+    w.rect(3, 7, 9, 4, (138, 86, 46, 255))
+    w.rect(4, 7, 7, 1, (176, 118, 66, 255))
+    w.rect(10, 7, 2, 4, (228, 188, 132, 255))
+    w.rect(4, 3, 10, 5, ol)
+    w.rect(5, 4, 8, 3, (156, 100, 54, 255))
+    w.rect(11, 4, 2, 3, (238, 204, 152, 255))
+    sheet.blit(w, 0, 0)
+
+    # 1: Stone chunk
+    s = PixelCanvas(cs, cs)
+    s.circle(8, 9, 5.5, ol)
+    s.circle(8, 9, 4.3, (100, 116, 139, 255))
+    s.circle(7, 7, 2.8, (148, 163, 184, 255))
+    s.rect(6, 6, 3, 1, (203, 213, 225, 255))
+    s.rect(5, 11, 3, 2, (77, 124, 15, 255))
+    sheet.blit(s, cs, 0)
+
+    # 2: Rich Ember Ore
+    ro = PixelCanvas(cs, cs)
+    ro.circle(8, 8, 5.8, ol)
+    ro.circle(8, 8, 4.5, (30, 41, 59, 255))
+    ro.circle(7, 7, 2.8, (51, 65, 85, 255))
+    for px, py in [(6, 7), (7, 8), (8, 8), (9, 6), (9, 9), (10, 10)]:
+        ro.set_px(px, py, (249, 115, 22, 255))
+    ro.set_px(7, 8, (253, 224, 71, 255))
+    ro.set_px(9, 6, (253, 224, 71, 255))
+    sheet.blit(ro, cs * 2, 0)
+
+    # 3: Cyan Lightning Bolt icon
+    b = PixelCanvas(cs, cs)
+    b.line(3, 12, 12, 3, ol)
+    b.line(4, 13, 13, 4, ol)
+    b.line(3, 12, 11, 4, (14, 165, 233, 255))
+    b.line(4, 11, 12, 3, (103, 232, 249, 255))
+    b.rect(10, 3, 3, 3, (224, 242, 254, 255))
+    b.set_px(12, 3, (255, 255, 255, 255))
+    sheet.blit(b, cs * 3, 0)
+
+    # 4: Ember Shell icon
+    es = PixelCanvas(cs, cs)
+    es.circle(9, 7, 4.8, ol)
+    es.circle(9, 7, 3.6, (234, 88, 12, 255))
+    es.circle(9, 7, 2.2, (249, 115, 22, 255))
+    es.circle(10, 6, 1.2, (254, 240, 138, 255))
+    es.rect(3, 9, 4, 4, ol)
+    es.rect(4, 10, 2, 2, (202, 138, 4, 255))
+    sheet.blit(es, cs * 4, 0)
+
+    # 5: Heart icon
+    ht = PixelCanvas(cs, cs)
+    ht.circle(5, 6, 3.2, ol)
+    ht.circle(10, 6, 3.2, ol)
+    ht.rect(4, 6, 8, 4, ol)
+    ht.rect(5, 9, 6, 3, ol)
+    ht.rect(6, 11, 4, 2, ol)
+    ht.circle(5, 6, 2.2, (220, 38, 38, 255))
+    ht.circle(10, 6, 2.2, (220, 38, 38, 255))
+    ht.rect(4, 6, 8, 3, (239, 68, 68, 255))
+    ht.rect(5, 9, 6, 2, (239, 68, 68, 255))
+    ht.rect(7, 11, 2, 1, (220, 38, 38, 255))
+    ht.set_px(4, 5, (254, 226, 226, 255))
+    sheet.blit(ht, cs * 5, 0)
+
+    # 6: Anvil / Durability icon
+    du = PixelCanvas(cs, cs)
+    du.rect(2, 4, 12, 4, ol)
+    du.rect(3, 5, 10, 2, (148, 163, 184, 255))
+    du.rect(4, 5, 6, 1, (226, 232, 240, 255))
+    du.rect(5, 8, 6, 3, ol)
+    du.rect(6, 8, 4, 3, (100, 116, 139, 255))
+    du.rect(3, 11, 10, 3, ol)
+    du.rect(4, 12, 8, 1, (148, 163, 184, 255))
+    sheet.blit(du, cs * 6, 0)
+
+    return sheet
+
+
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -927,6 +1077,8 @@ def build_all() -> int:
         "vfx_slash.png": build_vfx_slash(),
         "projectiles.png": build_projectiles(),
         "vfx_hit.png": build_vfx_hit(),
+        "tools_harvest.png": build_harvest_tools(),
+        "icons.png": build_icons(),
     }
     generated_files = list(png_targets.keys())
     for fname, canvas in png_targets.items():

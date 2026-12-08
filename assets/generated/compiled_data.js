@@ -4337,6 +4337,22 @@ window.EMBERCRAFT_ASSETS = {
           "x": 24,
           "y": 41
         },
+        "shoulder_socket": {
+          "x": 42,
+          "y": 35
+        },
+        "shoulder_socket_left": {
+          "x": 25,
+          "y": 35
+        },
+        "ranged_socket": {
+          "x": 35,
+          "y": 37
+        },
+        "ranged_socket_left": {
+          "x": 33,
+          "y": 37
+        },
         "weapon_behind_hero": false
       },
       "north": {
@@ -4355,6 +4371,14 @@ window.EMBERCRAFT_ASSETS = {
         "hand_socket": {
           "x": 44,
           "y": 40
+        },
+        "shoulder_socket": {
+          "x": 43,
+          "y": 35
+        },
+        "ranged_socket": {
+          "x": 44,
+          "y": 35
         },
         "weapon_behind_hero": true
       },
@@ -4375,6 +4399,14 @@ window.EMBERCRAFT_ASSETS = {
           "x": 38,
           "y": 42
         },
+        "shoulder_socket": {
+          "x": 34,
+          "y": 36
+        },
+        "ranged_socket": {
+          "x": 40,
+          "y": 37
+        },
         "weapon_behind_hero": false
       },
       "west": {
@@ -4393,6 +4425,14 @@ window.EMBERCRAFT_ASSETS = {
         "hand_socket": {
           "x": 31,
           "y": 42
+        },
+        "shoulder_socket": {
+          "x": 34,
+          "y": 36
+        },
+        "ranged_socket": {
+          "x": 28,
+          "y": 37
         },
         "weapon_behind_hero": false
       }
@@ -4767,6 +4807,57 @@ window.EMBERCRAFT_ASSETS = {
           }
         ]
       }
+    },
+    "harvest_tools": {
+      "axe": {
+        "name": "伐木斧（智能自动切换）",
+        "source_file": "tools_harvest.png",
+        "cell": 0,
+        "cell_size": 28,
+        "pivot": {
+          "x": 6,
+          "y": 15
+        },
+        "grip_hands": [
+          {
+            "x": 6,
+            "y": 15
+          }
+        ],
+        "target_kind": "tree",
+        "consume_durability": false
+      },
+      "pickaxe": {
+        "name": "采矿镐（智能自动切换）",
+        "source_file": "tools_harvest.png",
+        "cell": 1,
+        "cell_size": 28,
+        "pivot": {
+          "x": 6,
+          "y": 15
+        },
+        "grip_hands": [
+          {
+            "x": 6,
+            "y": 15
+          }
+        ],
+        "target_kind": "ore",
+        "consume_durability": false
+      }
+    },
+    "icons": {
+      "source_file": "icons.png",
+      "cell_size": 16,
+      "cells": {
+        "wood": 0,
+        "stone": 1,
+        "rich_ore": 2,
+        "bolt": 3,
+        "ember_shell": 4,
+        "heart": 5,
+        "durability": 6
+      }
     }
   },
   "manifest": {
@@ -4782,14 +4873,16 @@ window.EMBERCRAFT_ASSETS = {
     },
     "source_sha256": {
       "scene_spec.json": "7dab0caefd94159914ebefa87ac36bb49e8385ef93fa1d31b34c2e2d7fd7a0e6",
-      "character_rig.json": "5b028fd40b7983f61c81b78d5bbd2e57c8fdef3a6812933ed562b0a40beabfc9"
+      "character_rig.json": "ae554ce929d84a484a359a9f34ed6df0ecc6dc392b14fb9eddfacad2bb357de7"
     },
     "asset_sha256": {
       "enemies.png": "8ad42424b3a14733cddb5734b562da2b244cee9b0e30256d8018c55c3d6f5794",
       "hero_spritesheet.png": "19c99b1f84818fe4523adc32565213573588a10bed0541208ed8dec0cb09ed4a",
+      "icons.png": "a3439b70eb45f907637f06f13dd5d6ac2aa07e6d71e54c3fd2c54752949234b1",
       "projectiles.png": "2a03e4808485361d0b250e07dc6c8ca3cbe581dc483df57c2088142c8e460053",
       "props.png": "5daf10d56d20804842167989916a487bd96287ac071b0b396b293e6bf595673c",
       "tileset.png": "a30e0c92917f30e8e13ee9485d152b240910cfb2c2b344d6ab6c011a0c6a8687",
+      "tools_harvest.png": "f44d4d791f8781974e5a1580a1dd3d2dd6ba55faa28a145ea39a5162aa53173f",
       "vfx_hit.png": "9c33db9a7a55a53e431c95bd479744b04fed5b0772e00001375b99c0494144be",
       "vfx_slash.png": "29074afeddc0c4bcbf1611c2e5d9d929038f4b0562acd9e81c4d53a13b82e33a",
       "weapon_broad_blade.png": "6a9113bde33cd7704076fd9c9d1099f17f9b834ca932659ffe9fd07de9a932e3",

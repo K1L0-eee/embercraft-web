@@ -28,6 +28,10 @@
       ],
       "hand_socket": { "x": 42, "y": 41 },
       "hand_socket_left": { "x": 24, "y": 41 },
+      "shoulder_socket": { "x": 42, "y": 35 },
+      "shoulder_socket_left": { "x": 25, "y": 35 },
+      "ranged_socket": { "x": 35, "y": 37 },
+      "ranged_socket_left": { "x": 33, "y": 37 },
       "weapon_behind_hero": false
     },
     "north": {
@@ -44,6 +48,8 @@
         "assets/pixellab/hero/walk/north/frame_007.png"
       ],
       "hand_socket": { "x": 44, "y": 40 },
+      "shoulder_socket": { "x": 43, "y": 35 },
+      "ranged_socket": { "x": 44, "y": 35 },
       "weapon_behind_hero": true
     },
     "east": {
@@ -60,6 +66,8 @@
         "assets/pixellab/hero/walk/east/frame_007.png"
       ],
       "hand_socket": { "x": 38, "y": 42 },
+      "shoulder_socket": { "x": 34, "y": 36 },
+      "ranged_socket": { "x": 40, "y": 37 },
       "weapon_behind_hero": false
     },
     "west": {
@@ -76,6 +84,8 @@
         "assets/pixellab/hero/walk/west/frame_007.png"
       ],
       "hand_socket": { "x": 31, "y": 42 },
+      "shoulder_socket": { "x": 34, "y": 36 },
+      "ranged_socket": { "x": 28, "y": 37 },
       "weapon_behind_hero": false
     }
   },
@@ -220,6 +230,41 @@
       "initial_ammo": 18,
       "projectile_cell": 1,
       "impact_cell": 1
+    }
+  },
+  "harvest_tools": {
+    "axe": {
+      "name": "伐木斧（智能自动切换）",
+      "source_file": "tools_harvest.png",
+      "cell": 0,
+      "cell_size": 28,
+      "pivot": { "x": 6, "y": 15 },
+      "grip_hands": [{ "x": 6, "y": 15 }],
+      "target_kind": "tree",
+      "consume_durability": false
+    },
+    "pickaxe": {
+      "name": "采矿镐（智能自动切换）",
+      "source_file": "tools_harvest.png",
+      "cell": 1,
+      "cell_size": 28,
+      "pivot": { "x": 6, "y": 15 },
+      "grip_hands": [{ "x": 6, "y": 15 }],
+      "target_kind": "ore",
+      "consume_durability": false
+    }
+  },
+  "icons": {
+    "source_file": "icons.png",
+    "cell_size": 16,
+    "cells": {
+      "wood": 0,
+      "stone": 1,
+      "rich_ore": 2,
+      "bolt": 3,
+      "ember_shell": 4,
+      "heart": 5,
+      "durability": 6
     }
   }
 }

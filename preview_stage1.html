@@ -335,8 +335,10 @@
 
       <div class="controls">
         <button class="btn active-emerald" data-weapon="broad_blade">Lv.1 铁血大刀（耗耐久）</button>
-        <button class="btn" data-weapon="crossbow">Lv.2 猎魔连弩（耗弩箭）</button>
-        <button class="btn" data-weapon="sun_cannon">Lv.3 炎阳三连炮（耗火弹）</button>
+        <button class="btn" data-weapon="crossbow">Lv.2 猎魔连弩（双手持握）</button>
+        <button class="btn" data-weapon="sun_cannon">Lv.3 炎阳三连炮（胸前握持）</button>
+        <button class="btn" data-weapon="axe">🪓 模拟砍树（自动切斧）</button>
+        <button class="btn" data-weapon="pickaxe">⛏️ 模拟挖矿（自动切镐）</button>
       </div>
 
       <div class="controls">
@@ -403,6 +405,8 @@
         "vfx_slash.png",
         "projectiles.png",
         "vfx_hit.png",
+        "tools_harvest.png",
+        "icons.png",
         "weapon_broad_blade.png",
         "weapon_crossbow.png",
         "weapon_sun_cannon.png"
@@ -428,6 +432,8 @@
         "vfx_slash.png": "Lv.1 大刀 3 帧白刃月牙剑气特效（32×32/帧）",
         "projectiles.png": "飞行弹药图集（16×16/帧 · 1:1像素对齐 · 青光弩箭 / 炎阳火弹 / 箭塔木箭）",
         "vfx_hit.png": "命中爆炸特效（电弧爆闪 / 余烬火花 / 白刃火花）",
+        "tools_harvest.png": "Plan B 智能自动切换工具（28×28/格 · 伐木斧 / 采矿镐）",
+        "icons.png": "7 枚 16×16 统一像素图标（木/石/富矿/弩箭/火弹/血量/耐久）",
         "weapon_broad_blade.png": "PixelLab→32×32像素降采样 · Lv.1 铁血大刀（命中才耗耐久）",
         "weapon_crossbow.png": "PixelLab→28×28像素降采样 · Lv.2 猎魔连弩（双手持握·耗弩箭）",
         "weapon_sun_cannon.png": "PixelLab→22×22像素降采样 · Lv.3 炎阳三连炮（已缩比例·耗火弹）"
@@ -508,6 +514,24 @@
       let dummyFlashUntil = 0;
       let lastLoopCycle = -1;
       const dummyPos = { x: 354, y: 190, r: 24 };
+
+      function getActiveToolOrWeapon(id) {
+        if (rig.weapons && rig.weapons[id]) {
+          return Object.assign({ isHarvestTool: false }, rig.weapons[id]);
+        }
+        const ht = rig.harvest_tools && rig.harvest_tools[id];
+        if (ht) {
+          return Object.assign({
+            isHarvestTool: true,
+            mode: "melee",
+            compiled_size: ht.cell_size,
+            compiled_pivot: ht.pivot,
+            compiled_grip_hands: ht.grip_hands,
+            impact_cell: 2
+          }, ht);
+        }
+        return Object.assign({ isHarvestTool: false }, rig.weapons.broad_blade);
+      }
 
       function getAttackStateName(weapon) {
         return weapon.mode === "melee" ? "attack" : "attack_ranged";
@@ -612,21 +636,31 @@
         const fw = rig.frame_width;
         const fh = rig.frame_height;
         const facingLeft = Math.cos(aimAngle) < 0;
+        const isRanged = weapon && weapon.mode !== "melee";
         const lunge = (frameSpec.body_lunge_px || 0) * HERO_ZOOM;
         const bobY = (frameSpec.body_bob_y || 0) * HERO_ZOOM;
         const hx = heroPos.x + Math.cos(aimAngle) * lunge;
         const hy = heroPos.y + Math.sin(aimAngle) * lunge * 0.45 + bobY;
         const heroLeft = hx - (fw * HERO_ZOOM) / 2;
         const heroTop = hy - (fh * HERO_ZOOM) / 2;
-        const baseSock =
-          facing === "south" && facingLeft && dirSpec.hand_socket_left
+        const baseSock = isRanged
+          ? ((facing === "south" && facingLeft && dirSpec.ranged_socket_left)
+            ? dirSpec.ranged_socket_left
+            : (dirSpec.ranged_socket || dirSpec.hand_socket))
+          : ((facing === "south" && facingLeft && dirSpec.hand_socket_left)
             ? dirSpec.hand_socket_left
-            : dirSpec.hand_socket;
+            : dirSpec.hand_socket);
         const dxOff = (frameSpec.hand_dx || 0) * (facingLeft ? -1 : 1);
         const dyOff = frameSpec.hand_dy || 0;
         const recoil = (frameSpec.recoil_px || 0) * (weapon ? (weapon.recoil_mult || 1) : 1) * HERO_ZOOM;
         const sxLocal = baseSock.x + dxOff;
         const syLocal = baseSock.y + dyOff;
+        const shPrimary = (facing === "south" && facingLeft && dirSpec.shoulder_socket_left)
+          ? dirSpec.shoulder_socket_left
+          : (dirSpec.shoulder_socket || baseSock);
+        const shSupport = facing === "south"
+          ? (facingLeft ? dirSpec.shoulder_socket : (dirSpec.shoulder_socket_left || shPrimary))
+          : { x: shPrimary.x + (facing === "east" ? 4 : -4), y: shPrimary.y };
         return {
           heroLeft,
           heroTop,
@@ -634,8 +668,61 @@
           sxLocal,
           syLocal,
           socketX: heroLeft + sxLocal * HERO_ZOOM + Math.cos(aimAngle) * recoil,
-          socketY: heroTop + syLocal * HERO_ZOOM + Math.sin(aimAngle) * recoil
+          socketY: heroTop + syLocal * HERO_ZOOM + Math.sin(aimAngle) * recoil,
+          shoulderPrimary: { x: heroLeft + shPrimary.x * HERO_ZOOM, y: heroTop + shPrimary.y * HERO_ZOOM },
+          shoulderSupport: { x: heroLeft + shSupport.x * HERO_ZOOM, y: heroTop + shSupport.y * HERO_ZOOM }
         };
+      }
+
+      function gripToWorld(pt, piv, sockX, sockY, wRot, facingLeft) {
+        const dx = (pt.x - piv.x) * HERO_ZOOM;
+        const dy = (pt.y - piv.y) * HERO_ZOOM * (facingLeft ? -1 : 1);
+        const c = Math.cos(wRot);
+        const s = Math.sin(wRot);
+        return { x: sockX + dx * c - dy * s, y: sockY + dx * s + dy * c };
+      }
+
+      function drawPixelArm(sx, sy, hx, hy, hasBandage) {
+        const Z = HERO_ZOOM;
+        const gx0 = Math.round(sx / Z);
+        const gy0 = Math.round(sy / Z);
+        const gx1 = Math.round(hx / Z);
+        const gy1 = Math.round(hy / Z);
+        const pts = [];
+        let cx = gx0;
+        let cy = gy0;
+        const dx = Math.abs(gx1 - gx0);
+        const dy = Math.abs(gy1 - gy0);
+        const stepX = gx0 < gx1 ? 1 : -1;
+        const stepY = gy0 < gy1 ? 1 : -1;
+        let err = dx - dy;
+        for (let guard = 0; guard < 64; guard++) {
+          pts.push({ x: cx, y: cy });
+          if (cx === gx1 && cy === gy1) break;
+          const e2 = 2 * err;
+          if (e2 > -dy) { err -= dy; cx += stepX; }
+          if (e2 < dx) { err += dx; cy += stepY; }
+        }
+        // Pass 1: Crisp 1px dark outline around entire pixel arm
+        rctx.fillStyle = "#1c1412";
+        pts.forEach((p) => {
+          rctx.fillRect((p.x - 1) * Z, (p.y - 1) * Z, 3 * Z, 3 * Z);
+        });
+        // Pass 2: Sleeve + forearm bandage + skin fist at exact 1:1 hero pixel grid
+        const n = Math.max(1, pts.length - 1);
+        pts.forEach((p, idx) => {
+          const t = idx / n;
+          if (t < 0.52) {
+            rctx.fillStyle = "#8c7a5c";
+          } else if (t < 0.84) {
+            rctx.fillStyle = hasBandage ? "#e2e8f0" : "#78674c";
+          } else {
+            rctx.fillStyle = "#eab38f";
+          }
+          rctx.fillRect(p.x * Z, p.y * Z, Z, Z);
+        });
+        rctx.fillStyle = "#eab38f";
+        rctx.fillRect((gx1 - 0.5) * Z, (gy1 - 0.5) * Z, 1.5 * Z, 1.5 * Z);
       }
 
       function getMuzzleWorld(socketX, socketY, facingLeft, wRot, weapon) {
@@ -653,8 +740,8 @@
 
       function triggerPreviewAttack() {
         const now = performance.now();
-        const weapon = rig.weapons[curWeapon];
-        if (resourceState[curWeapon] <= 0) {
+        const weapon = getActiveToolOrWeapon(curWeapon);
+        if (!weapon.isHarvestTool && resourceState[curWeapon] <= 0) {
           return;
         }
         const curve = getAttackCurve(weapon);
@@ -664,6 +751,25 @@
         const dirSpec = rig.hero_sources[curDir];
         const peakFrame = evalAttackMotion(weapon, weapon.mode === "melee" ? 0.42 : 0.14);
         const sock = computeSocket(peakFrame, dirSpec, curDir, weapon);
+
+        if (weapon.isHarvestTool) {
+          slashes.push({
+            x: sock.socketX,
+            y: sock.socketY,
+            angle: aimAngle,
+            born: now,
+            dur: 190
+          });
+          floatTexts.push({
+            x: sock.socketX + Math.cos(aimAngle) * 34,
+            y: sock.socketY - 26,
+            text: curWeapon === "axe" ? "伐木采集 · 不耗大刀耐久" : "挖矿采集 · 不耗大刀耐久",
+            color: curWeapon === "axe" ? "#86efac" : "#fcd34d",
+            born: now,
+            dur: 850
+          });
+          return;
+        }
 
         if (weapon.mode === "melee") {
           slashes.push({
@@ -941,7 +1047,7 @@
 
         const fw = rig.frame_width;
         const fh = rig.frame_height;
-        const weapon = rig.weapons[curWeapon];
+        const weapon = getActiveToolOrWeapon(curWeapon);
         const attackStateName = getAttackStateName(weapon);
         const activeAttack = nowMs < attackAnimUntil;
         const previewAttack = !activeAttack && !inp.moving && curState === "attack";
@@ -1038,6 +1144,9 @@
         const wImg = imgs[weapon.source_file];
         const piv = weapon.compiled_pivot || weapon.pivot;
         const wSz = weapon.compiled_size || weapon.source_size;
+        const wSrcX = weapon.isHarvestTool ? (weapon.cell * wSz) : 0;
+        const grips = weapon.compiled_grip_hands || [piv];
+        const gripWorlds = grips.map((pt) => gripToWorld(pt, piv, sock.socketX, sock.socketY, wRot, sock.facingLeft));
 
         const drawHero = () => {
           rctx.save();
@@ -1059,13 +1168,18 @@
         };
 
         const drawWeapon = () => {
+          // Off-hand articulated support arm behind ranged weapon
+          if (!dirSpec.weapon_behind_hero && gripWorlds.length > 1) {
+            drawPixelArm(sock.shoulderSupport.x, sock.shoulderSupport.y, gripWorlds[1].x, gripWorlds[1].y, false);
+          }
+
           rctx.save();
           rctx.translate(sock.socketX, sock.socketY);
           rctx.rotate(wRot);
           if (sock.facingLeft) rctx.scale(1, -1);
           rctx.drawImage(
             wImg,
-            0,
+            wSrcX,
             0,
             wSz,
             wSz,
@@ -1074,22 +1188,12 @@
             wSz * HERO_ZOOM,
             wSz * HERO_ZOOM
           );
-          /* Draw crisp pixel hands gripping weapon handle & forend */
-          const grips = weapon.compiled_grip_hands || [piv];
-          grips.forEach((pt, hIdx) => {
-            const gx = Math.round(pt.x - piv.x) * HERO_ZOOM;
-            const gy = Math.round(pt.y - piv.y) * HERO_ZOOM;
-            rctx.fillStyle = "#1c1412";
-            rctx.fillRect(gx - HERO_ZOOM, gy - 2 * HERO_ZOOM, 2 * HERO_ZOOM, 3 * HERO_ZOOM);
-            rctx.fillRect(gx - 2 * HERO_ZOOM, gy - HERO_ZOOM, 4 * HERO_ZOOM, HERO_ZOOM);
-            rctx.fillStyle = "#eab38f";
-            rctx.fillRect(gx - HERO_ZOOM, gy - HERO_ZOOM, 2 * HERO_ZOOM, HERO_ZOOM);
-            if (hIdx === 0) {
-              rctx.fillStyle = "#e2e8f0";
-              rctx.fillRect(gx - HERO_ZOOM, gy, HERO_ZOOM, HERO_ZOOM);
-            }
-          });
           rctx.restore();
+
+          // Primary articulated pixel arm (with white cloth forearm bandage) reaching handle grip
+          if (!dirSpec.weapon_behind_hero) {
+            drawPixelArm(sock.shoulderPrimary.x, sock.shoulderPrimary.y, gripWorlds[0].x, gripWorlds[0].y, true);
+          }
         };
 
         if (dirSpec.weapon_behind_hero) {
@@ -1190,7 +1294,7 @@
         }
 
         /* Out of durability / ammo prompt */
-        if (resourceState[curWeapon] <= 0) {
+        if (!weapon.isHarvestTool && resourceState[curWeapon] <= 0) {
           rctx.fillStyle = "rgba(15, 23, 42, 0.78)";
           rctx.fillRect(heroPos.x - 105, heroPos.y - 96, 210, 28);
           rctx.fillStyle = "#fca5a5";
@@ -1215,10 +1319,11 @@
 
         document.getElementById("stat-frame").textContent = `${curDir} · ${effectiveState} #${frameIdx + 1}/${st.frames.length}`;
         document.getElementById("stat-socket").textContent = `(${sock.sxLocal},${sock.syLocal}) · ${dirSpec.weapon_behind_hero ? "Z:人物后" : "Z:人物前"}`;
-        document.getElementById("stat-resource").textContent =
-          weapon.consume_type === "durability"
+        document.getElementById("stat-resource").textContent = weapon.isHarvestTool
+          ? "自动工具 · 0 耐久消耗"
+          : (weapon.consume_type === "durability"
             ? `耐久 ${resourceState[curWeapon]} / ${weapon.max_durability}`
-            : `${weapon.ammo_name} ${resourceState[curWeapon]} 枚`;
+            : `${weapon.ammo_name} ${resourceState[curWeapon]} 枚`);
       }
 
       function startLoops() {
