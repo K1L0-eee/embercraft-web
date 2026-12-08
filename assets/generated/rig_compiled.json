@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "frame_width": 24,
+  "frame_height": 24,
+  "states": {
+    "idle": {
+      "row": 0,
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "col": 0,
+          "hand_socket": {
+            "x": 16,
+            "y": 14,
+            "angle_offset_deg": 0
+          }
+        },
+        {
+          "col": 1,
+          "hand_socket": {
+            "x": 16,
+            "y": 15,
+            "angle_offset_deg": 2
+          }
+        }
+      ]
+    },
+    "walk": {
+      "row": 1,
+      "fps": 10,
+      "loop": true,
+      "frames": [
+        {
+          "col": 0,
+          "hand_socket": {
+            "x": 16,
+            "y": 14,
+            "angle_offset_deg": -6
+          }
+        },
+        {
+          "col": 1,
+          "hand_socket": {
+            "x": 17,
+            "y": 13,
+            "angle_offset_deg": 4
+          }
+        },
+        {
+          "col": 2,
+          "hand_socket": {
+            "x": 16,
+            "y": 14,
+            "angle_offset_deg": 8
+          }
+        },
+        {
+          "col": 3,
+          "hand_socket": {
+            "x": 15,
+            "y": 13,
+            "angle_offset_deg": -4
+          }
+        }
+      ]
+    },
+    "attack": {
+      "row": 2,
+      "fps": 12,
+      "loop": true,
+      "frames": [
+        {
+          "col": 0,
+          "hand_socket": {
+            "x": 15,
+            "y": 12,
+            "angle_offset_deg": -38
+          }
+        },
+        {
+          "col": 1,
+          "hand_socket": {
+            "x": 18,
+            "y": 13,
+            "angle_offset_deg": 18
+          }
+        },
+        {
+          "col": 2,
+          "hand_socket": {
+            "x": 17,
+            "y": 15,
+            "angle_offset_deg": 42
+          }
+        }
+      ]
+    },
+    "hurt": {
+      "row": 3,
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        {
+          "col": 0,
+          "hand_socket": {
+            "x": 14,
+            "y": 14,
+            "angle_offset_deg": -15
+          }
+        },
+        {
+          "col": 1,
+          "hand_socket": {
+            "x": 15,
+            "y": 14,
+            "angle_offset_deg": -8
+          }
+        }
+      ]
+    }
+  },
+  "weapons": {
+    "broad_blade": {
+      "name": "Lv.1 铁血大刀",
+      "cell_index": 0,
+      "cell_size": 24,
+      "pivot": {
+        "x": 5,
+        "y": 16
+      },
+      "mode": "melee"
+    },
+    "crossbow": {
+      "name": "Lv.2 猎魔连弩",
+      "cell_index": 1,
+      "cell_size": 24,
+      "pivot": {
+        "x": 6,
+        "y": 12
+      },
+      "mode": "ranged"
+    },
+    "sun_cannon": {
+      "name": "Lv.3 炎阳三连炮",
+      "cell_index": 2,
+      "cell_size": 24,
+      "pivot": {
+        "x": 6,
+        "y": 12
+      },
+      "mode": "spread"
+    }
+  }
+}

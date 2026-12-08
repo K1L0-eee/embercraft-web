@@ -1,0 +1,590 @@
+"""Zero-dependency Text-to-2D Scene & Character Socket Rig asset compiler for EmberCraft."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import random
+import struct
+import sys
+import zlib
+from pathlib import Path
+from typing import Any
+
+
+ROOT = Path(__file__).resolve().parent.parent
+CONFIG_DIR = ROOT / "configs"
+OUT_DIR = ROOT / "assets" / "generated"
+
+
+def configure_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+# -------------------- Minimal Pure-Python PNG Encoder --------------------
+
+
+class PixelCanvas:
+    """In-memory RGBA pixel buffer supporting crisp pixel art drawing."""
+
+    def __init__(self, width: int, height: int, bg: tuple[int, int, int, int] = (0, 0, 0, 0)) -> None:
+        self.width = width
+        self.height = height
+        self.buf = bytearray(bg * (width * height))
+
+    def set_px(self, x: int, y: int, rgba: tuple[int, int, int, int]) -> None:
+        if 0 <= x < self.width and 0 <= y < self.height:
+            idx = (y * self.width + x) * 4
+            self.buf[idx : idx + 4] = bytes(rgba)
+
+    def rect(self, x: int, y: int, w: int, h: int, rgba: tuple[int, int, int, int]) -> None:
+        for py in range(y, y + h):
+            for px in range(x, x + w):
+                self.set_px(px, py, rgba)
+
+    def circle(self, cx: int, cy: int, r: float, rgba: tuple[int, int, int, int]) -> None:
+        r2 = r * r
+        for py in range(int(cy - r) - 1, int(cy + r) + 2):
+            for px in range(int(cx - r) - 1, int(cx + r) + 2):
+                if (px - cx) ** 2 + (py - cy) ** 2 <= r2:
+                    self.set_px(px, py, rgba)
+
+    def line(self, x0: int, y0: int, x1: int, y1: int, rgba: tuple[int, int, int, int]) -> None:
+        steps = max(abs(x1 - x0), abs(y1 - y0), 1)
+        for i in range(steps + 1):
+            t = i / steps
+            self.set_px(round(x0 + (x1 - x0) * t), round(y0 + (y1 - y0) * t), rgba)
+
+    def blit(self, other: "PixelCanvas", dx: int, dy: int) -> None:
+        for py in range(other.height):
+            for px in range(other.width):
+                idx = (py * other.width + px) * 4
+                a = other.buf[idx + 3]
+                if a > 0:
+                    self.set_px(dx + px, dy + py, tuple(other.buf[idx : idx + 4]))  # type: ignore[arg-type]
+
+    def to_png_bytes(self) -> bytes:
+        def chunk(tag: bytes, data: bytes) -> bytes:
+            crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+            return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", crc)
+
+        raw = bytearray()
+        row_bytes = self.width * 4
+        for y in range(self.height):
+            raw.append(0)
+            start = y * row_bytes
+            raw.extend(self.buf[start : start + row_bytes])
+
+        ihdr = struct.pack("!IIBBBBB", self.width, self.height, 8, 6, 0, 0, 0)
+        idat = zlib.compress(bytes(raw), level=9)
+        return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
+
+    def write_png(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(self.to_png_bytes())
+
+
+# -------------------- Validation Gate --------------------
+
+
+def validate_scene_spec(spec: dict[str, Any]) -> list[str]:
+    errs: list[str] = []
+    ws = spec.get("world_size", 0)
+    ts = spec.get("tile_size", 0)
+    if not isinstance(ws, int) or ws <= 0 or ws % 16 != 0:
+        errs.append("scene_spec.world_size must be a positive multiple of 16")
+    if not isinstance(ts, int) or ts <= 0:
+        errs.append("scene_spec.tile_size must be a positive integer")
+
+    cf = spec.get("campfire", {})
+    cx, cy = cf.get("x", -1), cf.get("y", -1)
+    keepout = cf.get("keepout_radius", 0)
+    if not (0 < cx < ws and 0 < cy < ws):
+        errs.append("scene_spec.campfire coordinates out of world_size")
+    if keepout <= 0:
+        errs.append("scene_spec.campfire.keepout_radius must be > 0")
+
+    fp = spec.get("fog_progression", {})
+    shrink = fp.get("night_shrink_ratio", 0)
+    if not (0.5 <= float(shrink) <= 1.0):
+        errs.append("scene_spec.fog_progression.night_shrink_ratio must be in [0.5, 1.0]")
+
+    rings = fp.get("rings", [])
+    if len(rings) < 3:
+        errs.append("scene_spec.fog_progression.rings must define at least 3 days")
+    prev_r = keepout
+    for idx, ring in enumerate(rings, 1):
+        r = ring.get("radius", 0)
+        if not isinstance(r, (int, float)) or r <= prev_r:
+            errs.append(f"ring[{idx}].radius={r} must be strictly greater than previous radius {prev_r}")
+        if r * 2 > ws:
+            errs.append(f"ring[{idx}].radius={r} exceeds world half-width {ws / 2}")
+        prev_r = r
+        spawns = ring.get("spawns", {})
+        for kind, count in spawns.items():
+            if not isinstance(count, int) or count < 0:
+                errs.append(f"ring[{idx}].spawns.{kind} must be non-negative int")
+
+    lighting = spec.get("lighting", {})
+    for phase in ("day", "dusk", "night"):
+        if phase not in lighting:
+            errs.append(f"scene_spec.lighting missing '{phase}'")
+    return errs
+
+
+def validate_rig_spec(spec: dict[str, Any]) -> list[str]:
+    errs: list[str] = []
+    fw = spec.get("frame_width", 0)
+    fh = spec.get("frame_height", 0)
+    if not (isinstance(fw, int) and fw > 0 and isinstance(fh, int) and fh > 0):
+        errs.append("character_rig frame_width/frame_height must be positive integers")
+        return errs
+
+    states = spec.get("states", {})
+    for req in ("idle", "walk", "attack", "hurt"):
+        if req not in states:
+            errs.append(f"character_rig.states missing required state '{req}'")
+
+    for name, st in states.items():
+        frames = st.get("frames", [])
+        if not frames:
+            errs.append(f"character_rig.states.{name} must have >= 1 frame")
+        if st.get("fps", 0) <= 0:
+            errs.append(f"character_rig.states.{name}.fps must be > 0")
+        for i, fr in enumerate(frames):
+            sock = fr.get("hand_socket", {})
+            sx, sy = sock.get("x", -1), sock.get("y", -1)
+            if not (0 <= sx <= fw and 0 <= sy <= fh):
+                errs.append(
+                    f"character_rig.states.{name}.frames[{i}].hand_socket=({sx},{sy}) out of frame bounds {fw}x{fh}"
+                )
+
+    weapons = spec.get("weapons", {})
+    if not weapons:
+        errs.append("character_rig.weapons must not be empty")
+    for wid, w in weapons.items():
+        cs = w.get("cell_size", 0)
+        piv = w.get("pivot", {})
+        px, py = piv.get("x", -1), piv.get("y", -1)
+        if cs <= 0 or not (0 <= px <= cs and 0 <= py <= cs):
+            errs.append(f"character_rig.weapons.{wid}.pivot=({px},{py}) out of cell_size={cs}")
+        if not isinstance(w.get("cell_index"), int) or w["cell_index"] < 0:
+            errs.append(f"character_rig.weapons.{wid}.cell_index must be >= 0")
+    return errs
+
+
+# -------------------- Deterministic Scene Layout Generator --------------------
+
+
+def compile_scene(spec: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    rng = random.Random(spec["seed"])
+    cx = spec["campfire"]["x"]
+    cy = spec["campfire"]["y"]
+    keepout = spec["campfire"]["keepout_radius"]
+    rings = spec["fog_progression"]["rings"]
+
+    nodes: list[dict[str, Any]] = []
+    errors: list[str] = []
+    inner_min = keepout + 18
+
+    for ring in rings:
+        day = ring["day"]
+        outer_max = ring["radius"] - 18
+        spacing = ring.get("min_spacing", 38)
+        spawns = ring["spawns"]
+
+        order: list[str] = []
+        for kind in ("tree", "stone", "rich_ore"):
+            order.extend([kind] * spawns.get(kind, 0))
+
+        for kind in order:
+            placed = False
+            for _attempt in range(250):
+                angle = rng.uniform(0.0, math.tau)
+                u = rng.random()
+                dist = math.sqrt(inner_min * inner_min + u * (outer_max * outer_max - inner_min * inner_min))
+                nx = round(cx + math.cos(angle) * dist)
+                ny = round(cy + math.sin(angle) * dist)
+                if all((nx - existing["x"]) ** 2 + (ny - existing["y"]) ** 2 >= spacing * spacing for existing in nodes):
+                    nodes.append(
+                        {
+                            "id": f"node_{len(nodes) + 1}",
+                            "kind": kind,
+                            "unlock_day": day,
+                            "x": nx,
+                            "y": ny,
+                        }
+                    )
+                    placed = True
+                    break
+            if not placed:
+                errors.append(f"Failed to place {kind} in day={day} ring within min_spacing={spacing}")
+
+        inner_min = ring["radius"] + 16
+
+    # Generate deterministic tile grid tags for visual richness
+    grid_w = spec["world_size"] // spec["tile_size"]
+    ts = spec["tile_size"]
+    clear_r2 = spec["campfire"]["clearing_radius"] ** 2
+    day2_r2 = rings[1]["radius"] ** 2
+    tile_rows: list[list[int]] = []
+    for ty in range(grid_w):
+        row: list[int] = []
+        py = ty * ts + ts // 2
+        for tx in range(grid_w):
+            px = tx * ts + ts // 2
+            d2 = (px - cx) ** 2 + (py - cy) ** 2
+            if d2 <= clear_r2:
+                tile_id = 2  # warm clearing dirt
+            elif d2 > day2_r2 and rng.random() < 0.72:
+                tile_id = 3  # misty outer dark grass
+            elif rng.random() < 0.18:
+                tile_id = 1  # wildflower grass
+            else:
+                tile_id = 0  # lush grass
+            row.append(tile_id)
+        tile_rows.append(row)
+
+    compiled = {
+        "schema_version": 1,
+        "world_size": spec["world_size"],
+        "tile_size": ts,
+        "campfire": spec["campfire"],
+        "fog_progression": spec["fog_progression"],
+        "lighting": spec["lighting"],
+        "tile_rows": tile_rows,
+        "nodes": nodes,
+    }
+    return compiled, errors
+
+
+# -------------------- Pixel Art Generators --------------------
+
+
+def build_tileset(tile_size: int) -> PixelCanvas:
+    sheet = PixelCanvas(tile_size * 4, tile_size)
+    rng = random.Random(101)
+
+    # Tile 0: lush grass
+    t0 = PixelCanvas(tile_size, tile_size, (45, 92, 54, 255))
+    for y in range(tile_size):
+        for x in range(tile_size):
+            r = rng.random()
+            if r < 0.14:
+                t0.set_px(x, y, (58, 114, 66, 255))
+            elif r < 0.24:
+                t0.set_px(x, y, (36, 76, 44, 255))
+    sheet.blit(t0, 0, 0)
+
+    # Tile 1: wildflower grass
+    t1 = PixelCanvas(tile_size, tile_size, (45, 92, 54, 255))
+    t1.blit(t0, 0, 0)
+    for fx, fy, col in [(4, 5, (250, 204, 21, 255)), (11, 10, (248, 250, 252, 255)), (7, 13, (251, 146, 60, 255))]:
+        t1.set_px(fx, fy, col)
+        t1.set_px(fx + 1, fy, col)
+        t1.set_px(fx, fy + 1, (34, 139, 58, 255))
+    sheet.blit(t1, tile_size, 0)
+
+    # Tile 2: warm clearing dirt around campfire
+    t2 = PixelCanvas(tile_size, tile_size, (92, 71, 52, 255))
+    for y in range(tile_size):
+        for x in range(tile_size):
+            r = rng.random()
+            if r < 0.18:
+                t2.set_px(x, y, (108, 84, 62, 255))
+            elif r < 0.28:
+                t2.set_px(x, y, (78, 59, 43, 255))
+    sheet.blit(t2, tile_size * 2, 0)
+
+    # Tile 3: outer misty dark grass
+    t3 = PixelCanvas(tile_size, tile_size, (30, 58, 46, 255))
+    for y in range(tile_size):
+        for x in range(tile_size):
+            r = rng.random()
+            if r < 0.16:
+                t3.set_px(x, y, (23, 46, 37, 255))
+            elif r < 0.26:
+                t3.set_px(x, y, (42, 74, 58, 255))
+    sheet.blit(t3, tile_size * 3, 0)
+    return sheet
+
+
+def build_props() -> PixelCanvas:
+    cs = 24
+    sheet = PixelCanvas(cs * 9, cs)
+
+    # Cells 0,1,2: Campfire (3 flicker frames)
+    for f in range(3):
+        c = PixelCanvas(cs, cs)
+        c.rect(5, 16, 14, 4, (101, 67, 33, 255))
+        c.rect(7, 14, 10, 3, (124, 82, 41, 255))
+        c.rect(4, 18, 16, 3, (74, 48, 24, 255))
+        c.circle(12, 16, 5, (234, 88, 12, 255))
+        dy = -1 if f == 1 else (1 if f == 2 else 0)
+        dx = 1 if f == 1 else (-1 if f == 2 else 0)
+        c.circle(12 + dx, 12 + dy, 4.2, (249, 115, 22, 255))
+        c.circle(12, 10 + dy, 2.8, (250, 204, 21, 255))
+        c.set_px(12 + dx, 6 + dy, (254, 240, 138, 255))
+        sheet.blit(c, f * cs, 0)
+
+    # Cell 3: Pine Tree
+    t = PixelCanvas(cs, cs)
+    t.rect(10, 16, 4, 6, (92, 58, 33, 255))
+    t.rect(11, 16, 2, 6, (120, 78, 45, 255))
+    t.circle(12, 13, 7.2, (22, 83, 45, 255))
+    t.circle(12, 9, 5.5, (34, 120, 58, 255))
+    t.circle(11, 6, 3.6, (52, 158, 76, 255))
+    sheet.blit(t, 3 * cs, 0)
+
+    # Cell 4: Stone Ore
+    s = PixelCanvas(cs, cs)
+    s.circle(12, 14, 7.0, (71, 85, 105, 255))
+    s.circle(10, 12, 4.8, (100, 116, 139, 255))
+    s.circle(15, 15, 4.2, (51, 65, 85, 255))
+    s.rect(8, 10, 4, 2, (148, 163, 184, 255))
+    sheet.blit(s, 4 * cs, 0)
+
+    # Cell 5: Rich Ember Ore (Day 2/3 outer mineral with glowing crystal veins)
+    ro = PixelCanvas(cs, cs)
+    ro.circle(12, 14, 7.5, (30, 41, 59, 255))
+    ro.circle(11, 12, 5.2, (51, 65, 85, 255))
+    for px, py in [(9, 11), (10, 12), (14, 10), (14, 11), (12, 15), (13, 16)]:
+        ro.set_px(px, py, (249, 115, 22, 255))
+    ro.set_px(10, 11, (253, 224, 71, 255))
+    ro.set_px(14, 10, (253, 224, 71, 255))
+    sheet.blit(ro, 5 * cs, 0)
+
+    # Cell 6: Wall
+    w = PixelCanvas(cs, cs)
+    w.rect(3, 6, 18, 14, (113, 76, 44, 255))
+    w.rect(3, 13, 18, 7, (100, 116, 139, 255))
+    w.rect(4, 7, 4, 6, (146, 102, 58, 255))
+    w.rect(10, 7, 4, 6, (146, 102, 58, 255))
+    w.rect(16, 7, 4, 6, (146, 102, 58, 255))
+    w.rect(3, 11, 18, 2, (74, 48, 24, 255))
+    sheet.blit(w, 6 * cs, 0)
+
+    # Cell 7: Turret
+    tu = PixelCanvas(cs, cs)
+    tu.rect(6, 12, 12, 10, (71, 85, 105, 255))
+    tu.rect(8, 7, 8, 7, (124, 82, 41, 255))
+    tu.rect(5, 6, 14, 3, (180, 120, 62, 255))
+    tu.rect(11, 4, 2, 5, (226, 232, 240, 255))
+    tu.set_px(12, 4, (249, 115, 22, 255))
+    sheet.blit(tu, 7 * cs, 0)
+
+    # Cell 8: Warmth Brazier
+    br = PixelCanvas(cs, cs)
+    br.rect(8, 17, 8, 4, (51, 65, 85, 255))
+    br.rect(6, 12, 12, 5, (71, 85, 105, 255))
+    br.circle(12, 11, 4.0, (234, 88, 12, 255))
+    br.circle(12, 9, 2.5, (253, 224, 71, 255))
+    sheet.blit(br, 8 * cs, 0)
+
+    return sheet
+
+
+def _draw_hero_frame(bob_y: int, leg_dx: int, lunge_x: int, tint_hurt: bool, hand_xy: tuple[int, int]) -> PixelCanvas:
+    c = PixelCanvas(24, 24)
+    cape = (220, 38, 38, 255) if tint_hurt else (180, 83, 9, 255)
+    tunic = (248, 113, 113, 255) if tint_hurt else (37, 99, 235, 255)
+    skin = (254, 202, 202, 255) if tint_hurt else (253, 224, 189, 255)
+    hair = (127, 29, 29, 255) if tint_hurt else (69, 39, 25, 255)
+
+    cx = 11 + lunge_x
+    cy = 10 + bob_y
+
+    # Shadow
+    c.rect(cx - 4, 20, 9, 2, (15, 23, 42, 110))
+    # Cape
+    c.rect(cx - 5, cy, 4, 8, cape)
+    # Boots / legs
+    c.rect(cx - 3 - leg_dx, 17, 2, 4, (51, 65, 85, 255))
+    c.rect(cx + 2 + leg_dx, 17, 2, 4, (51, 65, 85, 255))
+    # Torso tunic + belt
+    c.rect(cx - 3, cy, 7, 7, tunic)
+    c.rect(cx - 3, cy + 5, 7, 1, (217, 119, 6, 255))
+    # Head + hood/hair + eyes
+    c.rect(cx - 3, cy - 6, 7, 6, skin)
+    c.rect(cx - 4, cy - 7, 9, 3, hair)
+    c.rect(cx - 4, cy - 5, 2, 3, hair)
+    c.set_px(cx + 1, cy - 3, (15, 23, 42, 255))
+    c.set_px(cx + 3, cy - 3, (15, 23, 42, 255))
+    # Hand anchored at hand_socket
+    hx, hy = hand_xy
+    c.rect(hx - 1, hy - 1, 2, 2, skin)
+    return c
+
+
+def build_hero_spritesheet(rig: dict[str, Any]) -> PixelCanvas:
+    fw, fh = rig["frame_width"], rig["frame_height"]
+    max_cols = max(len(st["frames"]) for st in rig["states"].values())
+    rows = len(rig["states"])
+    sheet = PixelCanvas(fw * max_cols, fh * rows)
+
+    for state_name, st in rig["states"].items():
+        row = st["row"]
+        for i, fr in enumerate(st["frames"]):
+            col = fr["col"]
+            sock = fr["hand_socket"]
+            hxy = (sock["x"], sock["y"])
+            if state_name == "idle":
+                frame = _draw_hero_frame(bob_y=i % 2, leg_dx=0, lunge_x=0, tint_hurt=False, hand_xy=hxy)
+            elif state_name == "walk":
+                bob = -1 if i in (1, 3) else 0
+                leg = 2 if i == 1 else (-2 if i == 3 else 0)
+                frame = _draw_hero_frame(bob_y=bob, leg_dx=leg, lunge_x=0, tint_hurt=False, hand_xy=hxy)
+            elif state_name == "attack":
+                lunge = 2 if i == 1 else (1 if i == 2 else -1)
+                frame = _draw_hero_frame(bob_y=0, leg_dx=1, lunge_x=lunge, tint_hurt=False, hand_xy=hxy)
+            else:
+                frame = _draw_hero_frame(bob_y=0, leg_dx=0, lunge_x=-1, tint_hurt=(i == 0), hand_xy=hxy)
+            sheet.blit(frame, col * fw, row * fh)
+    return sheet
+
+
+def build_weapons() -> PixelCanvas:
+    cs = 24
+    sheet = PixelCanvas(cs * 3, cs)
+
+    # 0: Broad Blade (pivot ~ 5, 16)
+    w0 = PixelCanvas(cs, cs)
+    w0.line(4, 17, 7, 14, (120, 72, 34, 255))
+    w0.line(5, 13, 9, 17, (217, 119, 6, 255))
+    w0.line(8, 14, 19, 3, (226, 232, 240, 255))
+    w0.line(9, 15, 20, 4, (148, 163, 184, 255))
+    w0.line(7, 13, 17, 3, (248, 250, 252, 255))
+    sheet.blit(w0, 0, 0)
+
+    # 1: Demon Crossbow (pivot ~ 6, 12)
+    w1 = PixelCanvas(cs, cs)
+    w1.rect(4, 11, 13, 3, (124, 82, 41, 255))
+    w1.rect(14, 7, 2, 11, (71, 85, 105, 255))
+    w1.line(15, 7, 10, 12, (203, 213, 225, 255))
+    w1.line(15, 17, 10, 12, (203, 213, 225, 255))
+    w1.rect(16, 11, 6, 2, (56, 189, 248, 255))
+    sheet.blit(w1, cs, 0)
+
+    # 2: Sun Triple Cannon (pivot ~ 6, 12)
+    w2 = PixelCanvas(cs, cs)
+    w2.rect(4, 10, 14, 5, (71, 85, 105, 255))
+    w2.rect(6, 9, 9, 2, (245, 158, 11, 255))
+    w2.rect(17, 9, 4, 2, (249, 115, 22, 255))
+    w2.rect(17, 12, 5, 2, (253, 224, 71, 255))
+    w2.rect(17, 15, 4, 2, (249, 115, 22, 255))
+    sheet.blit(w2, cs * 2, 0)
+    return sheet
+
+
+def build_enemies() -> PixelCanvas:
+    cs = 24
+    sheet = PixelCanvas(cs * 2, cs * 3)
+
+    # Row 0: Night Slime
+    for col in range(2):
+        c = PixelCanvas(cs, cs)
+        dy = 1 if col == 1 else 0
+        c.circle(12, 14 + dy, 6.5, (109, 40, 217, 255))
+        c.circle(12, 13 + dy, 4.8, (139, 92, 246, 255))
+        c.set_px(10, 13 + dy, (253, 224, 71, 255))
+        c.set_px(14, 13 + dy, (253, 224, 71, 255))
+        sheet.blit(c, col * cs, 0)
+
+    # Row 1: Shadow Stalker
+    for col in range(2):
+        c = PixelCanvas(cs, cs)
+        dx = 1 if col == 1 else -1
+        c.rect(7, 10, 10, 6, (30, 41, 59, 255))
+        c.rect(6, 8, 4, 4, (51, 65, 85, 255))
+        c.set_px(7, 9, (244, 63, 94, 255))
+        c.rect(7 + dx, 16, 2, 4, (15, 23, 42, 255))
+        c.rect(14 - dx, 16, 2, 4, (15, 23, 42, 255))
+        sheet.blit(c, col * cs, cs)
+
+    # Row 2: Elite Night Boss
+    for col in range(2):
+        c = PixelCanvas(cs, cs)
+        dy = -1 if col == 1 else 0
+        c.rect(6, 7 + dy, 12, 13, (30, 27, 75, 255))
+        c.rect(8, 3 + dy, 2, 4, (249, 115, 22, 255))
+        c.rect(14, 3 + dy, 2, 4, (249, 115, 22, 255))
+        c.circle(12, 13 + dy, 3.0, (249, 115, 22, 255))
+        c.set_px(9, 9 + dy, (254, 240, 138, 255))
+        c.set_px(15, 9 + dy, (254, 240, 138, 255))
+        sheet.blit(c, col * cs, cs * 2)
+
+    return sheet
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def build_all() -> int:
+    configure_stdio()
+    scene_path = CONFIG_DIR / "scene_spec.json"
+    rig_path = CONFIG_DIR / "character_rig.json"
+
+    scene_spec = json.loads(scene_path.read_text(encoding="utf-8"))
+    rig_spec = json.loads(rig_path.read_text(encoding="utf-8"))
+
+    errors = validate_scene_spec(scene_spec) + validate_rig_spec(rig_spec)
+    compiled_scene, placement_errors = compile_scene(scene_spec)
+    errors.extend(placement_errors)
+
+    if errors:
+        for err in errors:
+            print(f"[VALIDATION ERROR] {err}")
+        return 1
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    png_targets = {
+        "tileset.png": build_tileset(scene_spec["tile_size"]),
+        "props.png": build_props(),
+        "hero_spritesheet.png": build_hero_spritesheet(rig_spec),
+        "weapons.png": build_weapons(),
+        "enemies.png": build_enemies(),
+    }
+    for fname, canvas in png_targets.items():
+        canvas.write_png(OUT_DIR / fname)
+
+    scene_out = OUT_DIR / "scene_compiled.json"
+    rig_out = OUT_DIR / "rig_compiled.json"
+    scene_out.write_text(json.dumps(compiled_scene, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    rig_out.write_text(json.dumps(rig_spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+    manifest = {
+        "schema_version": 1,
+        "counts": {
+            "rings": len(compiled_scene["fog_progression"]["rings"]),
+            "nodes": len(compiled_scene["nodes"]),
+            "animation_states": len(rig_spec["states"]),
+            "weapons": len(rig_spec["weapons"]),
+        },
+        "source_sha256": {
+            "scene_spec.json": _sha256(scene_path),
+            "character_rig.json": _sha256(rig_path),
+        },
+        "asset_sha256": {fname: _sha256(OUT_DIR / fname) for fname in sorted(png_targets)},
+    }
+    manifest_out = OUT_DIR / "manifest.json"
+    manifest_out.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+    # Also write JS bundle so file:// double-click previews work without fetch() CORS blocks
+    bundle = {"scene": compiled_scene, "rig": rig_spec, "manifest": manifest}
+    js_bundle = "window.EMBERCRAFT_ASSETS = " + json.dumps(bundle, ensure_ascii=False, indent=2) + ";\n"
+    (OUT_DIR / "compiled_data.js").write_text(js_bundle, encoding="utf-8", newline="\n")
+
+    print(
+        f"[BUILD OK] Compiled {len(compiled_scene['nodes'])} scene nodes across "
+        f"{len(compiled_scene['fog_progression']['rings'])} day rings, "
+        f"{len(rig_spec['states'])} anim states, {len(rig_spec['weapons'])} weapons -> assets/generated/"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(build_all())

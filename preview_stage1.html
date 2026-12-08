@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>阶段 1 资产与动作绑定管线预览 · 夜火工坊 EmberCraft</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #f97316;
+      --emerald: #10b981;
+      --indigo: #6366f1;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+      font-size: 13.5px;
+      line-height: 1.5;
+    }
+
+    .header {
+      background: #020617;
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .title-area h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge {
+      background: linear-gradient(135deg, #ea580c, #f59e0b);
+      color: #fff;
+      font-size: 11.5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-weight: 800;
+    }
+
+    .title-area p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+
+    .status-pill {
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+      padding: 6px 12px;
+      border-radius: 9px;
+      font-weight: 700;
+      font-size: 12.5px;
+    }
+
+    .main {
+      max-width: 1280px;
+      margin: 18px auto 40px;
+      padding: 0 20px;
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 18px;
+    }
+
+    @media (max-width: 980px) {
+      .main { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+
+    .card.full { grid-column: 1 / -1; }
+
+    .card h2 {
+      margin: 0 0 6px;
+      font-size: 15.5px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-desc {
+      margin: 0 0 12px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: #cbd5e1;
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.12s ease;
+      font-family: inherit;
+    }
+
+    .btn:hover { background: #334155; color: #fff; }
+    .btn.active {
+      background: var(--accent);
+      border-color: #fb923c;
+      color: #fff;
+    }
+    .btn.active-indigo {
+      background: var(--indigo);
+      border-color: #818cf8;
+      color: #fff;
+    }
+    .btn.active-emerald {
+      background: var(--emerald);
+      border-color: #34d399;
+      color: #022c22;
+    }
+
+    .canvas-wrap {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 10px;
+      position: relative;
+    }
+
+    canvas {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      border-radius: 6px;
+      background: #0b1220;
+    }
+
+    .stats-row {
+      margin-top: 10px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 8px;
+    }
+
+    .stat-box {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+    }
+
+    .stat-label { font-size: 11.5px; color: var(--muted); }
+    .stat-val { font-size: 14px; font-weight: 800; color: #f8fafc; margin-top: 2px; font-family: Consolas, monospace; }
+
+    .sheets-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    .sheet-item {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .sheet-name {
+      font-weight: 800;
+      font-size: 13px;
+      margin-bottom: 4px;
+      color: #fdba74;
+    }
+
+    .sheet-meta {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-family: Consolas, monospace;
+      margin-bottom: 8px;
+      word-break: break-all;
+    }
+
+    .sheet-preview {
+      background: repeating-conic-gradient(#1e293b 0% 25%, #0f172a 0% 50%) 50% / 12px 12px;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 76px;
+      overflow-x: auto;
+    }
+
+    .sheet-preview img {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      transform: scale(2);
+      transform-origin: center;
+      margin: 12px;
+    }
+
+    label.toggle-chk {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      color: #cbd5e1;
+      cursor: pointer;
+      margin-left: 6px;
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="title-area">
+      <h1>
+        <span class="badge">STAGE 1 资产管线验收台</span>
+        《夜火工坊 EmberCraft》文本→2D 场景 &amp; 角色挂点绑定预览
+      </h1>
+      <p>完全离线由 Python 脚本（tools/build_assets.py）读取 configs/*.json 自动校验并编译生成</p>
+    </div>
+    <div class="status-pill" id="manifest-badge">加载资产清单中...</div>
+  </header>
+
+  <main class="main">
+    <!-- LEFT: 2D Scene & Fog Pipeline -->
+    <section class="card">
+      <h2>
+        <span>🗺️ 1. 文本 → 2D 像素场景 &amp; 迷雾供暖区预览</span>
+      </h2>
+      <p class="card-desc">点按钮切换 Day 1/2/3 安全区扩展、黑夜寒雾缩圈、以及放置供暖火盆驱雾效果</p>
+
+      <div class="controls">
+        <button class="btn active" data-day="1">Day 1 · 半径 220px</button>
+        <button class="btn" data-day="2">Day 2 · 半径 320px</button>
+        <button class="btn" data-day="3">Day 3 · 半径 440px</button>
+      </div>
+
+      <div class="controls">
+        <button class="btn active-indigo" data-phase="day">☀️ 白天（采集建造）</button>
+        <button class="btn" data-phase="dusk">🌇 黄昏（迷雾逼近）</button>
+        <button class="btn" data-phase="night">🌙 黑夜（寒雾收缩 ×0.78）</button>
+        <button class="btn" id="btn-brazier">🔥 模拟外围放火盆（+75px 暖光）</button>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="scene-canvas" width="480" height="480"></canvas>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="stat-label">当前安全区半径</div>
+          <div class="stat-val" id="stat-radius">--</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">安全区内可采资源</div>
+          <div class="stat-val" id="stat-visible-nodes">--</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">藏在迷雾外资源</div>
+          <div class="stat-val" id="stat-fog-nodes">--</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: Character Animation & Socket Rig -->
+    <section class="card">
+      <h2>
+        <span>⚔️ 2. 人物状态机 &amp; 武器挂点绑定（hand_socket）</span>
+      </h2>
+      <p class="card-desc">在下方画布内移动鼠标，观察武器绕人物手部挂点实时瞄准跟随 + 左侧自动翻转</p>
+
+      <div class="controls">
+        <button class="btn active" data-state="idle">idle（待机）</button>
+        <button class="btn" data-state="walk">walk（跑动）</button>
+        <button class="btn" data-state="attack">attack（挥砍/攻击）</button>
+        <button class="btn" data-state="hurt">hurt（受击）</button>
+      </div>
+
+      <div class="controls">
+        <button class="btn active-emerald" data-weapon="broad_blade">Lv.1 铁血大刀</button>
+        <button class="btn" data-weapon="crossbow">Lv.2 猎魔连弩</button>
+        <button class="btn" data-weapon="sun_cannon">Lv.3 炎阳三连炮</button>
+        <label class="toggle-chk">
+          <input type="checkbox" id="chk-socket" checked />
+          显示红色 hand_socket 挂点
+        </label>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="rig-canvas" width="420" height="360"></canvas>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="stat-label">当前动作帧</div>
+          <div class="stat-val" id="stat-frame">--</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">hand_socket 坐标</div>
+          <div class="stat-val" id="stat-socket">--</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">鼠标瞄准角</div>
+          <div class="stat-val" id="stat-angle">--</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BOTTOM: Generated Spritesheets & Manifest Hashes -->
+    <section class="card full">
+      <h2>
+        <span>🧩 3. Python 管线自动导出的原生像素图集（SpriteSheets &amp; SHA-256 清单）</span>
+      </h2>
+      <p class="card-desc">零外部美术包依赖，由 configs/scene_spec.json 和 configs/character_rig.json 确定性生成并校验入库</p>
+      <div class="sheets-grid" id="sheets-grid"></div>
+    </section>
+  </main>
+
+  <script src="assets/generated/compiled_data.js"></script>
+  <script>
+    (function () {
+      const assets = window.EMBERCRAFT_ASSETS;
+      if (!assets) {
+        alert("未加载到 assets/generated/compiled_data.js，请先运行 python tools/build_assets.py");
+        return;
+      }
+
+      const scene = assets.scene;
+      const rig = assets.rig;
+      const manifest = assets.manifest;
+
+      document.getElementById("manifest-badge").textContent =
+        `✅ 管线校验通过 · ${manifest.counts.nodes} 个资源点 · ${manifest.counts.animation_states} 套动作状态 · ${manifest.counts.weapons} 把武器`;
+
+      /* Load PNG images */
+      const imgNames = ["tileset.png", "props.png", "hero_spritesheet.png", "weapons.png", "enemies.png"];
+      const imgs = {};
+      let loaded = 0;
+      imgNames.forEach((name) => {
+        const im = new Image();
+        im.onload = () => {
+          loaded += 1;
+          if (loaded === imgNames.length) startLoops();
+        };
+        im.src = "assets/generated/" + name;
+        imgs[name] = im;
+      });
+
+      /* Populate bottom sheet inspection cards */
+      const descMap = {
+        "tileset.png": "4 种 16×16 像素地面瓦片（草地/野花/营地暖土/外围迷雾草）",
+        "props.png": "9 个 24×24 道具（营火3帧/树/石矿/富矿/围墙/箭塔/供暖火盆）",
+        "hero_spritesheet.png": "4×4 主角动作帧表（idle/walk/attack/hurt）",
+        "weapons.png": "3 把随手部挂点绑定武器（大刀/连弩/炎阳三连炮）",
+        "enemies.png": "3 种黑夜怪物2帧动画（史莱姆/突袭影狼/精英夜魔Boss）"
+      };
+
+      const grid = document.getElementById("sheets-grid");
+      imgNames.forEach((name) => {
+        const hash = (manifest.asset_sha256 && manifest.asset_sha256[name]) || "";
+        const div = document.createElement("div");
+        div.className = "sheet-item";
+        div.innerHTML = `
+          <div class="sheet-name">${name}</div>
+          <div class="sheet-meta">${descMap[name]}<br/>SHA256: ${hash.slice(0, 16)}...</div>
+          <div class="sheet-preview"><img src="assets/generated/${name}" alt="${name}" /></div>
+        `;
+        grid.appendChild(div);
+      });
+
+      /* ==================== SCENE CANVAS STATE ==================== */
+      const sceneCanvas = document.getElementById("scene-canvas");
+      const sctx = sceneCanvas.getContext("2d");
+      sctx.imageSmoothingEnabled = false;
+
+      let currentDay = 1;
+      let currentPhase = "day";
+      let brazierActive = false;
+
+      document.querySelectorAll("[data-day]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          currentDay = Number(btn.dataset.day);
+          document.querySelectorAll("[data-day]").forEach((b) => b.classList.toggle("active", b === btn));
+        });
+      });
+
+      document.querySelectorAll("[data-phase]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          currentPhase = btn.dataset.phase;
+          document.querySelectorAll("[data-phase]").forEach((b) => b.classList.toggle("active-indigo", b === btn));
+        });
+      });
+
+      const btnBrazier = document.getElementById("btn-brazier");
+      btnBrazier.addEventListener("click", () => {
+        brazierActive = !brazierActive;
+        btnBrazier.classList.toggle("active-emerald", brazierActive);
+        btnBrazier.textContent = brazierActive ? "🔥 火盆已放置（点此撤回）" : "🔥 模拟外围放火盆（+75px 暖光）";
+      });
+
+      /* ==================== RIG CANVAS STATE ==================== */
+      const rigCanvas = document.getElementById("rig-canvas");
+      const rctx = rigCanvas.getContext("2d");
+      rctx.imageSmoothingEnabled = false;
+
+      let curState = "idle";
+      let curWeapon = "broad_blade";
+      let showSocket = true;
+      let aimAngle = -0.35;
+
+      document.querySelectorAll("[data-state]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          curState = btn.dataset.state;
+          document.querySelectorAll("[data-state]").forEach((b) => b.classList.toggle("active", b === btn));
+        });
+      });
+
+      document.querySelectorAll("[data-weapon]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          curWeapon = btn.dataset.weapon;
+          document.querySelectorAll("[data-weapon]").forEach((b) => b.classList.toggle("active-emerald", b === btn));
+        });
+      });
+
+      document.getElementById("chk-socket").addEventListener("change", (e) => {
+        showSocket = e.target.checked;
+      });
+
+      rigCanvas.addEventListener("mousemove", (e) => {
+        const rect = rigCanvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        aimAngle = Math.atan2(my - rigCanvas.height / 2, mx - rigCanvas.width / 2);
+      });
+
+      /* Offscreen fog mask canvas */
+      const fogCanvas = document.createElement("canvas");
+      fogCanvas.width = 480;
+      fogCanvas.height = 480;
+      const fctx = fogCanvas.getContext("2d");
+
+      function drawScene(tSec) {
+        const scale = sceneCanvas.width / scene.world_size; // 0.5
+        const ts = scene.tile_size;
+        const tileImg = imgs["tileset.png"];
+        const propImg = imgs["props.png"];
+
+        sctx.imageSmoothingEnabled = false;
+        sctx.clearRect(0, 0, 480, 480);
+
+        /* 1. Draw compiled tilemap */
+        const rows = scene.tile_rows;
+        for (let ty = 0; ty < rows.length; ty++) {
+          for (let tx = 0; tx < rows[ty].length; tx++) {
+            const tid = rows[ty][tx];
+            sctx.drawImage(tileImg, tid * ts, 0, ts, ts, tx * ts * scale, ty * ts * scale, ts * scale, ts * scale);
+          }
+        }
+
+        /* 2. Compute live circular safe radius */
+        const ring = scene.fog_progression.rings.find((r) => r.day === currentDay);
+        const baseR = ring.radius;
+        const mult = currentPhase === "night" ? scene.fog_progression.night_shrink_ratio : (currentPhase === "dusk" ? 0.90 : 1.0);
+        const liveR = Math.round(baseR * mult + Math.sin(tSec * 3.5) * 2);
+        const cx = scene.campfire.x;
+        const cy = scene.campfire.y;
+        const brazierX = cx + Math.round(baseR * 0.72);
+        const brazierY = cy - 42;
+        const brazierR = scene.fog_progression.brazier_light_bonus;
+
+        /* 3. Draw resource nodes */
+        let visibleCount = 0;
+        let fogCount = 0;
+        scene.nodes.forEach((n) => {
+          const inCampfire = Math.hypot(n.x - cx, n.y - cy) <= liveR;
+          const inBrazier = brazierActive && Math.hypot(n.x - brazierX, n.y - brazierY) <= brazierR;
+          if (inCampfire || inBrazier) visibleCount += 1;
+          else fogCount += 1;
+
+          const cell = n.kind === "tree" ? 3 : (n.kind === "stone" ? 4 : 5);
+          const px = n.x * scale - 9;
+          const py = n.y * scale - 9;
+          sctx.drawImage(propImg, cell * 24, 0, 24, 24, px, py, 18, 18);
+        });
+
+        /* 4. Draw central campfire + optional brazier */
+        const fireFrame = Math.floor(tSec * 7) % 3;
+        sctx.drawImage(propImg, fireFrame * 24, 0, 24, 24, cx * scale - 14, cy * scale - 14, 28, 28);
+        if (brazierActive) {
+          sctx.drawImage(propImg, 8 * 24, 0, 24, 24, brazierX * scale - 11, brazierY * scale - 11, 22, 22);
+        }
+
+        /* 5. Ambient lighting tint */
+        const light = scene.lighting[currentPhase];
+        const amb = light.ambient_rgba;
+        sctx.fillStyle = `rgba(${amb[0]}, ${amb[1]}, ${amb[2]}, ${amb[3]})`;
+        sctx.fillRect(0, 0, 480, 480);
+
+        /* 6. Fog mask outside circular safe zone */
+        const fc = light.fog_rgba;
+        fctx.globalCompositeOperation = "source-over";
+        fctx.clearRect(0, 0, 480, 480);
+        fctx.fillStyle = `rgba(${fc[0]}, ${fc[1]}, ${fc[2]}, ${fc[3]})`;
+        fctx.fillRect(0, 0, 480, 480);
+
+        fctx.globalCompositeOperation = "destination-out";
+        const cutHole = (wx, wy, wr) => {
+          const sx = wx * scale;
+          const sy = wy * scale;
+          const sr = wr * scale;
+          const grad = fctx.createRadialGradient(sx, sy, sr * 0.62, sx, sy, sr);
+          grad.addColorStop(0, "rgba(0,0,0,1)");
+          grad.addColorStop(1, "rgba(0,0,0,0)");
+          fctx.fillStyle = grad;
+          fctx.beginPath();
+          fctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          fctx.fill();
+        };
+        cutHole(cx, cy, liveR);
+        if (brazierActive) cutHole(brazierX, brazierY, brazierR);
+
+        sctx.drawImage(fogCanvas, 0, 0);
+
+        /* 7. Crisp perimeter ring guide */
+        sctx.save();
+        sctx.strokeStyle = currentPhase === "night" ? "rgba(249, 115, 22, 0.72)" : "rgba(250, 204, 21, 0.55)";
+        sctx.setLineDash([5, 5]);
+        sctx.lineWidth = 1.5;
+        sctx.beginPath();
+        sctx.arc(cx * scale, cy * scale, liveR * scale, 0, Math.PI * 2);
+        sctx.stroke();
+        sctx.restore();
+
+        document.getElementById("stat-radius").textContent = `${liveR}px (Day ${currentDay})`;
+        document.getElementById("stat-visible-nodes").textContent = `${visibleCount} 个`;
+        document.getElementById("stat-fog-nodes").textContent = `${fogCount} 个`;
+      }
+
+      function drawRig(tSec) {
+        const fw = rig.frame_width;
+        const fh = rig.frame_height;
+        const st = rig.states[curState];
+        const frameIdx = Math.floor(tSec * st.fps) % st.frames.length;
+        const frameSpec = st.frames[frameIdx];
+        const weapon = rig.weapons[curWeapon];
+
+        const zoom = 6;
+        const centerX = rigCanvas.width / 2;
+        const centerY = rigCanvas.height / 2 + 12;
+
+        rctx.imageSmoothingEnabled = false;
+        rctx.clearRect(0, 0, rigCanvas.width, rigCanvas.height);
+
+        /* Grid floor backdrop */
+        rctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+        rctx.lineWidth = 1;
+        for (let gx = 0; gx < rigCanvas.width; gx += 24) {
+          rctx.beginPath(); rctx.moveTo(gx, 0); rctx.lineTo(gx, rigCanvas.height); rctx.stroke();
+        }
+        for (let gy = 0; gy < rigCanvas.height; gy += 24) {
+          rctx.beginPath(); rctx.moveTo(0, gy); rctx.lineTo(rigCanvas.width, gy); rctx.stroke();
+        }
+
+        const facingLeft = Math.cos(aimAngle) < 0;
+        const heroX = centerX - (fw * zoom) / 2;
+        const heroY = centerY - (fh * zoom) / 2;
+
+        /* Draw hero with flip */
+        rctx.save();
+        if (facingLeft) {
+          rctx.translate(centerX, 0);
+          rctx.scale(-1, 1);
+          rctx.translate(-centerX, 0);
+        }
+        rctx.drawImage(
+          imgs["hero_spritesheet.png"],
+          frameSpec.col * fw,
+          st.row * fh,
+          fw,
+          fh,
+          heroX,
+          heroY,
+          fw * zoom,
+          fh * zoom
+        );
+        rctx.restore();
+
+        /* Compute world-space hand_socket coordinate */
+        const sxLocal = frameSpec.hand_socket.x;
+        const syLocal = frameSpec.hand_socket.y;
+        const socketX = facingLeft
+          ? centerX + (fw / 2 - sxLocal) * zoom
+          : heroX + sxLocal * zoom;
+        const socketY = heroY + syLocal * zoom;
+
+        /* Draw bound weapon rotated cleanly around hand_socket */
+        const offsetRad = ((frameSpec.hand_socket.angle_offset_deg || 0) * Math.PI) / 180 * (facingLeft ? -1 : 1);
+        const wRot = aimAngle + offsetRad;
+
+        rctx.save();
+        rctx.translate(socketX, socketY);
+        rctx.rotate(wRot);
+        if (facingLeft) rctx.scale(1, -1);
+        rctx.drawImage(
+          imgs["weapons.png"],
+          weapon.cell_index * weapon.cell_size,
+          0,
+          weapon.cell_size,
+          weapon.cell_size,
+          -weapon.pivot.x * zoom,
+          -weapon.pivot.y * zoom,
+          weapon.cell_size * zoom,
+          weapon.cell_size * zoom
+        );
+        rctx.restore();
+
+        /* Optional red socket crosshair */
+        if (showSocket) {
+          rctx.save();
+          rctx.strokeStyle = "#ef4444";
+          rctx.lineWidth = 2;
+          rctx.beginPath();
+          rctx.moveTo(socketX - 10, socketY); rctx.lineTo(socketX + 10, socketY);
+          rctx.moveTo(socketX, socketY - 10); rctx.lineTo(socketX, socketY + 10);
+          rctx.stroke();
+          rctx.fillStyle = "#fca5a5";
+          rctx.font = "bold 12px Consolas, monospace";
+          rctx.fillText(`hand_socket (${sxLocal}, ${syLocal})`, socketX + 12, socketY - 8);
+          rctx.restore();
+        }
+
+        document.getElementById("stat-frame").textContent = `${curState} #${frameIdx + 1}/${st.frames.length}`;
+        document.getElementById("stat-socket").textContent = `(${sxLocal}, ${syLocal}) offset ${frameSpec.hand_socket.angle_offset_deg}°`;
+        document.getElementById("stat-angle").textContent = `${Math.round((aimAngle * 180) / Math.PI)}°`;
+      }
+
+      function startLoops() {
+        const start = performance.now();
+        function tick(now) {
+          const tSec = (now - start) / 1000;
+          drawScene(tSec);
+          drawRig(tSec);
+          requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      }
+    })();
+  </script>
+</body>
+</html>

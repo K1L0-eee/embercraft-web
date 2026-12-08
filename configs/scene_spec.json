@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "world_size": 960,
+  "tile_size": 16,
+  "render_scale": 2,
+  "seed": 20261209,
+  "campfire": {
+    "x": 480,
+    "y": 480,
+    "keepout_radius": 72,
+    "clearing_radius": 96
+  },
+  "fog_progression": {
+    "night_shrink_ratio": 0.78,
+    "brazier_light_bonus": 75,
+    "rings": [
+      {
+        "day": 1,
+        "radius": 220,
+        "label": "第一日 · 营火初燃",
+        "min_spacing": 38,
+        "spawns": {
+          "tree": 9,
+          "stone": 6,
+          "rich_ore": 0
+        }
+      },
+      {
+        "day": 2,
+        "radius": 320,
+        "label": "第二日 · 林间扩域",
+        "min_spacing": 42,
+        "spawns": {
+          "tree": 10,
+          "stone": 8,
+          "rich_ore": 3
+        }
+      },
+      {
+        "day": 3,
+        "radius": 440,
+        "label": "第三日 · 矿脉全开",
+        "min_spacing": 44,
+        "spawns": {
+          "tree": 12,
+          "stone": 9,
+          "rich_ore": 7
+        }
+      }
+    ]
+  },
+  "lighting": {
+    "day": {
+      "label": "☀️ 白天 · 采集建造",
+      "ambient_rgba": [255, 248, 232, 0.04],
+      "fog_rgba": [15, 23, 42, 0.88],
+      "glow_color": "rgba(255, 196, 110, 0.22)",
+      "glow_boost": 1.0
+    },
+    "dusk": {
+      "label": "🌇 黄昏 · 迷雾逼近",
+      "ambient_rgba": [217, 119, 6, 0.20],
+      "fog_rgba": [17, 24, 39, 0.92],
+      "glow_color": "rgba(251, 146, 60, 0.36)",
+      "glow_boost": 0.92
+    },
+    "night": {
+      "label": "🌙 黑夜 · 寒雾收缩",
+      "ambient_rgba": [15, 23, 42, 0.56],
+      "fog_rgba": [5, 8, 18, 0.96],
+      "glow_color": "rgba(249, 115, 22, 0.48)",
+      "glow_boost": 1.08
+    }
+  }
+}
