@@ -503,13 +503,85 @@
       const hitVfx = [];
       const muzzleFlashes = [];
       const floatTexts = [];
+      let attackStartMs = 0;
       let attackAnimUntil = 0;
       let dummyFlashUntil = 0;
-      let lastLoopTriggerKey = "";
+      let lastLoopCycle = -1;
       const dummyPos = { x: 354, y: 190, r: 24 };
 
       function getAttackStateName(weapon) {
         return weapon.mode === "melee" ? "attack" : "attack_ranged";
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeOutCubic(t) {
+        const clamped = Math.max(0, Math.min(1, t));
+        return 1 - Math.pow(1 - clamped, 3);
+      }
+
+      function easeInOutQuad(t) {
+        const clamped = Math.max(0, Math.min(1, t));
+        return clamped < 0.5 ? 2 * clamped * clamped : 1 - Math.pow(-2 * clamped + 2, 2) / 2;
+      }
+
+      function getAttackCurve(weapon) {
+        const curves = rig.attack_curves || {};
+        return weapon.mode === "melee"
+          ? (curves.melee || { duration_ms: 300, windup_ratio: 0.26, slash_ratio: 0.64, start_deg: -96, end_deg: 76, lunge_px: 4.0 })
+          : (curves.ranged || { duration_ms: 250, kick_ratio: 0.22, recoil_px: -6.0, kick_deg: -14, lunge_px: -2.5 });
+      }
+
+      function evalAttackMotion(weapon, uRaw) {
+        const u = Math.max(0, Math.min(1, uRaw));
+        const c = getAttackCurve(weapon);
+        if (weapon.mode === "melee") {
+          let angleDeg = 0;
+          let lungePx = 0;
+          let handDx = 0;
+          let handDy = 0;
+          if (u < c.windup_ratio) {
+            const k = easeOutCubic(u / c.windup_ratio);
+            angleDeg = lerp(0, c.start_deg, k);
+            lungePx = lerp(0, -1.5, k);
+            handDx = lerp(0, -2, k);
+            handDy = lerp(0, -2, k);
+          } else if (u < c.slash_ratio) {
+            const k = easeOutCubic((u - c.windup_ratio) / (c.slash_ratio - c.windup_ratio));
+            angleDeg = lerp(c.start_deg, c.end_deg, k);
+            lungePx = lerp(-1.5, c.lunge_px, k);
+            handDx = lerp(-2, 4, k);
+            handDy = lerp(-2, 2, k);
+          } else {
+            const k = easeInOutQuad((u - c.slash_ratio) / (1 - c.slash_ratio));
+            angleDeg = lerp(c.end_deg, 0, k);
+            lungePx = lerp(c.lunge_px, 0, k);
+            handDx = lerp(4, 0, k);
+            handDy = lerp(2, 0, k);
+          }
+          return {
+            col: 0,
+            angle_offset_deg: angleDeg,
+            body_lunge_px: lungePx,
+            hand_dx: handDx,
+            hand_dy: handDy,
+            recoil_px: 0
+          };
+        }
+        const mult = weapon.recoil_mult || 1.0;
+        const k = u < c.kick_ratio
+          ? easeOutCubic(u / c.kick_ratio)
+          : 1 - easeOutCubic((u - c.kick_ratio) / (1 - c.kick_ratio));
+        return {
+          col: 0,
+          angle_offset_deg: c.kick_deg * mult * k,
+          body_lunge_px: c.lunge_px * k,
+          hand_dx: -1.5 * k,
+          hand_dy: -0.5 * k,
+          recoil_px: c.recoil_px * k
+        };
       }
 
       function resolveStardewFacing(dx, dy, prevDir) {
@@ -585,12 +657,13 @@
         if (resourceState[curWeapon] <= 0) {
           return;
         }
-        attackAnimUntil = now + 285;
+        const curve = getAttackCurve(weapon);
+        attackStartMs = now;
+        attackAnimUntil = now + curve.duration_ms;
 
         const dirSpec = rig.hero_sources[curDir];
-        const atkState = rig.states[getAttackStateName(weapon)];
-        const triggerFrame = weapon.mode === "melee" ? atkState.frames[1] : atkState.frames[0];
-        const sock = computeSocket(triggerFrame, dirSpec, curDir, weapon);
+        const peakFrame = evalAttackMotion(weapon, weapon.mode === "melee" ? 0.42 : 0.14);
+        const sock = computeSocket(peakFrame, dirSpec, curDir, weapon);
 
         if (weapon.mode === "melee") {
           slashes.push({
@@ -870,14 +943,52 @@
         const fh = rig.frame_height;
         const weapon = rig.weapons[curWeapon];
         const attackStateName = getAttackStateName(weapon);
-        const effectiveState = nowMs < attackAnimUntil
+        const activeAttack = nowMs < attackAnimUntil;
+        const previewAttack = !activeAttack && !inp.moving && curState === "attack";
+        const effectiveState = activeAttack
           ? attackStateName
-          : (inp.moving ? "walk" : (curState === "attack" ? attackStateName : curState));
+          : (inp.moving ? "walk" : (previewAttack ? attackStateName : curState));
         const st = rig.states[effectiveState];
-        const cycleIdx = Math.floor(tSec * st.fps);
-        const frameIdx = cycleIdx % st.frames.length;
-        const frameSpec = st.frames[frameIdx];
         const dirSpec = rig.hero_sources[curDir];
+
+        let frameIdx = 0;
+        let frameSpec;
+        if (activeAttack) {
+          const curve = getAttackCurve(weapon);
+          const u = (nowMs - attackStartMs) / curve.duration_ms;
+          frameSpec = evalAttackMotion(weapon, u);
+          frameIdx = Math.min(st.frames.length - 1, Math.floor(u * st.frames.length));
+        } else if (previewAttack) {
+          const curve = getAttackCurve(weapon);
+          const cycleDur = curve.duration_ms + 240;
+          const cycleNum = Math.floor(nowMs / cycleDur);
+          const inCycleMs = nowMs % cycleDur;
+          const inSwing = inCycleMs < curve.duration_ms;
+          const u = inSwing ? inCycleMs / curve.duration_ms : 1.0;
+          frameSpec = evalAttackMotion(weapon, u);
+          frameIdx = inSwing ? Math.min(st.frames.length - 1, Math.floor(u * st.frames.length)) : 0;
+
+          const triggerThreshold = weapon.mode === "melee" ? curve.windup_ratio + 0.04 : 0.04;
+          if (inSwing && u >= triggerThreshold && lastLoopCycle !== cycleNum) {
+            lastLoopCycle = cycleNum;
+            const peakSock = computeSocket(frameSpec, dirSpec, curDir, weapon);
+            if (weapon.mode === "melee") {
+              slashes.push({ x: peakSock.socketX, y: peakSock.socketY, angle: aimAngle, born: nowMs, dur: 200 });
+            } else {
+              const muz = getMuzzleWorld(peakSock.socketX, peakSock.socketY, peakSock.facingLeft, aimAngle, weapon);
+              muzzleFlashes.push({
+                x: muz.x,
+                y: muz.y,
+                color: weapon.projectile_cell === 0 ? "#67e8f9" : "#fde047",
+                born: nowMs,
+                dur: 110
+              });
+            }
+          }
+        } else {
+          frameIdx = Math.floor(tSec * st.fps) % st.frames.length;
+          frameSpec = st.frames[frameIdx];
+        }
 
         rctx.imageSmoothingEnabled = false;
         rctx.clearRect(0, 0, rigCanvas.width, rigCanvas.height);
@@ -927,26 +1038,6 @@
         const wImg = imgs[weapon.source_file];
         const piv = weapon.compiled_pivot || weapon.pivot;
         const wSz = weapon.compiled_size || weapon.source_size;
-
-        /* Loop visual VFX once per cycle when inspecting the attack button */
-        if (curState === "attack" && !inp.moving && nowMs >= attackAnimUntil) {
-          const trigKey = `${effectiveState}-${cycleIdx}`;
-          if (trigKey !== lastLoopTriggerKey) {
-            lastLoopTriggerKey = trigKey;
-            if (frameSpec.emit_vfx) {
-              slashes.push({ x: sock.socketX, y: sock.socketY, angle: aimAngle, born: nowMs, dur: 210 });
-            } else if (frameSpec.muzzle_flash) {
-              const muz = getMuzzleWorld(sock.socketX, sock.socketY, sock.facingLeft, wRot, weapon);
-              muzzleFlashes.push({
-                x: muz.x,
-                y: muz.y,
-                color: weapon.projectile_cell === 0 ? "#67e8f9" : "#fde047",
-                born: nowMs,
-                dur: 110
-              });
-            }
-          }
-        }
 
         const drawHero = () => {
           rctx.save();

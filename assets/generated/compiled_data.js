@@ -4507,75 +4507,68 @@ window.EMBERCRAFT_ASSETS = {
         ]
       },
       "attack": {
-        "fps": 15,
+        "fps": 12,
         "loop": true,
         "frames": [
           {
-            "col": 9,
-            "hand_dx": -3,
-            "hand_dy": -5,
-            "angle_offset_deg": -105,
-            "body_lunge_px": -2,
-            "body_bob_y": -1
+            "col": 0,
+            "hand_dx": -2,
+            "hand_dy": -2,
+            "angle_offset_deg": -96,
+            "body_lunge_px": -1
           },
           {
-            "col": 11,
-            "hand_dx": 5,
+            "col": 0,
+            "hand_dx": 4,
             "hand_dy": -1,
-            "angle_offset_deg": 15,
-            "body_lunge_px": 5,
-            "body_bob_y": 1,
+            "angle_offset_deg": 18,
+            "body_lunge_px": 4,
             "emit_vfx": true
           },
           {
-            "col": 12,
-            "hand_dx": 4,
-            "hand_dy": 3,
-            "angle_offset_deg": 82,
-            "body_lunge_px": 4,
-            "body_bob_y": 1
+            "col": 0,
+            "hand_dx": 3,
+            "hand_dy": 2,
+            "angle_offset_deg": 76,
+            "body_lunge_px": 3
           },
           {
             "col": 0,
             "hand_dx": 1,
-            "hand_dy": 1,
-            "angle_offset_deg": 24,
-            "body_lunge_px": 1,
-            "body_bob_y": 0
+            "hand_dy": 0,
+            "angle_offset_deg": 20,
+            "body_lunge_px": 1
           }
         ]
       },
       "attack_ranged": {
-        "fps": 14,
+        "fps": 12,
         "loop": true,
         "frames": [
           {
-            "col": 13,
+            "col": 0,
             "hand_dx": -2,
             "hand_dy": -1,
-            "recoil_px": -5,
-            "angle_offset_deg": -16,
+            "recoil_px": -6,
+            "angle_offset_deg": -14,
             "body_lunge_px": -3,
-            "body_bob_y": 0,
             "muzzle_flash": true
           },
           {
-            "col": 14,
+            "col": 0,
             "hand_dx": -1,
             "hand_dy": 0,
             "recoil_px": -3,
-            "angle_offset_deg": -8,
-            "body_lunge_px": -2,
-            "body_bob_y": 1
+            "angle_offset_deg": -7,
+            "body_lunge_px": -1
           },
           {
             "col": 0,
             "hand_dx": 0,
-            "hand_dy": 1,
+            "hand_dy": 0,
             "recoil_px": -1,
-            "angle_offset_deg": 6,
-            "body_lunge_px": 0,
-            "body_bob_y": 0
+            "angle_offset_deg": -2,
+            "body_lunge_px": 0
           },
           {
             "col": 0,
@@ -4583,8 +4576,7 @@ window.EMBERCRAFT_ASSETS = {
             "hand_dy": 0,
             "recoil_px": 0,
             "angle_offset_deg": 0,
-            "body_lunge_px": 0,
-            "body_bob_y": 0
+            "body_lunge_px": 0
           }
         ]
       },
@@ -4606,6 +4598,23 @@ window.EMBERCRAFT_ASSETS = {
             "angle_offset_deg": -6
           }
         ]
+      }
+    },
+    "attack_curves": {
+      "melee": {
+        "duration_ms": 300,
+        "windup_ratio": 0.26,
+        "slash_ratio": 0.64,
+        "start_deg": -96,
+        "end_deg": 76,
+        "lunge_px": 4.0
+      },
+      "ranged": {
+        "duration_ms": 250,
+        "kick_ratio": 0.22,
+        "recoil_px": -6.0,
+        "kick_deg": -14,
+        "lunge_px": -2.5
       }
     },
     "weapons": {
@@ -4773,7 +4782,7 @@ window.EMBERCRAFT_ASSETS = {
     },
     "source_sha256": {
       "scene_spec.json": "7dab0caefd94159914ebefa87ac36bb49e8385ef93fa1d31b34c2e2d7fd7a0e6",
-      "character_rig.json": "433f84d51dce25ada83eac4aa3af9ca31b14e90b1b1025d4c1f09c57b9409325"
+      "character_rig.json": "5b028fd40b7983f61c81b78d5bbd2e57c8fdef3a6812933ed562b0a40beabfc9"
     },
     "asset_sha256": {
       "enemies.png": "8ad42424b3a14733cddb5734b562da2b244cee9b0e30256d8018c55c3d6f5794",
