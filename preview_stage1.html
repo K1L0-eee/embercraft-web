@@ -148,6 +148,11 @@
       border-color: #34d399;
       color: #022c22;
     }
+    .btn.active-sky {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #fff;
+    }
 
     .canvas-wrap {
       background: var(--panel-2);
@@ -239,6 +244,10 @@
       margin: 12px;
     }
 
+    .sheet-preview img.hero-sheet {
+      max-height: 104px;
+    }
+
     label.toggle-chk {
       display: inline-flex;
       align-items: center;
@@ -306,14 +315,21 @@
     <!-- RIGHT: Character Animation & Socket Rig -->
     <section class="card">
       <h2>
-        <span>⚔️ 2. 人物状态机 &amp; 武器挂点绑定（hand_socket）</span>
+        <span>⚔️ 2. PixelLab 四向主角状态机 &amp; 武器挂点（星露谷模式）</span>
       </h2>
-      <p class="card-desc">在下方画布内移动鼠标，观察武器绕人物手部挂点实时瞄准跟随 + 左侧自动翻转</p>
+      <p class="card-desc">点按钮切换四方向，或在画布内按 <strong>WASD / 方向键</strong> 试走（斜走自动映射左右动画）；鼠标瞄准、点击挥刀射击</p>
+
+      <div class="controls">
+        <button class="btn active-sky" data-dir="south">⬇️ 下 south</button>
+        <button class="btn" data-dir="north">⬆️ 上 north</button>
+        <button class="btn" data-dir="west">⬅️ 左 west</button>
+        <button class="btn" data-dir="east">➡️ 右 east</button>
+      </div>
 
       <div class="controls">
         <button class="btn active" data-state="idle">idle（待机）</button>
-        <button class="btn" data-state="walk">walk（跑动）</button>
-        <button class="btn" data-state="attack">attack（挥砍/攻击）</button>
+        <button class="btn" data-state="walk">walk（跑动8帧）</button>
+        <button class="btn" data-state="attack">attack（挥砍/射击）</button>
         <button class="btn" data-state="hurt">hurt（受击）</button>
       </div>
 
@@ -338,11 +354,11 @@
 
       <div class="stats-row">
         <div class="stat-box">
-          <div class="stat-label">当前动作帧</div>
+          <div class="stat-label">朝向 · 动作帧</div>
           <div class="stat-val" id="stat-frame">--</div>
         </div>
         <div class="stat-box">
-          <div class="stat-label">hand_socket &amp; 瞄准角</div>
+          <div class="stat-label">hand_socket &amp; 遮挡层级</div>
           <div class="stat-val" id="stat-socket">--</div>
         </div>
         <div class="stat-box">
@@ -376,7 +392,7 @@
       const manifest = assets.manifest;
 
       document.getElementById("manifest-badge").textContent =
-        `✅ 管线校验通过 · ${manifest.counts.nodes} 个资源点 · ${manifest.counts.animation_states} 套动作状态 · ${manifest.counts.weapons} 把武器`;
+        `✅ 管线校验通过 · ${manifest.counts.nodes} 个资源点 · ${manifest.counts.hero_frames} 帧四向主角 · ${manifest.counts.weapons} 把武器`;
 
       /* Load PNG images */
       const imgNames = [
@@ -407,7 +423,7 @@
       const descMap = {
         "tileset.png": "4 种 16×16 像素地面瓦片（草地/野花/营地暖土/迷雾草）",
         "props.png": "9 个 24×24 道具（营火3帧/树/石矿/富矿/围墙/箭塔/火盆）",
-        "hero_spritesheet.png": "4×4 主角动作帧表（idle/walk/attack/hurt）",
+        "hero_spritesheet.png": "PixelLab V3 四向主角图集（4行×9列 · 68×68/帧 · idle 1帧 + walk 8帧）",
         "enemies.png": "3 种黑夜怪物2帧动画（史莱姆/突袭影狼/夜魔Boss）",
         "vfx_slash.png": "Lv.1 大刀 3 帧白刃月牙剑气特效（32×32/帧）",
         "projectiles.png": "飞行弹药图集（青色雷光弩箭 / 炎阳火弹 / 箭塔木箭）",
@@ -420,13 +436,14 @@
       const grid = document.getElementById("sheets-grid");
       imgNames.forEach((name) => {
         const hash = (manifest.asset_sha256 && manifest.asset_sha256[name]) || "";
-        const isSmall = !name.startsWith("weapon_");
+        const isSmall = !name.startsWith("weapon_") && name !== "hero_spritesheet.png";
+        const imgClass = name === "hero_spritesheet.png" ? "hero-sheet" : (isSmall ? "small-sheet" : "");
         const div = document.createElement("div");
         div.className = "sheet-item";
         div.innerHTML = `
           <div class="sheet-name">${name}</div>
           <div class="sheet-meta">${descMap[name]}<br/>SHA256: ${hash.slice(0, 16)}...</div>
-          <div class="sheet-preview"><img class="${isSmall ? "small-sheet" : ""}" src="assets/generated/${name}" alt="${name}" /></div>
+          <div class="sheet-preview"><img class="${imgClass}" src="assets/generated/${name}" alt="${name}" /></div>
         `;
         grid.appendChild(div);
       });
@@ -466,10 +483,14 @@
       const rctx = rigCanvas.getContext("2d");
       rctx.imageSmoothingEnabled = false;
 
+      const HERO_ZOOM = 3;
+      let curDir = "south";
       let curState = "idle";
       let curWeapon = "broad_blade";
       let showSocket = true;
-      let aimAngle = -0.20;
+      let aimAngle = -0.15;
+      const heroPos = { x: 162, y: 196 };
+      const keysDown = new Set();
 
       /* Interactive Combat Preview State */
       const resourceState = {
@@ -482,10 +503,62 @@
       const hitVfx = [];
       let attackAnimUntil = 0;
       let dummyFlashUntil = 0;
-      const dummyPos = { x: 350, y: 185, r: 22 };
+      const dummyPos = { x: 354, y: 190, r: 24 };
+
+      function resolveStardewFacing(dx, dy, prevDir) {
+        if (dx < 0) return "west";
+        if (dx > 0) return "east";
+        if (dy < 0) return "north";
+        if (dy > 0) return "south";
+        return prevDir;
+      }
+
+      function syncDirButtons() {
+        document.querySelectorAll("[data-dir]").forEach((b) => {
+          b.classList.toggle("active-sky", b.dataset.dir === curDir);
+        });
+      }
+
+      function getMovementInput() {
+        let dx = 0;
+        let dy = 0;
+        if (keysDown.has("w") || keysDown.has("arrowup")) dy -= 1;
+        if (keysDown.has("s") || keysDown.has("arrowdown")) dy += 1;
+        if (keysDown.has("a") || keysDown.has("arrowleft")) dx -= 1;
+        if (keysDown.has("d") || keysDown.has("arrowright")) dx += 1;
+        return { dx, dy, moving: dx !== 0 || dy !== 0 };
+      }
+
+      function computeSocket(frameSpec, dirSpec, facing) {
+        const fw = rig.frame_width;
+        const fh = rig.frame_height;
+        const facingLeft = Math.cos(aimAngle) < 0;
+        const lunge = (frameSpec.body_lunge_px || 0) * HERO_ZOOM;
+        const hx = heroPos.x + Math.cos(aimAngle) * lunge;
+        const hy = heroPos.y + Math.sin(aimAngle) * lunge * 0.45;
+        const heroLeft = hx - (fw * HERO_ZOOM) / 2;
+        const heroTop = hy - (fh * HERO_ZOOM) / 2;
+        const baseSock =
+          facing === "south" && facingLeft && dirSpec.hand_socket_left
+            ? dirSpec.hand_socket_left
+            : dirSpec.hand_socket;
+        const dxOff = (frameSpec.hand_dx || 0) * (facingLeft ? -1 : 1);
+        const dyOff = frameSpec.hand_dy || 0;
+        const sxLocal = baseSock.x + dxOff;
+        const syLocal = baseSock.y + dyOff;
+        return {
+          heroLeft,
+          heroTop,
+          facingLeft,
+          sxLocal,
+          syLocal,
+          socketX: heroLeft + sxLocal * HERO_ZOOM,
+          socketY: heroTop + syLocal * HERO_ZOOM
+        };
+      }
 
       function getMuzzleWorld(socketX, socketY, facingLeft, wRot, weapon) {
-        const wScale = (weapon.render_size * 6) / weapon.source_size;
+        const wScale = (weapon.render_size * HERO_ZOOM) / weapon.source_size;
         const dxLocal = (weapon.muzzle.x - weapon.pivot.x) * wScale;
         const dyLocal = (weapon.muzzle.y - weapon.pivot.y) * wScale * (facingLeft ? -1 : 1);
         const cosA = Math.cos(wRot);
@@ -505,35 +578,29 @@
         resourceState[curWeapon] -= 1;
         attackAnimUntil = now + 260;
 
-        const fw = rig.frame_width;
-        const fh = rig.frame_height;
-        const zoom = 6;
-        const centerX = rigCanvas.width / 2 - 42;
-        const centerY = rigCanvas.height / 2 + 12;
-        const facingLeft = Math.cos(aimAngle) < 0;
-        const st = rig.states[curState];
-        const frameSpec = st.frames[0];
-        const heroX = centerX - (fw * zoom) / 2;
-        const heroY = centerY - (fh * zoom) / 2;
-        const socketX = facingLeft
-          ? centerX + (fw / 2 - frameSpec.hand_socket.x) * zoom
-          : heroX + frameSpec.hand_socket.x * zoom;
-        const socketY = heroY + frameSpec.hand_socket.y * zoom;
+        const dirSpec = rig.hero_sources[curDir];
+        const atkFrame = rig.states.attack.frames[1] || rig.states.attack.frames[0];
+        const sock = computeSocket(atkFrame, dirSpec, curDir);
 
         if (weapon.mode === "melee") {
           slashes.push({
-            x: socketX,
-            y: socketY,
+            x: sock.socketX,
+            y: sock.socketY,
             angle: aimAngle,
             born: now,
             dur: 240
           });
-          if (Math.hypot(dummyPos.x - (socketX + Math.cos(aimAngle) * 58), dummyPos.y - (socketY + Math.sin(aimAngle) * 58)) < 68) {
+          if (
+            Math.hypot(
+              dummyPos.x - (sock.socketX + Math.cos(aimAngle) * 56),
+              dummyPos.y - (sock.socketY + Math.sin(aimAngle) * 56)
+            ) < 74
+          ) {
             dummyFlashUntil = now + 150;
             hitVfx.push({ x: dummyPos.x, y: dummyPos.y, cell: weapon.impact_cell, born: now, dur: 220 });
           }
         } else {
-          const muzzle = getMuzzleWorld(socketX, socketY, facingLeft, aimAngle, weapon);
+          const muzzle = getMuzzleWorld(sock.socketX, sock.socketY, sock.facingLeft, aimAngle, weapon);
           const spreads = weapon.mode === "spread" ? [-0.22, 0, 0.22] : [0];
           spreads.forEach((dAng) => {
             const a = aimAngle + dAng;
@@ -560,6 +627,13 @@
       });
       rigCanvas.addEventListener("click", triggerPreviewAttack);
 
+      document.querySelectorAll("[data-dir]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          curDir = btn.dataset.dir;
+          syncDirButtons();
+        });
+      });
+
       document.querySelectorAll("[data-state]").forEach((btn) => {
         btn.addEventListener("click", () => {
           curState = btn.dataset.state;
@@ -578,13 +652,26 @@
         showSocket = e.target.checked;
       });
 
+      window.addEventListener("keydown", (e) => {
+        if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+          e.preventDefault();
+        }
+        keysDown.add(e.key.toLowerCase());
+      });
+
+      window.addEventListener("keyup", (e) => {
+        keysDown.delete(e.key.toLowerCase());
+      });
+
+      window.addEventListener("blur", () => {
+        keysDown.clear();
+      });
+
       rigCanvas.addEventListener("mousemove", (e) => {
         const rect = rigCanvas.getBoundingClientRect();
         const mx = e.clientX - rect.left;
         const my = e.clientY - rect.top;
-        const heroCenterX = rigCanvas.width / 2 - 42;
-        const heroCenterY = rigCanvas.height / 2 + 12;
-        aimAngle = Math.atan2(my - heroCenterY, mx - heroCenterX);
+        aimAngle = Math.atan2(my - heroPos.y, mx - heroPos.x);
       });
 
       /* Offscreen fog mask canvas */
@@ -637,9 +724,12 @@
           sctx.drawImage(propImg, cell * 24, 0, 24, 24, px, py, 18, 18);
         });
 
-        /* 4. Draw central campfire + optional brazier */
+        /* 4. Draw central campfire, PixelLab hero preview, + optional brazier */
         const fireFrame = Math.floor(tSec * 7) % 3;
         sctx.drawImage(propImg, fireFrame * 24, 0, 24, 24, cx * scale - 14, cy * scale - 14, 28, 28);
+        if (imgs["hero_spritesheet.png"].complete) {
+          sctx.drawImage(imgs["hero_spritesheet.png"], 0, 0, rig.frame_width, rig.frame_height, cx * scale + 2, cy * scale - 15, 34, 34);
+        }
         if (brazierActive) {
           sctx.drawImage(propImg, 8 * 24, 0, 24, 24, brazierX * scale - 11, brazierY * scale - 11, 22, 22);
         }
@@ -696,17 +786,28 @@
         const dt = Math.min((nowMs - lastRigMs) / 1000, 0.05);
         lastRigMs = nowMs;
 
+        /* Update WASD movement & Stardew 4-dir mapping */
+        const inp = getMovementInput();
+        if (inp.moving) {
+          const invLen = inp.dx !== 0 && inp.dy !== 0 ? Math.SQRT1_2 : 1;
+          const speed = 135;
+          heroPos.x = Math.max(54, Math.min(rigCanvas.width - 54, heroPos.x + inp.dx * invLen * speed * dt));
+          heroPos.y = Math.max(76, Math.min(rigCanvas.height - 54, heroPos.y + inp.dy * invLen * speed * dt));
+          const nextDir = resolveStardewFacing(inp.dx, inp.dy, curDir);
+          if (nextDir !== curDir) {
+            curDir = nextDir;
+            syncDirButtons();
+          }
+        }
+
         const fw = rig.frame_width;
         const fh = rig.frame_height;
-        const effectiveState = nowMs < attackAnimUntil ? "attack" : curState;
+        const effectiveState = nowMs < attackAnimUntil ? "attack" : (inp.moving ? "walk" : curState);
         const st = rig.states[effectiveState];
         const frameIdx = Math.floor(tSec * st.fps) % st.frames.length;
         const frameSpec = st.frames[frameIdx];
+        const dirSpec = rig.hero_sources[curDir];
         const weapon = rig.weapons[curWeapon];
-
-        const zoom = 6;
-        const centerX = rigCanvas.width / 2 - 42;
-        const centerY = rigCanvas.height / 2 + 12;
 
         rctx.imageSmoothingEnabled = false;
         rctx.clearRect(0, 0, rigCanvas.width, rigCanvas.height);
@@ -721,6 +822,25 @@
           rctx.beginPath(); rctx.moveTo(0, gy); rctx.lineTo(rigCanvas.width, gy); rctx.stroke();
         }
 
+        /* Subtle HUD input indicator */
+        let hudText = "按 WASD 试走（支持斜走）/ 鼠标瞄准 / 点击试挥射击";
+        if (inp.moving) {
+          const arrow =
+            inp.dx < 0 && inp.dy < 0 ? "↖ 左上斜走" :
+            inp.dx > 0 && inp.dy < 0 ? "↗ 右上斜走" :
+            inp.dx < 0 && inp.dy > 0 ? "↙ 左下斜走" :
+            inp.dx > 0 && inp.dy > 0 ? "↘ 右下斜走" :
+            inp.dx < 0 ? "← 向左" :
+            inp.dx > 0 ? "→ 向右" :
+            inp.dy < 0 ? "↑ 向上" : "↓ 向下";
+          hudText = `WASD 试走：${arrow} → 映射 ${curDir} 动画`;
+        }
+        rctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+        rctx.fillRect(10, 10, rigCanvas.width - 20, 26);
+        rctx.fillStyle = inp.moving ? "#38bdf8" : "#cbd5e1";
+        rctx.font = "bold 11.5px Microsoft YaHei, sans-serif";
+        rctx.fillText(hudText, 18, 27);
+
         /* Draw animated night slime training dummy on right side */
         const dummyFrame = Math.floor(tSec * 3) % 2;
         rctx.save();
@@ -731,60 +851,57 @@
         rctx.font = "11px Microsoft YaHei, sans-serif";
         rctx.fillText("靶子怪（点击挥刀/射击）", dummyPos.x - 56, dummyPos.y + 44);
 
-        const facingLeft = Math.cos(aimAngle) < 0;
-        const heroX = centerX - (fw * zoom) / 2;
-        const heroY = centerY - (fh * zoom) / 2;
-
-        /* Draw hero with flip */
-        rctx.save();
-        if (facingLeft) {
-          rctx.translate(centerX, 0);
-          rctx.scale(-1, 1);
-          rctx.translate(-centerX, 0);
-        }
-        rctx.drawImage(
-          imgs["hero_spritesheet.png"],
-          frameSpec.col * fw,
-          st.row * fh,
-          fw,
-          fh,
-          heroX,
-          heroY,
-          fw * zoom,
-          fh * zoom
-        );
-        rctx.restore();
-
-        /* Compute world-space hand_socket coordinate */
-        const sxLocal = frameSpec.hand_socket.x;
-        const syLocal = frameSpec.hand_socket.y;
-        const socketX = facingLeft
-          ? centerX + (fw / 2 - sxLocal) * zoom
-          : heroX + sxLocal * zoom;
-        const socketY = heroY + syLocal * zoom;
-
-        /* Draw PixelLab 256x256 weapon rotated cleanly around hand_socket + weapon.pivot */
-        const offsetRad = ((frameSpec.hand_socket.angle_offset_deg || 0) * Math.PI) / 180 * (facingLeft ? -1 : 1);
+        const sock = computeSocket(frameSpec, dirSpec, curDir);
+        const offsetRad = ((frameSpec.angle_offset_deg || 0) * Math.PI) / 180 * (sock.facingLeft ? -1 : 1);
         const wRot = aimAngle + offsetRad;
         const wImg = imgs[weapon.source_file];
-        const wScale = (weapon.render_size * zoom) / weapon.source_size;
+        const wScale = (weapon.render_size * HERO_ZOOM) / weapon.source_size;
 
-        rctx.save();
-        rctx.translate(socketX, socketY);
-        rctx.rotate(wRot);
-        if (facingLeft) rctx.scale(1, -1);
-        rctx.drawImage(
-          wImg,
-          0,
-          0,
-          weapon.source_size,
-          weapon.source_size,
-          -weapon.pivot.x * wScale,
-          -weapon.pivot.y * wScale,
-          weapon.source_size * wScale,
-          weapon.source_size * wScale
-        );
-        rctx.restore();
+        const drawHero = () => {
+          rctx.save();
+          if (frameSpec.tint === "hurt_red") {
+            rctx.filter = "sepia(1) saturate(6) hue-rotate(-30deg) brightness(1.15)";
+          }
+          rctx.drawImage(
+            imgs["hero_spritesheet.png"],
+            frameSpec.col * fw,
+            dirSpec.row * fh,
+            fw,
+            fh,
+            sock.heroLeft,
+            sock.heroTop,
+            fw * HERO_ZOOM,
+            fh * HERO_ZOOM
+          );
+          rctx.restore();
+        };
+
+        const drawWeapon = () => {
+          rctx.save();
+          rctx.translate(sock.socketX, sock.socketY);
+          rctx.rotate(wRot);
+          if (sock.facingLeft) rctx.scale(1, -1);
+          rctx.drawImage(
+            wImg,
+            0,
+            0,
+            weapon.source_size,
+            weapon.source_size,
+            -weapon.pivot.x * wScale,
+            -weapon.pivot.y * wScale,
+            weapon.source_size * wScale,
+            weapon.source_size * wScale
+          );
+          rctx.restore();
+        };
+
+        if (dirSpec.weapon_behind_hero) {
+          drawWeapon();
+          drawHero();
+        } else {
+          drawHero();
+          drawWeapon();
+        }
 
         /* Render white crescent blade slash VFX */
         for (let i = slashes.length - 1; i >= 0; i--) {
@@ -795,7 +912,7 @@
           rctx.save();
           rctx.translate(sl.x, sl.y);
           rctx.rotate(sl.angle);
-          rctx.drawImage(imgs["vfx_slash.png"], fIdx * 32, 0, 32, 32, -24, -72, 144, 144);
+          rctx.drawImage(imgs["vfx_slash.png"], fIdx * 32, 0, 32, 32, -32, -64, 128, 128);
           rctx.restore();
         }
 
@@ -820,7 +937,7 @@
           rctx.save();
           rctx.translate(p.x, p.y);
           rctx.rotate(p.angle);
-          rctx.drawImage(imgs["projectiles.png"], p.cell * 24, 0, 24, 24, -24, -24, 48, 48);
+          rctx.drawImage(imgs["projectiles.png"], p.cell * 24, 0, 24, 24, -18, -18, 36, 36);
           rctx.restore();
 
           // Check hit dummy or canvas wall
@@ -848,10 +965,10 @@
         /* Out of durability / ammo prompt */
         if (resourceState[curWeapon] <= 0) {
           rctx.fillStyle = "rgba(15, 23, 42, 0.78)";
-          rctx.fillRect(centerX - 105, centerY - 96, 210, 28);
+          rctx.fillRect(heroPos.x - 105, heroPos.y - 96, 210, 28);
           rctx.fillStyle = "#fca5a5";
           rctx.font = "bold 12px Microsoft YaHei, sans-serif";
-          rctx.fillText(weapon.consume_type === "durability" ? "⚠️ 耐久耗尽！点「修复耐久」" : "⚠️ 弹药耗尽！点「补充弹药」", centerX - 92, centerY - 78);
+          rctx.fillText(weapon.consume_type === "durability" ? "⚠️ 耐久耗尽！点「修复耐久」" : "⚠️ 弹药耗尽！点「补充弹药」", heroPos.x - 92, heroPos.y - 78);
         }
 
         /* Optional red socket crosshair */
@@ -860,17 +977,17 @@
           rctx.strokeStyle = "#ef4444";
           rctx.lineWidth = 2;
           rctx.beginPath();
-          rctx.moveTo(socketX - 10, socketY); rctx.lineTo(socketX + 10, socketY);
-          rctx.moveTo(socketX, socketY - 10); rctx.lineTo(socketX, socketY + 10);
+          rctx.moveTo(sock.socketX - 10, sock.socketY); rctx.lineTo(sock.socketX + 10, sock.socketY);
+          rctx.moveTo(sock.socketX, sock.socketY - 10); rctx.lineTo(sock.socketX, sock.socketY + 10);
           rctx.stroke();
           rctx.fillStyle = "#fca5a5";
           rctx.font = "bold 11.5px Consolas, monospace";
-          rctx.fillText(`socket (${sxLocal},${syLocal})`, socketX + 12, socketY - 8);
+          rctx.fillText(`socket (${sock.sxLocal},${sock.syLocal})`, sock.socketX + 12, sock.socketY - 8);
           rctx.restore();
         }
 
-        document.getElementById("stat-frame").textContent = `${effectiveState} #${frameIdx + 1}/${st.frames.length}`;
-        document.getElementById("stat-socket").textContent = `(${sxLocal},${syLocal}) · ${Math.round((aimAngle * 180) / Math.PI)}°`;
+        document.getElementById("stat-frame").textContent = `${curDir} · ${effectiveState} #${frameIdx + 1}/${st.frames.length}`;
+        document.getElementById("stat-socket").textContent = `(${sock.sxLocal},${sock.syLocal}) · ${dirSpec.weapon_behind_hero ? "Z:人物后" : "Z:人物前"}`;
         document.getElementById("stat-resource").textContent =
           weapon.consume_type === "durability"
             ? `耐久 ${resourceState[curWeapon]} / ${weapon.max_durability}`

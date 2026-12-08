@@ -8,7 +8,7 @@
 
 | 维度 | 设计规格 |
 | :--- | :--- |
-| **画面与视角** | 2D 俯视角像素风（Top-Down Pixel Art），HTML5 Canvas + `imageSmoothingEnabled = false` crisp 像素渲染 |
+| **画面与视角** | 2D 俯视角像素风（Low Top-Down Pixel Art · 星露谷四方向），HTML5 Canvas + `imageSmoothingEnabled = false` crisp 像素渲染 |
 | **核心循环** | **白天（30s）** 砍树/挖矿 → 绕营火造围墙/箭塔/火盆、升级武器、补充耐久与弹药 → **黑夜（30s）** 寒雾蔓延缩圈、怪物波次来袭 → 守住 **3 夜通关**（可切无尽模式） |
 | **迷雾与供暖** | 中央营火撑起**圆形安全区**（外面是不可穿过的黑夜迷雾）：**Day 1（`220px`）→ Day 2（`320px`）→ Day 3（`440px`）**；入夜寒雾向内侵蚀至 `0.78×` 半径，需添柴/建造**供暖火盆（`4` 键）**维持安全活动与外围采集范围 |
 | **操作与平台** | **第一阶段优先打磨 PC 端**：`WASD` 移动 · `鼠标左键 / Space` 攻击（面向鼠标） · `1` 围墙 · `2` 箭塔 · `3` 升级武器 · `4` 供暖火盆 · `R` 修复耐久/造弹药 · `E` 营火交互；**第二阶段适配手机端**虚拟摇杆与右侧快捷按键 |
@@ -44,8 +44,9 @@
 1. **文本 → 2D 像素场景管线（`configs/scene_spec.json`）**
    * 用文本/JSON 描述草地、营火安全区、3 天迷雾扩圈半径、树林/矿区分布、昼夜环境色温与灯光半径；
    * `tools/build_assets.py` 自动校验并编译出确定性瓦片图、贴图精灵、场景分布与 SHA-256 清单。
-2. **PixelLab 武器集成 + 动作挂点与战斗特效管线（`configs/character_rig.json`）**
-   * 集成 PixelLab 生成的高精度 `256×256` 武器贴图（`broad_blade` / `crossbow` / `sun_cannon`），统一校验 `source_size`、握把 `pivot` 与枪口/刃尖 `muzzle` 坐标；
+2. **PixelLab 四向主角 + 武器挂点与战斗特效管线（`configs/character_rig.json`）**
+   * 集成 PixelLab V3 生成的 **四向主角（`south` / `north` / `east` / `west`，68×68 标准化图集，每向 1 帧静态 `idle` + 8 帧 `walk`）**，严格采用**星露谷物语式四向映射**（斜向移动如 `W+A` 在世界坐标按归一化向量斜向位移，动画自动显示 `west` 左走帧，不做斜向八方图），并用程序化 `hand_socket` 位移/闪红覆盖攻击与受击；
+   * 集成 PixelLab 生成的高精度 `256×256` 武器贴图（`broad_blade` / `crossbow` / `sun_cannon`），统一校验 `source_size`、握把 `pivot` 与枪口/刃尖 `muzzle` 坐标，并按朝向区分遮挡层级（面朝 `north` 时武器绘于人物背后）；
    * 编译生成白刃剑气（`vfx_slash.png`）、子弹贴图（`projectiles.png`）与命中爆炸特效（`vfx_hit.png`）。
 3. **逻辑与渲染分离（Headless Core + Canvas View）**
    * `src/core/`：纯 JS 确定性模拟内核（固定时间步长 `dt`、原子扣料、耐久/弹药扣减、碰撞、迷雾半径与波次导演），**零 DOM 依赖**；

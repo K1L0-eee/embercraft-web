@@ -4275,123 +4275,212 @@ window.EMBERCRAFT_ASSETS = {
     ]
   },
   "rig": {
-    "schema_version": 2,
-    "frame_width": 24,
-    "frame_height": 24,
+    "schema_version": 3,
+    "frame_width": 68,
+    "frame_height": 68,
+    "directions": [
+      "south",
+      "north",
+      "east",
+      "west"
+    ],
+    "facing_rule": {
+      "mode": "stardew_4dir",
+      "diagonal_priority": "horizontal",
+      "description": "Diagonal movement (e.g. W+A) moves diagonally in world space at normalized speed while displaying east/west walk animation."
+    },
+    "hero_sources": {
+      "south": {
+        "row": 0,
+        "idle": "assets/pixellab/hero/idle/south.png",
+        "walk": [
+          "assets/pixellab/hero/walk/south/frame_000.png",
+          "assets/pixellab/hero/walk/south/frame_001.png",
+          "assets/pixellab/hero/walk/south/frame_002.png",
+          "assets/pixellab/hero/walk/south/frame_003.png",
+          "assets/pixellab/hero/walk/south/frame_004.png",
+          "assets/pixellab/hero/walk/south/frame_005.png",
+          "assets/pixellab/hero/walk/south/frame_006.png",
+          "assets/pixellab/hero/walk/south/frame_007.png"
+        ],
+        "hand_socket": {
+          "x": 42,
+          "y": 41
+        },
+        "hand_socket_left": {
+          "x": 24,
+          "y": 41
+        },
+        "weapon_behind_hero": false
+      },
+      "north": {
+        "row": 1,
+        "idle": "assets/pixellab/hero/idle/north.png",
+        "walk": [
+          "assets/pixellab/hero/walk/north/frame_000.png",
+          "assets/pixellab/hero/walk/north/frame_001.png",
+          "assets/pixellab/hero/walk/north/frame_002.png",
+          "assets/pixellab/hero/walk/north/frame_003.png",
+          "assets/pixellab/hero/walk/north/frame_004.png",
+          "assets/pixellab/hero/walk/north/frame_005.png",
+          "assets/pixellab/hero/walk/north/frame_006.png",
+          "assets/pixellab/hero/walk/north/frame_007.png"
+        ],
+        "hand_socket": {
+          "x": 44,
+          "y": 40
+        },
+        "weapon_behind_hero": true
+      },
+      "east": {
+        "row": 2,
+        "idle": "assets/pixellab/hero/idle/east.png",
+        "walk": [
+          "assets/pixellab/hero/walk/east/frame_000.png",
+          "assets/pixellab/hero/walk/east/frame_001.png",
+          "assets/pixellab/hero/walk/east/frame_002.png",
+          "assets/pixellab/hero/walk/east/frame_003.png",
+          "assets/pixellab/hero/walk/east/frame_004.png",
+          "assets/pixellab/hero/walk/east/frame_005.png",
+          "assets/pixellab/hero/walk/east/frame_006.png",
+          "assets/pixellab/hero/walk/east/frame_007.png"
+        ],
+        "hand_socket": {
+          "x": 38,
+          "y": 42
+        },
+        "weapon_behind_hero": false
+      },
+      "west": {
+        "row": 3,
+        "idle": "assets/pixellab/hero/idle/west.png",
+        "walk": [
+          "assets/pixellab/hero/walk/west/frame_000.png",
+          "assets/pixellab/hero/walk/west/frame_001.png",
+          "assets/pixellab/hero/walk/west/frame_002.png",
+          "assets/pixellab/hero/walk/west/frame_003.png",
+          "assets/pixellab/hero/walk/west/frame_004.png",
+          "assets/pixellab/hero/walk/west/frame_005.png",
+          "assets/pixellab/hero/walk/west/frame_006.png",
+          "assets/pixellab/hero/walk/west/frame_007.png"
+        ],
+        "hand_socket": {
+          "x": 31,
+          "y": 42
+        },
+        "weapon_behind_hero": false
+      }
+    },
     "states": {
       "idle": {
-        "row": 0,
-        "fps": 4,
+        "fps": 2,
         "loop": true,
         "frames": [
           {
             "col": 0,
-            "hand_socket": {
-              "x": 16,
-              "y": 14,
-              "angle_offset_deg": 0
-            }
-          },
-          {
-            "col": 1,
-            "hand_socket": {
-              "x": 16,
-              "y": 15,
-              "angle_offset_deg": 2
-            }
+            "hand_dx": 0,
+            "hand_dy": 0,
+            "angle_offset_deg": 0
           }
         ]
       },
       "walk": {
-        "row": 1,
         "fps": 10,
         "loop": true,
         "frames": [
           {
-            "col": 0,
-            "hand_socket": {
-              "x": 16,
-              "y": 14,
-              "angle_offset_deg": -6
-            }
-          },
-          {
             "col": 1,
-            "hand_socket": {
-              "x": 17,
-              "y": 13,
-              "angle_offset_deg": 4
-            }
+            "hand_dx": 0,
+            "hand_dy": 0,
+            "angle_offset_deg": -4
           },
           {
             "col": 2,
-            "hand_socket": {
-              "x": 16,
-              "y": 14,
-              "angle_offset_deg": 8
-            }
+            "hand_dx": 0,
+            "hand_dy": -1,
+            "angle_offset_deg": 2
           },
           {
             "col": 3,
-            "hand_socket": {
-              "x": 15,
-              "y": 13,
-              "angle_offset_deg": -4
-            }
+            "hand_dx": 0,
+            "hand_dy": -1,
+            "angle_offset_deg": 5
+          },
+          {
+            "col": 4,
+            "hand_dx": 0,
+            "hand_dy": 0,
+            "angle_offset_deg": 1
+          },
+          {
+            "col": 5,
+            "hand_dx": 0,
+            "hand_dy": 0,
+            "angle_offset_deg": -4
+          },
+          {
+            "col": 6,
+            "hand_dx": 0,
+            "hand_dy": -1,
+            "angle_offset_deg": 2
+          },
+          {
+            "col": 7,
+            "hand_dx": 0,
+            "hand_dy": -1,
+            "angle_offset_deg": 5
+          },
+          {
+            "col": 8,
+            "hand_dx": 0,
+            "hand_dy": 0,
+            "angle_offset_deg": 1
           }
         ]
       },
       "attack": {
-        "row": 2,
-        "fps": 12,
+        "fps": 14,
         "loop": true,
         "frames": [
           {
             "col": 0,
-            "hand_socket": {
-              "x": 15,
-              "y": 12,
-              "angle_offset_deg": -42
-            }
+            "hand_dx": -2,
+            "hand_dy": -2,
+            "angle_offset_deg": -48,
+            "body_lunge_px": -1
           },
           {
-            "col": 1,
-            "hand_socket": {
-              "x": 18,
-              "y": 13,
-              "angle_offset_deg": 20
-            }
+            "col": 0,
+            "hand_dx": 4,
+            "hand_dy": 0,
+            "angle_offset_deg": 18,
+            "body_lunge_px": 3
           },
           {
-            "col": 2,
-            "hand_socket": {
-              "x": 17,
-              "y": 15,
-              "angle_offset_deg": 48
-            }
+            "col": 0,
+            "hand_dx": 2,
+            "hand_dy": 2,
+            "angle_offset_deg": 52,
+            "body_lunge_px": 1
           }
         ]
       },
       "hurt": {
-        "row": 3,
         "fps": 8,
         "loop": true,
         "frames": [
           {
             "col": 0,
-            "hand_socket": {
-              "x": 14,
-              "y": 14,
-              "angle_offset_deg": -15
-            }
+            "hand_dx": -2,
+            "hand_dy": 0,
+            "angle_offset_deg": -14,
+            "tint": "hurt_red"
           },
           {
-            "col": 1,
-            "hand_socket": {
-              "x": 15,
-              "y": 14,
-              "angle_offset_deg": -8
-            }
+            "col": 0,
+            "hand_dx": -1,
+            "hand_dy": 0,
+            "angle_offset_deg": -6
           }
         ]
       }
@@ -4402,7 +4491,7 @@ window.EMBERCRAFT_ASSETS = {
         "source_file": "weapon_broad_blade.png",
         "pixellab_source": "assets/pixellab/weapons/broad_blade.png",
         "source_size": 256,
-        "render_size": 28,
+        "render_size": 44,
         "pivot": {
           "x": 50,
           "y": 128
@@ -4423,7 +4512,7 @@ window.EMBERCRAFT_ASSETS = {
         "source_file": "weapon_crossbow.png",
         "pixellab_source": "assets/pixellab/weapons/crossbow.png",
         "source_size": 256,
-        "render_size": 30,
+        "render_size": 42,
         "pivot": {
           "x": 96,
           "y": 134
@@ -4445,7 +4534,7 @@ window.EMBERCRAFT_ASSETS = {
         "source_file": "weapon_sun_cannon.png",
         "pixellab_source": "assets/pixellab/weapons/sun_cannon.png",
         "source_size": 256,
-        "render_size": 28,
+        "render_size": 40,
         "pivot": {
           "x": 66,
           "y": 160
@@ -4465,20 +4554,22 @@ window.EMBERCRAFT_ASSETS = {
     }
   },
   "manifest": {
-    "schema_version": 2,
+    "schema_version": 3,
     "counts": {
       "rings": 3,
       "nodes": 64,
+      "directions": 4,
+      "hero_frames": 36,
       "animation_states": 4,
       "weapons": 3
     },
     "source_sha256": {
       "scene_spec.json": "aff26f18c4fb7772fe050c8caf7f1d34270c65b92f67b97789248a1ac82776dd",
-      "character_rig.json": "20e3395d5ee674cbfa725094a43b255774bbac77267e46134b95787671e24089"
+      "character_rig.json": "f58e1b73a2522c801f517d1f4129c98479e13cea36657a5711679719dda99aea"
     },
     "asset_sha256": {
       "enemies.png": "8ad42424b3a14733cddb5734b562da2b244cee9b0e30256d8018c55c3d6f5794",
-      "hero_spritesheet.png": "5027c0b30ff5e50755b1577c3ed16ce8583b785f57c62e42bd61f56dcf1076a5",
+      "hero_spritesheet.png": "78b38cfb4f468243236162fffda24f9f0735235dcd9d0c252409bcdfe6f25829",
       "projectiles.png": "ac85bcb65d90e8bd85d2f5769b80f8241179fa270fb89347afd90ee91cb7bece",
       "props.png": "5afd70919db41e6bc2a5c8e90427a9cffbb36d00067ddc3037bbd193893e52e2",
       "tileset.png": "a30e0c92917f30e8e13ee9485d152b240910cfb2c2b344d6ab6c011a0c6a8687",

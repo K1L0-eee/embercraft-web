@@ -87,6 +87,78 @@ class PixelCanvas:
         path.write_bytes(self.to_png_bytes())
 
 
+def decode_png_to_canvas(path: Path) -> PixelCanvas:
+    """Decode an 8-bit RGB or RGBA PNG file into a PixelCanvas using stdlib only."""
+    data = path.read_bytes()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError(f"Not a PNG file: {path}")
+
+    pos = 8
+    idat = bytearray()
+    width = height = bit_depth = color_type = 0
+    while pos < len(data):
+        length = struct.unpack(">I", data[pos : pos + 4])[0]
+        tag = data[pos + 4 : pos + 8]
+        chunk = data[pos + 8 : pos + 8 + length]
+        pos += 12 + length
+        if tag == b"IHDR":
+            width, height, bit_depth, color_type, _comp, _filt, interlace = struct.unpack(">IIBBBBB", chunk)
+            if interlace != 0:
+                raise ValueError(f"Interlaced PNG not supported: {path}")
+        elif tag == b"IDAT":
+            idat.extend(chunk)
+        elif tag == b"IEND":
+            break
+
+    if bit_depth != 8 or color_type not in (2, 6):
+        raise ValueError(f"Unsupported PNG format (bit_depth={bit_depth}, color_type={color_type}) in {path}")
+
+    bpp = 4 if color_type == 6 else 3
+    raw = zlib.decompress(bytes(idat))
+    stride = width * bpp
+    expected = height * (stride + 1)
+    if len(raw) != expected:
+        raise ValueError(f"Corrupt PNG scanlines in {path}: got {len(raw)} expected {expected}")
+
+    unfiltered = bytearray(height * stride)
+    for y in range(height):
+        row_start = y * (stride + 1)
+        ftype = raw[row_start]
+        src = raw[row_start + 1 : row_start + 1 + stride]
+        dst_off = y * stride
+        for i in range(stride):
+            a = unfiltered[dst_off + i - bpp] if i >= bpp else 0
+            b = unfiltered[dst_off - stride + i] if y > 0 else 0
+            c = unfiltered[dst_off - stride + i - bpp] if (y > 0 and i >= bpp) else 0
+            val = src[i]
+            if ftype == 0:
+                unfiltered[dst_off + i] = val
+            elif ftype == 1:
+                unfiltered[dst_off + i] = (val + a) & 0xFF
+            elif ftype == 2:
+                unfiltered[dst_off + i] = (val + b) & 0xFF
+            elif ftype == 3:
+                unfiltered[dst_off + i] = (val + ((a + b) >> 1)) & 0xFF
+            elif ftype == 4:
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                unfiltered[dst_off + i] = (val + pr) & 0xFF
+            else:
+                raise ValueError(f"Unsupported PNG filter {ftype} in {path}")
+
+    canvas = PixelCanvas(width, height)
+    if color_type == 6:
+        canvas.buf[:] = unfiltered
+    else:
+        for i in range(width * height):
+            si = i * 3
+            di = i * 4
+            canvas.buf[di : di + 3] = unfiltered[si : si + 3]
+            canvas.buf[di + 3] = 255
+    return canvas
+
+
 # -------------------- Validation Gate --------------------
 
 
@@ -143,6 +215,49 @@ def validate_rig_spec(spec: dict[str, Any]) -> list[str]:
         errs.append("character_rig frame_width/frame_height must be positive integers")
         return errs
 
+    expected_dirs = ["south", "north", "east", "west"]
+    dirs = spec.get("directions", [])
+    if dirs != expected_dirs:
+        errs.append(f"character_rig.directions must be {expected_dirs}, got {dirs}")
+
+    hero_sources = spec.get("hero_sources", {})
+    seen_rows: set[int] = set()
+    max_walk = 0
+    for d in expected_dirs:
+        if d not in hero_sources:
+            errs.append(f"character_rig.hero_sources missing direction '{d}'")
+            continue
+        ds = hero_sources[d]
+        row = ds.get("row", -1)
+        if not isinstance(row, int) or not (0 <= row < len(expected_dirs)):
+            errs.append(f"character_rig.hero_sources.{d}.row={row} must be in 0..{len(expected_dirs) - 1}")
+        elif row in seen_rows:
+            errs.append(f"character_rig.hero_sources.{d}.row={row} is duplicated")
+        else:
+            seen_rows.add(row)
+
+        idle_rel = ds.get("idle")
+        if not idle_rel or not (ROOT / idle_rel).is_file():
+            errs.append(f"character_rig.hero_sources.{d}.idle missing on disk: {idle_rel}")
+
+        walk_list = ds.get("walk", [])
+        if not isinstance(walk_list, list) or not walk_list:
+            errs.append(f"character_rig.hero_sources.{d}.walk must be a non-empty list")
+        else:
+            max_walk = max(max_walk, len(walk_list))
+            for idx, w_rel in enumerate(walk_list):
+                if not w_rel or not (ROOT / w_rel).is_file():
+                    errs.append(f"character_rig.hero_sources.{d}.walk[{idx}] missing on disk: {w_rel}")
+
+        for sock_key in ("hand_socket", "hand_socket_left"):
+            if sock_key == "hand_socket_left" and sock_key not in ds:
+                continue
+            sock = ds.get(sock_key, {})
+            sx, sy = sock.get("x", -1), sock.get("y", -1)
+            if not (isinstance(sx, int) and isinstance(sy, int) and 0 <= sx <= fw and 0 <= sy <= fh):
+                errs.append(f"character_rig.hero_sources.{d}.{sock_key}=({sx},{sy}) out of bounds {fw}x{fh}")
+
+    max_cols = 1 + max_walk
     states = spec.get("states", {})
     for req in ("idle", "walk", "attack", "hurt"):
         if req not in states:
@@ -155,12 +270,9 @@ def validate_rig_spec(spec: dict[str, Any]) -> list[str]:
         if st.get("fps", 0) <= 0:
             errs.append(f"character_rig.states.{name}.fps must be > 0")
         for i, fr in enumerate(frames):
-            sock = fr.get("hand_socket", {})
-            sx, sy = sock.get("x", -1), sock.get("y", -1)
-            if not (0 <= sx <= fw and 0 <= sy <= fh):
-                errs.append(
-                    f"character_rig.states.{name}.frames[{i}].hand_socket=({sx},{sy}) out of frame bounds {fw}x{fh}"
-                )
+            col = fr.get("col", -1)
+            if not isinstance(col, int) or not (0 <= col < max_cols):
+                errs.append(f"character_rig.states.{name}.frames[{i}].col={col} out of bounds 0..{max_cols - 1}")
 
     weapons = spec.get("weapons", {})
     if not weapons:
@@ -399,62 +511,32 @@ def build_props() -> PixelCanvas:
     return sheet
 
 
-def _draw_hero_frame(bob_y: int, leg_dx: int, lunge_x: int, tint_hurt: bool, hand_xy: tuple[int, int]) -> PixelCanvas:
-    c = PixelCanvas(24, 24)
-    cape = (220, 38, 38, 255) if tint_hurt else (180, 83, 9, 255)
-    tunic = (248, 113, 113, 255) if tint_hurt else (37, 99, 235, 255)
-    skin = (254, 202, 202, 255) if tint_hurt else (253, 224, 189, 255)
-    hair = (127, 29, 29, 255) if tint_hurt else (69, 39, 25, 255)
-
-    cx = 11 + lunge_x
-    cy = 10 + bob_y
-
-    # Shadow
-    c.rect(cx - 4, 20, 9, 2, (15, 23, 42, 110))
-    # Cape
-    c.rect(cx - 5, cy, 4, 8, cape)
-    # Boots / legs
-    c.rect(cx - 3 - leg_dx, 17, 2, 4, (51, 65, 85, 255))
-    c.rect(cx + 2 + leg_dx, 17, 2, 4, (51, 65, 85, 255))
-    # Torso tunic + belt
-    c.rect(cx - 3, cy, 7, 7, tunic)
-    c.rect(cx - 3, cy + 5, 7, 1, (217, 119, 6, 255))
-    # Head + hood/hair + eyes
-    c.rect(cx - 3, cy - 6, 7, 6, skin)
-    c.rect(cx - 4, cy - 7, 9, 3, hair)
-    c.rect(cx - 4, cy - 5, 2, 3, hair)
-    c.set_px(cx + 1, cy - 3, (15, 23, 42, 255))
-    c.set_px(cx + 3, cy - 3, (15, 23, 42, 255))
-    # Hand anchored at hand_socket
-    hx, hy = hand_xy
-    c.rect(hx - 1, hy - 1, 2, 2, skin)
-    return c
-
-
 def build_hero_spritesheet(rig: dict[str, Any]) -> PixelCanvas:
+    """Pack PixelLab 4-direction idle (col 0) + 8-frame walk (cols 1..8) into a normalized atlas."""
     fw, fh = rig["frame_width"], rig["frame_height"]
-    max_cols = max(len(st["frames"]) for st in rig["states"].values())
-    rows = len(rig["states"])
-    sheet = PixelCanvas(fw * max_cols, fh * rows)
+    dirs = rig["directions"]
+    hero_sources = rig["hero_sources"]
+    max_walk = max(len(hero_sources[d]["walk"]) for d in dirs)
+    sheet = PixelCanvas(fw * (1 + max_walk), fh * len(dirs))
 
-    for state_name, st in rig["states"].items():
-        row = st["row"]
-        for i, fr in enumerate(st["frames"]):
-            col = fr["col"]
-            sock = fr["hand_socket"]
-            hxy = (sock["x"], sock["y"])
-            if state_name == "idle":
-                frame = _draw_hero_frame(bob_y=i % 2, leg_dx=0, lunge_x=0, tint_hurt=False, hand_xy=hxy)
-            elif state_name == "walk":
-                bob = -1 if i in (1, 3) else 0
-                leg = 2 if i == 1 else (-2 if i == 3 else 0)
-                frame = _draw_hero_frame(bob_y=bob, leg_dx=leg, lunge_x=0, tint_hurt=False, hand_xy=hxy)
-            elif state_name == "attack":
-                lunge = 2 if i == 1 else (1 if i == 2 else -1)
-                frame = _draw_hero_frame(bob_y=0, leg_dx=1, lunge_x=lunge, tint_hurt=False, hand_xy=hxy)
-            else:
-                frame = _draw_hero_frame(bob_y=0, leg_dx=0, lunge_x=-1, tint_hurt=(i == 0), hand_xy=hxy)
-            sheet.blit(frame, col * fw, row * fh)
+    for d in dirs:
+        dspec = hero_sources[d]
+        row = dspec["row"]
+
+        idle_img = decode_png_to_canvas(ROOT / dspec["idle"])
+        sheet.blit(
+            idle_img,
+            (fw - idle_img.width) // 2,
+            row * fh + (fh - idle_img.height) // 2,
+        )
+
+        for col_idx, walk_rel in enumerate(dspec["walk"], start=1):
+            w_img = decode_png_to_canvas(ROOT / walk_rel)
+            sheet.blit(
+                w_img,
+                col_idx * fw + (fw - w_img.width) // 2,
+                row * fh + (fh - w_img.height) // 2,
+            )
     return sheet
 
 
@@ -637,11 +719,14 @@ def build_all() -> int:
     scene_out.write_text(json.dumps(compiled_scene, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     rig_out.write_text(json.dumps(rig_spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
+    hero_frames = sum(1 + len(rig_spec["hero_sources"][d]["walk"]) for d in rig_spec["directions"])
     manifest = {
-        "schema_version": 2,
+        "schema_version": 3,
         "counts": {
             "rings": len(compiled_scene["fog_progression"]["rings"]),
             "nodes": len(compiled_scene["nodes"]),
+            "directions": len(rig_spec["directions"]),
+            "hero_frames": hero_frames,
             "animation_states": len(rig_spec["states"]),
             "weapons": len(rig_spec["weapons"]),
         },
@@ -662,7 +747,7 @@ def build_all() -> int:
     print(
         f"[BUILD OK] Compiled {len(compiled_scene['nodes'])} scene nodes across "
         f"{len(compiled_scene['fog_progression']['rings'])} day rings, "
-        f"{len(rig_spec['states'])} anim states, {len(rig_spec['weapons'])} weapons -> assets/generated/"
+        f"{hero_frames} 4-dir hero frames, {len(rig_spec['weapons'])} weapons -> assets/generated/"
     )
     return 0
 
