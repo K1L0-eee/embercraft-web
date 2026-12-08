@@ -209,29 +209,84 @@
       ]
     },
     "attack": {
+      "fps": 15,
+      "loop": true,
+      "frames": [
+        {
+          "col": 9,
+          "hand_dx": -3,
+          "hand_dy": -5,
+          "angle_offset_deg": -105,
+          "body_lunge_px": -2,
+          "body_bob_y": -1
+        },
+        {
+          "col": 11,
+          "hand_dx": 5,
+          "hand_dy": -1,
+          "angle_offset_deg": 15,
+          "body_lunge_px": 5,
+          "body_bob_y": 1,
+          "emit_vfx": true
+        },
+        {
+          "col": 12,
+          "hand_dx": 4,
+          "hand_dy": 3,
+          "angle_offset_deg": 82,
+          "body_lunge_px": 4,
+          "body_bob_y": 1
+        },
+        {
+          "col": 0,
+          "hand_dx": 1,
+          "hand_dy": 1,
+          "angle_offset_deg": 24,
+          "body_lunge_px": 1,
+          "body_bob_y": 0
+        }
+      ]
+    },
+    "attack_ranged": {
       "fps": 14,
       "loop": true,
       "frames": [
         {
-          "col": 0,
+          "col": 13,
           "hand_dx": -2,
-          "hand_dy": -2,
-          "angle_offset_deg": -48,
-          "body_lunge_px": -1
+          "hand_dy": -1,
+          "recoil_px": -5,
+          "angle_offset_deg": -16,
+          "body_lunge_px": -3,
+          "body_bob_y": 0,
+          "muzzle_flash": true
         },
         {
-          "col": 0,
-          "hand_dx": 4,
+          "col": 14,
+          "hand_dx": -1,
           "hand_dy": 0,
-          "angle_offset_deg": 18,
-          "body_lunge_px": 3
+          "recoil_px": -3,
+          "angle_offset_deg": -8,
+          "body_lunge_px": -2,
+          "body_bob_y": 1
         },
         {
           "col": 0,
-          "hand_dx": 2,
-          "hand_dy": 2,
-          "angle_offset_deg": 52,
-          "body_lunge_px": 1
+          "hand_dx": 0,
+          "hand_dy": 1,
+          "recoil_px": -1,
+          "angle_offset_deg": 6,
+          "body_lunge_px": 0,
+          "body_bob_y": 0
+        },
+        {
+          "col": 0,
+          "hand_dx": 0,
+          "hand_dy": 0,
+          "recoil_px": 0,
+          "angle_offset_deg": 0,
+          "body_lunge_px": 0,
+          "body_bob_y": 0
         }
       ]
     },
@@ -261,7 +316,8 @@
       "source_file": "weapon_broad_blade.png",
       "pixellab_source": "assets/pixellab/weapons/broad_blade.png",
       "source_size": 256,
-      "render_size": 44,
+      "compiled_size": 32,
+      "render_size": 32,
       "pivot": {
         "x": 50,
         "y": 128
@@ -270,19 +326,41 @@
         "x": 236,
         "y": 128
       },
+      "grip_hands": [
+        {
+          "x": 50,
+          "y": 128
+        }
+      ],
       "mode": "melee",
       "consume_type": "durability",
+      "consume_on": "hit",
       "max_durability": 45,
       "cost_per_use": 1,
       "slash_vfx": "vfx_slash.png",
-      "impact_cell": 2
+      "impact_cell": 2,
+      "compiled_pivot": {
+        "x": 6,
+        "y": 16
+      },
+      "compiled_muzzle": {
+        "x": 30,
+        "y": 16
+      },
+      "compiled_grip_hands": [
+        {
+          "x": 6,
+          "y": 16
+        }
+      ]
     },
     "crossbow": {
       "name": "Lv.2 猎魔连弩",
       "source_file": "weapon_crossbow.png",
       "pixellab_source": "assets/pixellab/weapons/crossbow.png",
       "source_size": 256,
-      "render_size": 42,
+      "compiled_size": 28,
+      "render_size": 28,
       "pivot": {
         "x": 96,
         "y": 134
@@ -291,20 +369,51 @@
         "x": 244,
         "y": 114
       },
+      "grip_hands": [
+        {
+          "x": 96,
+          "y": 134
+        },
+        {
+          "x": 154,
+          "y": 142
+        }
+      ],
+      "recoil_mult": 1.0,
       "mode": "ranged",
       "consume_type": "ammo",
+      "consume_on": "fire",
       "ammo_id": "bolt",
       "ammo_name": "雷光弩箭",
       "initial_ammo": 20,
       "projectile_cell": 0,
-      "impact_cell": 0
+      "impact_cell": 0,
+      "compiled_pivot": {
+        "x": 10,
+        "y": 15
+      },
+      "compiled_muzzle": {
+        "x": 27,
+        "y": 12
+      },
+      "compiled_grip_hands": [
+        {
+          "x": 10,
+          "y": 15
+        },
+        {
+          "x": 17,
+          "y": 16
+        }
+      ]
     },
     "sun_cannon": {
       "name": "Lv.3 炎阳三连炮",
       "source_file": "weapon_sun_cannon.png",
       "pixellab_source": "assets/pixellab/weapons/sun_cannon.png",
       "source_size": 256,
-      "render_size": 40,
+      "compiled_size": 22,
+      "render_size": 22,
       "pivot": {
         "x": 66,
         "y": 160
@@ -313,13 +422,43 @@
         "x": 242,
         "y": 116
       },
+      "grip_hands": [
+        {
+          "x": 66,
+          "y": 160
+        },
+        {
+          "x": 146,
+          "y": 156
+        }
+      ],
+      "recoil_mult": 1.4,
       "mode": "spread",
       "consume_type": "ammo",
+      "consume_on": "fire",
       "ammo_id": "ember_shell",
       "ammo_name": "炎阳火弹",
       "initial_ammo": 18,
       "projectile_cell": 1,
-      "impact_cell": 1
+      "impact_cell": 1,
+      "compiled_pivot": {
+        "x": 6,
+        "y": 14
+      },
+      "compiled_muzzle": {
+        "x": 21,
+        "y": 10
+      },
+      "compiled_grip_hands": [
+        {
+          "x": 6,
+          "y": 14
+        },
+        {
+          "x": 13,
+          "y": 13
+        }
+      ]
     }
   }
 }

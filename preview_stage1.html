@@ -426,17 +426,17 @@
         "hero_spritesheet.png": "PixelLab V3 四向主角图集（4行×16列 · 68×68/帧 · idle 8帧 + walk 8帧）",
         "enemies.png": "3 种黑夜怪物2帧动画（史莱姆/突袭影狼/夜魔Boss）",
         "vfx_slash.png": "Lv.1 大刀 3 帧白刃月牙剑气特效（32×32/帧）",
-        "projectiles.png": "飞行弹药图集（青色雷光弩箭 / 炎阳火弹 / 箭塔木箭）",
+        "projectiles.png": "飞行弹药图集（16×16/帧 · 1:1像素对齐 · 青光弩箭 / 炎阳火弹 / 箭塔木箭）",
         "vfx_hit.png": "命中爆炸特效（电弧爆闪 / 余烬火花 / 白刃火花）",
-        "weapon_broad_blade.png": "PixelLab 256×256 原画 · Lv.1 铁血大刀（耗耐久）",
-        "weapon_crossbow.png": "PixelLab 256×256 原画 · Lv.2 猎魔连弩（耗弩箭）",
-        "weapon_sun_cannon.png": "PixelLab 256×256 原画 · Lv.3 炎阳三连炮（耗火弹）"
+        "weapon_broad_blade.png": "PixelLab→32×32像素降采样 · Lv.1 铁血大刀（命中才耗耐久）",
+        "weapon_crossbow.png": "PixelLab→28×28像素降采样 · Lv.2 猎魔连弩（双手持握·耗弩箭）",
+        "weapon_sun_cannon.png": "PixelLab→22×22像素降采样 · Lv.3 炎阳三连炮（已缩比例·耗火弹）"
       };
 
       const grid = document.getElementById("sheets-grid");
       imgNames.forEach((name) => {
         const hash = (manifest.asset_sha256 && manifest.asset_sha256[name]) || "";
-        const isSmall = !name.startsWith("weapon_") && name !== "hero_spritesheet.png";
+        const isSmall = name !== "hero_spritesheet.png";
         const imgClass = name === "hero_spritesheet.png" ? "hero-sheet" : (isSmall ? "small-sheet" : "");
         const div = document.createElement("div");
         div.className = "sheet-item";
@@ -501,9 +501,16 @@
       const slashes = [];
       const projectiles = [];
       const hitVfx = [];
+      const muzzleFlashes = [];
+      const floatTexts = [];
       let attackAnimUntil = 0;
       let dummyFlashUntil = 0;
+      let lastLoopTriggerKey = "";
       const dummyPos = { x: 354, y: 190, r: 24 };
+
+      function getAttackStateName(weapon) {
+        return weapon.mode === "melee" ? "attack" : "attack_ranged";
+      }
 
       function resolveStardewFacing(dx, dy, prevDir) {
         if (dx < 0) return "west";
@@ -529,13 +536,14 @@
         return { dx, dy, moving: dx !== 0 || dy !== 0 };
       }
 
-      function computeSocket(frameSpec, dirSpec, facing) {
+      function computeSocket(frameSpec, dirSpec, facing, weapon) {
         const fw = rig.frame_width;
         const fh = rig.frame_height;
         const facingLeft = Math.cos(aimAngle) < 0;
         const lunge = (frameSpec.body_lunge_px || 0) * HERO_ZOOM;
+        const bobY = (frameSpec.body_bob_y || 0) * HERO_ZOOM;
         const hx = heroPos.x + Math.cos(aimAngle) * lunge;
-        const hy = heroPos.y + Math.sin(aimAngle) * lunge * 0.45;
+        const hy = heroPos.y + Math.sin(aimAngle) * lunge * 0.45 + bobY;
         const heroLeft = hx - (fw * HERO_ZOOM) / 2;
         const heroTop = hy - (fh * HERO_ZOOM) / 2;
         const baseSock =
@@ -544,6 +552,7 @@
             : dirSpec.hand_socket;
         const dxOff = (frameSpec.hand_dx || 0) * (facingLeft ? -1 : 1);
         const dyOff = frameSpec.hand_dy || 0;
+        const recoil = (frameSpec.recoil_px || 0) * (weapon ? (weapon.recoil_mult || 1) : 1) * HERO_ZOOM;
         const sxLocal = baseSock.x + dxOff;
         const syLocal = baseSock.y + dyOff;
         return {
@@ -552,15 +561,16 @@
           facingLeft,
           sxLocal,
           syLocal,
-          socketX: heroLeft + sxLocal * HERO_ZOOM,
-          socketY: heroTop + syLocal * HERO_ZOOM
+          socketX: heroLeft + sxLocal * HERO_ZOOM + Math.cos(aimAngle) * recoil,
+          socketY: heroTop + syLocal * HERO_ZOOM + Math.sin(aimAngle) * recoil
         };
       }
 
       function getMuzzleWorld(socketX, socketY, facingLeft, wRot, weapon) {
-        const wScale = (weapon.render_size * HERO_ZOOM) / weapon.source_size;
-        const dxLocal = (weapon.muzzle.x - weapon.pivot.x) * wScale;
-        const dyLocal = (weapon.muzzle.y - weapon.pivot.y) * wScale * (facingLeft ? -1 : 1);
+        const piv = weapon.compiled_pivot || weapon.pivot;
+        const muz = weapon.compiled_muzzle || weapon.muzzle;
+        const dxLocal = (muz.x - piv.x) * HERO_ZOOM;
+        const dyLocal = (muz.y - piv.y) * HERO_ZOOM * (facingLeft ? -1 : 1);
         const cosA = Math.cos(wRot);
         const sinA = Math.sin(wRot);
         return {
@@ -575,12 +585,12 @@
         if (resourceState[curWeapon] <= 0) {
           return;
         }
-        resourceState[curWeapon] -= 1;
-        attackAnimUntil = now + 260;
+        attackAnimUntil = now + 285;
 
         const dirSpec = rig.hero_sources[curDir];
-        const atkFrame = rig.states.attack.frames[1] || rig.states.attack.frames[0];
-        const sock = computeSocket(atkFrame, dirSpec, curDir);
+        const atkState = rig.states[getAttackStateName(weapon)];
+        const triggerFrame = weapon.mode === "melee" ? atkState.frames[1] : atkState.frames[0];
+        const sock = computeSocket(triggerFrame, dirSpec, curDir, weapon);
 
         if (weapon.mode === "melee") {
           slashes.push({
@@ -588,19 +598,46 @@
             y: sock.socketY,
             angle: aimAngle,
             born: now,
-            dur: 240
+            dur: 220
           });
-          if (
-            Math.hypot(
-              dummyPos.x - (sock.socketX + Math.cos(aimAngle) * 56),
-              dummyPos.y - (sock.socketY + Math.sin(aimAngle) * 56)
-            ) < 74
-          ) {
+          const hitX = sock.socketX + Math.cos(aimAngle) * 46;
+          const hitY = sock.socketY + Math.sin(aimAngle) * 46;
+          const hitDummy =
+            Math.hypot(dummyPos.x - hitX, dummyPos.y - hitY) <= 58 ||
+            Math.hypot(dummyPos.x - heroPos.x, dummyPos.y - heroPos.y) <= 52;
+          if (hitDummy) {
+            resourceState[curWeapon] = Math.max(0, resourceState[curWeapon] - (weapon.cost_per_use || 1));
             dummyFlashUntil = now + 150;
             hitVfx.push({ x: dummyPos.x, y: dummyPos.y, cell: weapon.impact_cell, born: now, dur: 220 });
+            floatTexts.push({ x: dummyPos.x, y: dummyPos.y - 28, text: "-1 耐久（命中）", color: "#fb923c", born: now, dur: 900 });
+          } else {
+            floatTexts.push({
+              x: sock.socketX + Math.cos(aimAngle) * 34,
+              y: sock.socketY - 26,
+              text: "空挥 · 不耗耐久",
+              color: "#94a3b8",
+              born: now,
+              dur: 850
+            });
           }
         } else {
+          resourceState[curWeapon] -= 1;
           const muzzle = getMuzzleWorld(sock.socketX, sock.socketY, sock.facingLeft, aimAngle, weapon);
+          muzzleFlashes.push({
+            x: muzzle.x,
+            y: muzzle.y,
+            color: weapon.projectile_cell === 0 ? "#67e8f9" : "#fde047",
+            born: now,
+            dur: 110
+          });
+          floatTexts.push({
+            x: muzzle.x,
+            y: muzzle.y - 20,
+            text: `-1 ${weapon.ammo_name}`,
+            color: weapon.projectile_cell === 0 ? "#38bdf8" : "#fdba74",
+            born: now,
+            dur: 800
+          });
           const spreads = weapon.mode === "spread" ? [-0.22, 0, 0.22] : [0];
           spreads.forEach((dAng) => {
             const a = aimAngle + dAng;
@@ -804,12 +841,16 @@
 
         const fw = rig.frame_width;
         const fh = rig.frame_height;
-        const effectiveState = nowMs < attackAnimUntil ? "attack" : (inp.moving ? "walk" : curState);
+        const weapon = rig.weapons[curWeapon];
+        const attackStateName = getAttackStateName(weapon);
+        const effectiveState = nowMs < attackAnimUntil
+          ? attackStateName
+          : (inp.moving ? "walk" : (curState === "attack" ? attackStateName : curState));
         const st = rig.states[effectiveState];
-        const frameIdx = Math.floor(tSec * st.fps) % st.frames.length;
+        const cycleIdx = Math.floor(tSec * st.fps);
+        const frameIdx = cycleIdx % st.frames.length;
         const frameSpec = st.frames[frameIdx];
         const dirSpec = rig.hero_sources[curDir];
-        const weapon = rig.weapons[curWeapon];
 
         rctx.imageSmoothingEnabled = false;
         rctx.clearRect(0, 0, rigCanvas.width, rigCanvas.height);
@@ -825,7 +866,7 @@
         }
 
         /* Subtle HUD input indicator */
-        let hudText = "按 WASD 试走（支持斜走）/ 鼠标瞄准 / 点击试挥射击";
+        let hudText = "WASD 走到靶前砍杀，或远距离测试「空挥不耗耐久」/ 点击射击";
         if (inp.moving) {
           const arrow =
             inp.dx < 0 && inp.dy < 0 ? "↖ 左上斜走" :
@@ -853,11 +894,32 @@
         rctx.font = "11px Microsoft YaHei, sans-serif";
         rctx.fillText("靶子怪（点击挥刀/射击）", dummyPos.x - 56, dummyPos.y + 44);
 
-        const sock = computeSocket(frameSpec, dirSpec, curDir);
+        const sock = computeSocket(frameSpec, dirSpec, curDir, weapon);
         const offsetRad = ((frameSpec.angle_offset_deg || 0) * Math.PI) / 180 * (sock.facingLeft ? -1 : 1);
         const wRot = aimAngle + offsetRad;
         const wImg = imgs[weapon.source_file];
-        const wScale = (weapon.render_size * HERO_ZOOM) / weapon.source_size;
+        const piv = weapon.compiled_pivot || weapon.pivot;
+        const wSz = weapon.compiled_size || weapon.source_size;
+
+        /* Loop visual VFX once per cycle when inspecting the attack button */
+        if (curState === "attack" && !inp.moving && nowMs >= attackAnimUntil) {
+          const trigKey = `${effectiveState}-${cycleIdx}`;
+          if (trigKey !== lastLoopTriggerKey) {
+            lastLoopTriggerKey = trigKey;
+            if (frameSpec.emit_vfx) {
+              slashes.push({ x: sock.socketX, y: sock.socketY, angle: aimAngle, born: nowMs, dur: 210 });
+            } else if (frameSpec.muzzle_flash) {
+              const muz = getMuzzleWorld(sock.socketX, sock.socketY, sock.facingLeft, wRot, weapon);
+              muzzleFlashes.push({
+                x: muz.x,
+                y: muz.y,
+                color: weapon.projectile_cell === 0 ? "#67e8f9" : "#fde047",
+                born: nowMs,
+                dur: 110
+              });
+            }
+          }
+        }
 
         const drawHero = () => {
           rctx.save();
@@ -887,13 +949,28 @@
             wImg,
             0,
             0,
-            weapon.source_size,
-            weapon.source_size,
-            -weapon.pivot.x * wScale,
-            -weapon.pivot.y * wScale,
-            weapon.source_size * wScale,
-            weapon.source_size * wScale
+            wSz,
+            wSz,
+            -piv.x * HERO_ZOOM,
+            -piv.y * HERO_ZOOM,
+            wSz * HERO_ZOOM,
+            wSz * HERO_ZOOM
           );
+          /* Draw crisp pixel hands gripping weapon handle & forend */
+          const grips = weapon.compiled_grip_hands || [piv];
+          grips.forEach((pt, hIdx) => {
+            const gx = Math.round(pt.x - piv.x) * HERO_ZOOM;
+            const gy = Math.round(pt.y - piv.y) * HERO_ZOOM;
+            rctx.fillStyle = "#1c1412";
+            rctx.fillRect(gx - HERO_ZOOM, gy - 2 * HERO_ZOOM, 2 * HERO_ZOOM, 3 * HERO_ZOOM);
+            rctx.fillRect(gx - 2 * HERO_ZOOM, gy - HERO_ZOOM, 4 * HERO_ZOOM, HERO_ZOOM);
+            rctx.fillStyle = "#eab38f";
+            rctx.fillRect(gx - HERO_ZOOM, gy - HERO_ZOOM, 2 * HERO_ZOOM, HERO_ZOOM);
+            if (hIdx === 0) {
+              rctx.fillStyle = "#e2e8f0";
+              rctx.fillRect(gx - HERO_ZOOM, gy, HERO_ZOOM, HERO_ZOOM);
+            }
+          });
           rctx.restore();
         };
 
@@ -905,7 +982,7 @@
           drawWeapon();
         }
 
-        /* Render white crescent blade slash VFX */
+        /* Render white crescent blade slash VFX at 1:1 HERO_ZOOM */
         for (let i = slashes.length - 1; i >= 0; i--) {
           const sl = slashes[i];
           const progress = (nowMs - sl.born) / sl.dur;
@@ -914,11 +991,26 @@
           rctx.save();
           rctx.translate(sl.x, sl.y);
           rctx.rotate(sl.angle);
-          rctx.drawImage(imgs["vfx_slash.png"], fIdx * 32, 0, 32, 32, -32, -64, 128, 128);
+          rctx.drawImage(imgs["vfx_slash.png"], fIdx * 32, 0, 32, 32, -24, -48, 96, 96);
           rctx.restore();
         }
 
-        /* Update & render flying projectiles + trails */
+        /* Render crisp pixel muzzle flash */
+        for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
+          const mf = muzzleFlashes[i];
+          const progress = (nowMs - mf.born) / mf.dur;
+          if (progress >= 1) { muzzleFlashes.splice(i, 1); continue; }
+          const sz = Math.round(3 + (1 - progress) * 2) * HERO_ZOOM;
+          rctx.save();
+          rctx.globalAlpha = 1 - progress * 0.4;
+          rctx.fillStyle = mf.color;
+          rctx.fillRect(mf.x - sz / 2, mf.y - sz / 2, sz, sz);
+          rctx.fillStyle = "#ffffff";
+          rctx.fillRect(mf.x - HERO_ZOOM, mf.y - HERO_ZOOM, HERO_ZOOM * 2, HERO_ZOOM * 2);
+          rctx.restore();
+        }
+
+        /* Update & render flying projectiles + trails at exact 1:1 HERO_ZOOM */
         for (let i = projectiles.length - 1; i >= 0; i--) {
           const p = projectiles[i];
           p.trail.push({ x: p.x, y: p.y });
@@ -935,11 +1027,11 @@
           }
           rctx.globalAlpha = 1;
 
-          // Projectile sprite
+          // Projectile sprite (16x16 * HERO_ZOOM=3 -> 48x48)
           rctx.save();
           rctx.translate(p.x, p.y);
           rctx.rotate(p.angle);
-          rctx.drawImage(imgs["projectiles.png"], p.cell * 24, 0, 24, 24, -18, -18, 36, 36);
+          rctx.drawImage(imgs["projectiles.png"], p.cell * 16, 0, 16, 16, -24, -24, 48, 48);
           rctx.restore();
 
           // Check hit dummy or canvas wall
@@ -957,10 +1049,25 @@
           const hv = hitVfx[i];
           const progress = (nowMs - hv.born) / hv.dur;
           if (progress >= 1) { hitVfx.splice(i, 1); continue; }
-          const scalePx = 52 + progress * 24;
+          const scalePx = 54 + progress * 18;
           rctx.save();
           rctx.globalAlpha = 1 - progress * 0.65;
           rctx.drawImage(imgs["vfx_hit.png"], hv.cell * 24, 0, 24, 24, hv.x - scalePx / 2, hv.y - scalePx / 2, scalePx, scalePx);
+          rctx.restore();
+        }
+
+        /* Floating combat & durability feedback text */
+        for (let i = floatTexts.length - 1; i >= 0; i--) {
+          const ft = floatTexts[i];
+          const progress = (nowMs - ft.born) / ft.dur;
+          if (progress >= 1) { floatTexts.splice(i, 1); continue; }
+          rctx.save();
+          rctx.globalAlpha = Math.max(0, 1 - progress * 0.9);
+          rctx.font = "bold 12px Microsoft YaHei, sans-serif";
+          rctx.fillStyle = "#020617";
+          rctx.fillText(ft.text, ft.x - 42 + 1, ft.y - progress * 24 + 1);
+          rctx.fillStyle = ft.color;
+          rctx.fillText(ft.text, ft.x - 42, ft.y - progress * 24);
           rctx.restore();
         }
 

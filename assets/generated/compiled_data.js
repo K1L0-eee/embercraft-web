@@ -4485,29 +4485,84 @@ window.EMBERCRAFT_ASSETS = {
         ]
       },
       "attack": {
+        "fps": 15,
+        "loop": true,
+        "frames": [
+          {
+            "col": 9,
+            "hand_dx": -3,
+            "hand_dy": -5,
+            "angle_offset_deg": -105,
+            "body_lunge_px": -2,
+            "body_bob_y": -1
+          },
+          {
+            "col": 11,
+            "hand_dx": 5,
+            "hand_dy": -1,
+            "angle_offset_deg": 15,
+            "body_lunge_px": 5,
+            "body_bob_y": 1,
+            "emit_vfx": true
+          },
+          {
+            "col": 12,
+            "hand_dx": 4,
+            "hand_dy": 3,
+            "angle_offset_deg": 82,
+            "body_lunge_px": 4,
+            "body_bob_y": 1
+          },
+          {
+            "col": 0,
+            "hand_dx": 1,
+            "hand_dy": 1,
+            "angle_offset_deg": 24,
+            "body_lunge_px": 1,
+            "body_bob_y": 0
+          }
+        ]
+      },
+      "attack_ranged": {
         "fps": 14,
         "loop": true,
         "frames": [
           {
-            "col": 0,
+            "col": 13,
             "hand_dx": -2,
-            "hand_dy": -2,
-            "angle_offset_deg": -48,
-            "body_lunge_px": -1
+            "hand_dy": -1,
+            "recoil_px": -5,
+            "angle_offset_deg": -16,
+            "body_lunge_px": -3,
+            "body_bob_y": 0,
+            "muzzle_flash": true
           },
           {
-            "col": 0,
-            "hand_dx": 4,
+            "col": 14,
+            "hand_dx": -1,
             "hand_dy": 0,
-            "angle_offset_deg": 18,
-            "body_lunge_px": 3
+            "recoil_px": -3,
+            "angle_offset_deg": -8,
+            "body_lunge_px": -2,
+            "body_bob_y": 1
           },
           {
             "col": 0,
-            "hand_dx": 2,
-            "hand_dy": 2,
-            "angle_offset_deg": 52,
-            "body_lunge_px": 1
+            "hand_dx": 0,
+            "hand_dy": 1,
+            "recoil_px": -1,
+            "angle_offset_deg": 6,
+            "body_lunge_px": 0,
+            "body_bob_y": 0
+          },
+          {
+            "col": 0,
+            "hand_dx": 0,
+            "hand_dy": 0,
+            "recoil_px": 0,
+            "angle_offset_deg": 0,
+            "body_lunge_px": 0,
+            "body_bob_y": 0
           }
         ]
       },
@@ -4537,7 +4592,8 @@ window.EMBERCRAFT_ASSETS = {
         "source_file": "weapon_broad_blade.png",
         "pixellab_source": "assets/pixellab/weapons/broad_blade.png",
         "source_size": 256,
-        "render_size": 44,
+        "compiled_size": 32,
+        "render_size": 32,
         "pivot": {
           "x": 50,
           "y": 128
@@ -4546,19 +4602,41 @@ window.EMBERCRAFT_ASSETS = {
           "x": 236,
           "y": 128
         },
+        "grip_hands": [
+          {
+            "x": 50,
+            "y": 128
+          }
+        ],
         "mode": "melee",
         "consume_type": "durability",
+        "consume_on": "hit",
         "max_durability": 45,
         "cost_per_use": 1,
         "slash_vfx": "vfx_slash.png",
-        "impact_cell": 2
+        "impact_cell": 2,
+        "compiled_pivot": {
+          "x": 6,
+          "y": 16
+        },
+        "compiled_muzzle": {
+          "x": 30,
+          "y": 16
+        },
+        "compiled_grip_hands": [
+          {
+            "x": 6,
+            "y": 16
+          }
+        ]
       },
       "crossbow": {
         "name": "Lv.2 猎魔连弩",
         "source_file": "weapon_crossbow.png",
         "pixellab_source": "assets/pixellab/weapons/crossbow.png",
         "source_size": 256,
-        "render_size": 42,
+        "compiled_size": 28,
+        "render_size": 28,
         "pivot": {
           "x": 96,
           "y": 134
@@ -4567,20 +4645,51 @@ window.EMBERCRAFT_ASSETS = {
           "x": 244,
           "y": 114
         },
+        "grip_hands": [
+          {
+            "x": 96,
+            "y": 134
+          },
+          {
+            "x": 154,
+            "y": 142
+          }
+        ],
+        "recoil_mult": 1.0,
         "mode": "ranged",
         "consume_type": "ammo",
+        "consume_on": "fire",
         "ammo_id": "bolt",
         "ammo_name": "雷光弩箭",
         "initial_ammo": 20,
         "projectile_cell": 0,
-        "impact_cell": 0
+        "impact_cell": 0,
+        "compiled_pivot": {
+          "x": 10,
+          "y": 15
+        },
+        "compiled_muzzle": {
+          "x": 27,
+          "y": 12
+        },
+        "compiled_grip_hands": [
+          {
+            "x": 10,
+            "y": 15
+          },
+          {
+            "x": 17,
+            "y": 16
+          }
+        ]
       },
       "sun_cannon": {
         "name": "Lv.3 炎阳三连炮",
         "source_file": "weapon_sun_cannon.png",
         "pixellab_source": "assets/pixellab/weapons/sun_cannon.png",
         "source_size": 256,
-        "render_size": 40,
+        "compiled_size": 22,
+        "render_size": 22,
         "pivot": {
           "x": 66,
           "y": 160
@@ -4589,13 +4698,43 @@ window.EMBERCRAFT_ASSETS = {
           "x": 242,
           "y": 116
         },
+        "grip_hands": [
+          {
+            "x": 66,
+            "y": 160
+          },
+          {
+            "x": 146,
+            "y": 156
+          }
+        ],
+        "recoil_mult": 1.4,
         "mode": "spread",
         "consume_type": "ammo",
+        "consume_on": "fire",
         "ammo_id": "ember_shell",
         "ammo_name": "炎阳火弹",
         "initial_ammo": 18,
         "projectile_cell": 1,
-        "impact_cell": 1
+        "impact_cell": 1,
+        "compiled_pivot": {
+          "x": 6,
+          "y": 14
+        },
+        "compiled_muzzle": {
+          "x": 21,
+          "y": 10
+        },
+        "compiled_grip_hands": [
+          {
+            "x": 6,
+            "y": 14
+          },
+          {
+            "x": 13,
+            "y": 13
+          }
+        ]
       }
     }
   },
@@ -4607,24 +4746,24 @@ window.EMBERCRAFT_ASSETS = {
       "directions": 4,
       "hero_frames": 43,
       "atlas_cells": 64,
-      "animation_states": 4,
+      "animation_states": 5,
       "weapons": 3
     },
     "source_sha256": {
       "scene_spec.json": "aff26f18c4fb7772fe050c8caf7f1d34270c65b92f67b97789248a1ac82776dd",
-      "character_rig.json": "5f89c3521744d0f16266566a9b950dfd6b19df469dd5f1c3dabcdeb98f7cc8ac"
+      "character_rig.json": "433f84d51dce25ada83eac4aa3af9ca31b14e90b1b1025d4c1f09c57b9409325"
     },
     "asset_sha256": {
       "enemies.png": "8ad42424b3a14733cddb5734b562da2b244cee9b0e30256d8018c55c3d6f5794",
       "hero_spritesheet.png": "19c99b1f84818fe4523adc32565213573588a10bed0541208ed8dec0cb09ed4a",
-      "projectiles.png": "ac85bcb65d90e8bd85d2f5769b80f8241179fa270fb89347afd90ee91cb7bece",
+      "projectiles.png": "2a03e4808485361d0b250e07dc6c8ca3cbe581dc483df57c2088142c8e460053",
       "props.png": "5afd70919db41e6bc2a5c8e90427a9cffbb36d00067ddc3037bbd193893e52e2",
       "tileset.png": "a30e0c92917f30e8e13ee9485d152b240910cfb2c2b344d6ab6c011a0c6a8687",
       "vfx_hit.png": "9c33db9a7a55a53e431c95bd479744b04fed5b0772e00001375b99c0494144be",
       "vfx_slash.png": "29074afeddc0c4bcbf1611c2e5d9d929038f4b0562acd9e81c4d53a13b82e33a",
-      "weapon_broad_blade.png": "d908be3a8b05252120b6019782903d9571aad07778fa8926a489b1d5a3ad95c8",
-      "weapon_crossbow.png": "36f446489decc7af12a45322ade46c7e1be7c2810962c26136758e9ff68d4487",
-      "weapon_sun_cannon.png": "c1294d218a6fc091ef53473215b3f772f55d0a3e7e02ca5618a305aeeae6e77c"
+      "weapon_broad_blade.png": "6a9113bde33cd7704076fd9c9d1099f17f9b834ca932659ffe9fd07de9a932e3",
+      "weapon_crossbow.png": "4ba6a546fb10f240d093a911596bfd4a985d04a365bbe340a260c6b60407ad88",
+      "weapon_sun_cannon.png": "93ffc223ac8638a4e0ec917e693b7e6b1ae9034fc7ec3c38577faee29f7d27ff"
     }
   }
 };

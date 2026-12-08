@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -177,6 +178,41 @@ def slice_horizontal_strip(canvas: PixelCanvas, frame_count: int, path: Path) ->
     return frames
 
 
+def downsample_pixel_art(src: PixelCanvas, target_w: int, target_h: int) -> PixelCanvas:
+    """Crisp alpha-threshold pixel-art downsampler preserving dark outlines and hard edges."""
+    out = PixelCanvas(target_w, target_h)
+    for oy in range(target_h):
+        sy0 = int(oy * src.height / target_h)
+        sy1 = max(sy0 + 1, int((oy + 1) * src.height / target_h))
+        for ox in range(target_w):
+            sx0 = int(ox * src.width / target_w)
+            sx1 = max(sx0 + 1, int((ox + 1) * src.width / target_w))
+            total = (sx1 - sx0) * (sy1 - sy0)
+            opaque: list[tuple[int, int, int]] = []
+            dark: list[tuple[int, int, int]] = []
+            for sy in range(sy0, sy1):
+                for sx in range(sx0, sx1):
+                    idx = (sy * src.width + sx) * 4
+                    a = src.buf[idx + 3]
+                    if a >= 128:
+                        rgb = (src.buf[idx], src.buf[idx + 1], src.buf[idx + 2])
+                        opaque.append(rgb)
+                        if rgb[0] < 48 and rgb[1] < 48 and rgb[2] < 48:
+                            dark.append(rgb)
+            if len(opaque) / total < 0.28:
+                continue
+            if len(dark) / len(opaque) >= 0.42:
+                pool = dark
+            else:
+                non_dark = [c for c in opaque if not (c[0] < 48 and c[1] < 48 and c[2] < 48)]
+                pool = non_dark if non_dark else opaque
+            r = round(sum(c[0] for c in pool) / len(pool))
+            g = round(sum(c[1] for c in pool) / len(pool))
+            b = round(sum(c[2] for c in pool) / len(pool))
+            out.set_px(ox, oy, (r, g, b, 255))
+    return out
+
+
 # -------------------- Validation Gate --------------------
 
 
@@ -289,7 +325,7 @@ def validate_rig_spec(spec: dict[str, Any]) -> list[str]:
 
     max_cols = idle_slots + max_walk
     states = spec.get("states", {})
-    for req in ("idle", "walk", "attack", "hurt"):
+    for req in ("idle", "walk", "attack", "attack_ranged", "hurt"):
         if req not in states:
             errs.append(f"character_rig.states missing required state '{req}'")
 
@@ -309,6 +345,9 @@ def validate_rig_spec(spec: dict[str, Any]) -> list[str]:
         errs.append("character_rig.weapons must not be empty")
     for wid, w in weapons.items():
         ss = w.get("source_size", w.get("cell_size", 0))
+        cs_out = w.get("compiled_size", 0)
+        if not isinstance(cs_out, int) or not (8 <= cs_out <= ss):
+            errs.append(f"character_rig.weapons.{wid}.compiled_size={cs_out} must be int in 8..{ss}")
         piv = w.get("pivot", {})
         px, py = piv.get("x", -1), piv.get("y", -1)
         if ss <= 0 or not (0 <= px <= ss and 0 <= py <= ss):
@@ -320,6 +359,8 @@ def validate_rig_spec(spec: dict[str, Any]) -> list[str]:
         ctype = w.get("consume_type")
         if ctype not in ("durability", "ammo"):
             errs.append(f"character_rig.weapons.{wid}.consume_type='{ctype}' must be 'durability' or 'ammo'")
+        if w.get("consume_on") not in ("hit", "fire"):
+            errs.append(f"character_rig.weapons.{wid}.consume_on='{w.get('consume_on')}' must be 'hit' or 'fire'")
         if ctype == "durability" and w.get("max_durability", 0) <= 0:
             errs.append(f"character_rig.weapons.{wid}.max_durability must be > 0")
         if ctype == "ammo" and w.get("initial_ammo", 0) <= 0:
@@ -615,39 +656,38 @@ def build_vfx_slash() -> PixelCanvas:
 
 
 def build_projectiles() -> PixelCanvas:
-    """3 projectile cells (24x24 each): 0=cyan bolt, 1=ember shell, 2=turret arrow."""
-    cs = 24
+    """3 projectile cells (16x16 each): 0=cyan bolt, 1=ember shell, 2=turret arrow."""
+    cs = 16
     sheet = PixelCanvas(cs * 3, cs)
 
-    # Cell 0: Glowing Cyan Lightning Bolt (for Lv.2 Crossbow)
+    # Cell 0: Crisp Cyan Lightning Bolt (for Lv.2 Crossbow, 1:1 hero pixel scale)
     p0 = PixelCanvas(cs, cs)
-    p0.rect(4, 11, 13, 2, (14, 165, 233, 255))
-    p0.rect(6, 11, 11, 2, (103, 232, 249, 255))
-    p0.line(16, 9, 20, 11, (224, 242, 254, 255))
-    p0.line(16, 14, 20, 12, (224, 242, 254, 255))
-    p0.rect(17, 11, 4, 2, (255, 255, 255, 255))
-    p0.line(3, 9, 6, 11, (56, 189, 248, 255))
-    p0.line(3, 14, 6, 12, (56, 189, 248, 255))
+    p0.rect(2, 7, 9, 2, (14, 165, 233, 255))
+    p0.rect(4, 7, 8, 2, (103, 232, 249, 255))
+    p0.rect(11, 6, 3, 4, (224, 242, 254, 255))
+    p0.rect(12, 7, 3, 2, (255, 255, 255, 255))
+    p0.line(1, 5, 3, 7, (56, 189, 248, 255))
+    p0.line(1, 10, 3, 8, (56, 189, 248, 255))
     sheet.blit(p0, 0, 0)
 
-    # Cell 1: Glowing Ember Shell (for Lv.3 Sun Cannon)
+    # Cell 1: Crisp Ember Fire Shell (for Lv.3 Sun Cannon)
     p1 = PixelCanvas(cs, cs)
-    p1.circle(12, 12, 5.2, (234, 88, 12, 255))
-    p1.circle(13, 12, 3.8, (249, 115, 22, 255))
-    p1.circle(14, 12, 2.2, (254, 240, 138, 255))
-    p1.rect(4, 11, 5, 2, (251, 146, 60, 210))
-    p1.set_px(3, 10, (253, 224, 71, 200))
-    p1.set_px(3, 13, (253, 224, 71, 200))
+    p1.circle(9, 8, 3.8, (234, 88, 12, 255))
+    p1.circle(10, 8, 2.6, (249, 115, 22, 255))
+    p1.circle(11, 8, 1.4, (254, 240, 138, 255))
+    p1.rect(2, 7, 4, 2, (251, 146, 60, 220))
+    p1.set_px(1, 6, (253, 224, 71, 210))
+    p1.set_px(2, 9, (253, 224, 71, 210))
     sheet.blit(p1, cs, 0)
 
     # Cell 2: Wooden Turret Arrow
     p2 = PixelCanvas(cs, cs)
-    p2.rect(5, 11, 12, 2, (161, 98, 7, 255))
-    p2.rect(16, 10, 4, 4, (226, 232, 240, 255))
-    p2.set_px(20, 11, (255, 255, 255, 255))
-    p2.set_px(20, 12, (255, 255, 255, 255))
-    p2.rect(4, 9, 3, 2, (239, 68, 68, 255))
-    p2.rect(4, 13, 3, 2, (239, 68, 68, 255))
+    p2.rect(3, 7, 8, 2, (161, 98, 7, 255))
+    p2.rect(11, 6, 3, 4, (226, 232, 240, 255))
+    p2.set_px(14, 7, (255, 255, 255, 255))
+    p2.set_px(14, 8, (255, 255, 255, 255))
+    p2.rect(2, 5, 2, 2, (239, 68, 68, 255))
+    p2.rect(2, 9, 2, 2, (239, 68, 68, 255))
     sheet.blit(p2, cs * 2, 0)
     return sheet
 
@@ -748,17 +788,33 @@ def build_all() -> int:
     for fname, canvas in png_targets.items():
         canvas.write_png(OUT_DIR / fname)
 
-    # Copy imported PixelLab weapon PNGs deterministically into assets/generated/
-    for _wid, w in rig_spec["weapons"].items():
+    # Downsample PixelLab 256x256 weapons to 1:1 hero pixel resolution deterministically
+    compiled_rig = copy.deepcopy(rig_spec)
+
+    def _scale_pt(pt: dict[str, int], src_sz: int, dst_sz: int) -> dict[str, int]:
+        return {
+            "x": max(0, min(dst_sz - 1, round(pt["x"] * dst_sz / src_sz))),
+            "y": max(0, min(dst_sz - 1, round(pt["y"] * dst_sz / src_sz))),
+        }
+
+    for wid, w in compiled_rig["weapons"].items():
         src = ROOT / w["pixellab_source"]
         dst_name = w["source_file"]
-        (OUT_DIR / dst_name).write_bytes(src.read_bytes())
+        src_sz = w["source_size"]
+        dst_sz = w["compiled_size"]
+        src_canvas = decode_png_to_canvas(src)
+        down_canvas = downsample_pixel_art(src_canvas, dst_sz, dst_sz)
+        down_canvas.write_png(OUT_DIR / dst_name)
         generated_files.append(dst_name)
+
+        w["compiled_pivot"] = _scale_pt(w["pivot"], src_sz, dst_sz)
+        w["compiled_muzzle"] = _scale_pt(w["muzzle"], src_sz, dst_sz)
+        w["compiled_grip_hands"] = [_scale_pt(pt, src_sz, dst_sz) for pt in w.get("grip_hands", [w["pivot"]])]
 
     scene_out = OUT_DIR / "scene_compiled.json"
     rig_out = OUT_DIR / "rig_compiled.json"
     scene_out.write_text(json.dumps(compiled_scene, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
-    rig_out.write_text(json.dumps(rig_spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    rig_out.write_text(json.dumps(compiled_rig, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     dirs = rig_spec["directions"]
     hero_sources = rig_spec["hero_sources"]
@@ -790,7 +846,7 @@ def build_all() -> int:
     manifest_out.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     # Also write JS bundle so file:// double-click previews work without fetch() CORS blocks
-    bundle = {"scene": compiled_scene, "rig": rig_spec, "manifest": manifest}
+    bundle = {"scene": compiled_scene, "rig": compiled_rig, "manifest": manifest}
     js_bundle = "window.EMBERCRAFT_ASSETS = " + json.dumps(bundle, ensure_ascii=False, indent=2) + ";\n"
     (OUT_DIR / "compiled_data.js").write_text(js_bundle, encoding="utf-8", newline="\n")
 
