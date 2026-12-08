@@ -4,3 +4,4 @@ node_modules/
 .DS_Store
 Thumbs.db
 docs/EmberCraft_开发副驾作战清单.html
+exports/
