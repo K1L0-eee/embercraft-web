@@ -66,7 +66,7 @@
       name: "猎魔连弩",
       tier: 2,
       mode: "ranged",
-      damage: 22,
+      damage: 28,
       cooldown: 0.44,
       projSpeed: 420,
       projRange: 270,
@@ -78,8 +78,8 @@
       unlockAmmo: 20,
       craftCost: { wood: 2, stone: 1 },
       craftAmount: 12,
-      durationSec: 0.56,
-      fireRatio: 0.34,
+      durationSec: 0.40,
+      fireRatio: 0.36,
       projCell: 0,
       impactCell: 0
     },
@@ -88,10 +88,10 @@
       name: "炎阳三连炮",
       tier: 3,
       mode: "spread",
-      damage: 24,
+      damage: 26,
       pellets: 3,
       spreadRad: 0.22,
-      cooldown: 0.64,
+      cooldown: 0.58,
       projSpeed: 360,
       projRange: 235,
       consumeType: "ammo",
@@ -102,8 +102,8 @@
       unlockAmmo: 18,
       craftCost: { wood: 2, stone: 2 },
       craftAmount: 10,
-      durationSec: 0.56,
-      fireRatio: 0.34,
+      durationSec: 0.44,
+      fireRatio: 0.36,
       projCell: 1,
       impactCell: 1
     }
@@ -119,11 +119,11 @@
     range: 58,
     durationSec: 0.44,
     fireRatio: 0.50,
-    treeHits: 2,
+    treeHits: 5,
     treeYield: { wood: 2 },
-    stoneHits: 3,
+    stoneHits: 6,
     stoneYield: { stone: 2 },
-    richOreHits: 3,
+    richOreHits: 8,
     richOreYield: { stone: 4 }
   };
 
@@ -160,8 +160,8 @@
       radius: 15,
       solid: true,
       range: 215,
-      damage: 18,
-      cooldown: 0.9,
+      damage: 9,
+      cooldown: 1.1,
       projSpeed: 380,
       projCell: 2
     },
@@ -186,7 +186,7 @@
     { id: "workbench", type: "placeable", category: "build", name: "工匠工作台", station: null, cost: { wood: 4, stone: 2 }, desc: "制作武器、箭塔与弹药的前置工作站" },
     { id: "wall", type: "placeable", category: "build", name: "防御围墙", station: null, cost: { wood: 3, stone: 2 }, desc: "阻挡怪物路径 · 120 HP" },
     { id: "brazier", type: "placeable", category: "build", name: "供暖火盆", station: null, cost: { wood: 4, stone: 3 }, desc: "周围撑起 +75px 驱雾暖光圈" },
-    { id: "turret", type: "placeable", category: "build", name: "自动箭塔", station: "workbench", cost: { wood: 5, stone: 5 }, desc: "自动索敌射击 · 伤害 18" },
+    { id: "turret", type: "placeable", category: "build", name: "自动箭塔", station: "workbench", cost: { wood: 5, stone: 5 }, desc: "自动索敌射击 · 伤害 9" },
     { id: "crossbow", type: "weapon", category: "weapon", name: "Lv.2 猎魔连弩", station: "workbench", cost: { wood: 6, stone: 4 }, desc: "远程射击 · 附赠 20 枚雷光弩箭" },
     { id: "sun_cannon", type: "weapon", category: "weapon", name: "Lv.3 炎阳三连炮", station: "workbench", cost: { wood: 10, stone: 10 }, requires: "crossbow", desc: "三发扇形弹幕 · 附赠 18 枚炎阳火弹" },
     { id: "ammo_bolt", type: "ammo", category: "supply", name: "雷光弩箭 ×12", station: "workbench", cost: { wood: 2, stone: 1 }, requires: "crossbow", ammoKey: "bolt", amount: 12, desc: "猎魔连弩弹药" },
@@ -200,9 +200,9 @@
       kind: "slime",
       name: "暗夜史莱姆",
       row: 0,
-      hp: 45,
-      speed: 44,
-      damage: 8,
+      hp: 85,
+      speed: 46,
+      damage: 10,
       attackCd: 1.0,
       radius: 11,
       score: 15
@@ -211,21 +211,40 @@
       kind: "stalker",
       name: "突袭影狼",
       row: 1,
-      hp: 36,
-      speed: 74,
-      damage: 11,
+      hp: 72,
+      speed: 76,
+      damage: 13,
       attackCd: 0.85,
       radius: 11,
       score: 25
+    },
+    bat: {
+      kind: "bat",
+      name: "暗夜妖蝠",
+      row: 3,
+      hp: 58,
+      speed: 56,
+      damage: 8,
+      attackCd: 2.2,
+      attackRange: 135,
+      projSpeed: 195,
+      projCell: 3,
+      radius: 10,
+      isRanged: true,
+      score: 30
     },
     boss: {
       kind: "boss",
       name: "精英夜魔首领",
       row: 2,
-      hp: 340,
-      speed: 38,
-      damage: 22,
+      hp: 560,
+      speed: 40,
+      damage: 24,
       attackCd: 1.15,
+      rangedCd: 3.2,
+      attackRange: 165,
+      projSpeed: 210,
+      projCell: 3,
       radius: 18,
       score: 200,
       isBoss: true
@@ -233,9 +252,9 @@
   };
 
   const WAVES = {
-    1: { slime: 8, stalker: 0, boss: 0 },
-    2: { slime: 9, stalker: 5, boss: 0 },
-    3: { slime: 12, stalker: 10, boss: 1 }
+    1: { slime: 7, bat: 2, stalker: 0, boss: 0 },
+    2: { slime: 8, stalker: 5, bat: 3, boss: 0 },
+    3: { slime: 10, stalker: 8, bat: 4, boss: 1 }
   };
 
   function getWavePlan(day) {
@@ -244,8 +263,9 @@
     }
     const extra = Math.max(1, day - 3);
     return {
-      slime: 12 + extra * 3,
-      stalker: 10 + extra * 3,
+      slime: 10 + extra * 3,
+      stalker: 8 + extra * 3,
+      bat: 6 + extra * 2,
       boss: 1 + Math.floor(extra / 2)
     };
   }

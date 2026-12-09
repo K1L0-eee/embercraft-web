@@ -480,7 +480,7 @@
       for (let i = 0; i < state.enemies.length; i++) {
         const e = state.enemies[i];
         const ep = mapPt(e.x, e.y);
-        ctx.fillStyle = e.isBoss ? "#facc15" : "#ef4444";
+        ctx.fillStyle = e.isBoss ? "#facc15" : (e.isRanged ? "#c084fc" : "#ef4444");
         const sz = e.isBoss ? 4 : 2.5;
         ctx.fillRect(ep.x - sz / 2, ep.y - sz / 2, sz, sz);
       }
@@ -680,11 +680,12 @@
         });
       }
 
-      // Enemies (24x24 spritesheet, Boss scaled up cleanly)
+      // Enemies (24x24 spritesheet: row 3 Bat has 5 real frames; Boss scaled up cleanly)
       for (let i = 0; i < state.enemies.length; i++) {
         const e = state.enemies[i];
-        const col = Math.floor(state.timeSec * 4 + i) % 2;
+        const col = e.row === 3 ? (Math.floor(state.timeSec * 10 + i) % 5) : (Math.floor(state.timeSec * 4 + i) % 2);
         const sz = e.isBoss ? 34 : 24;
+        const flyLift = e.row === 3 ? (4 + Math.sin(state.timeSec * 8 + i) * 2) : 0;
         drawables.push({
           y: e.y,
           draw: () => {
@@ -701,14 +702,17 @@
               ctx.stroke();
             }
             if (e.hitFlash > 0) ctx.filter = "brightness(2.4) contrast(1.4)";
-            ctx.drawImage(imgs["enemies.png"], col * 24, e.row * 24, 24, 24, Math.round(e.x - sz / 2), Math.round(e.y - sz + 3), sz, sz);
+            const flipX = e.row === 3 && state.player.x < e.x;
+            ctx.translate(Math.round(e.x), Math.round(e.y - sz + 3 - flyLift));
+            if (flipX) ctx.scale(-1, 1);
+            ctx.drawImage(imgs["enemies.png"], col * 24, e.row * 24, 24, 24, -sz / 2, 0, sz, sz);
             ctx.restore();
             if (e.hp < e.maxHp) {
               const bw = e.isBoss ? 32 : 20;
               ctx.fillStyle = "rgba(2, 6, 23, 0.85)";
-              ctx.fillRect(e.x - bw / 2, e.y - sz - 2, bw, 3);
-              ctx.fillStyle = e.isBoss ? "#f97316" : "#ef4444";
-              ctx.fillRect(e.x - bw / 2, e.y - sz - 2, bw * Math.max(0, e.hp / e.maxHp), 3);
+              ctx.fillRect(e.x - bw / 2, e.y - sz - 2 - flyLift, bw, 3);
+              ctx.fillStyle = e.isBoss ? "#f97316" : (e.isRanged ? "#c084fc" : "#ef4444");
+              ctx.fillRect(e.x - bw / 2, e.y - sz - 2 - flyLift, bw * Math.max(0, e.hp / e.maxHp), 3);
             }
           }
         });

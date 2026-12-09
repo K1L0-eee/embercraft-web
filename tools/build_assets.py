@@ -857,9 +857,9 @@ def build_vfx_slash() -> PixelCanvas:
 
 
 def build_projectiles() -> PixelCanvas:
-    """3 projectile cells (16x16 each): 0=cyan bolt, 1=ember shell, 2=turret arrow."""
+    """4 projectile cells (16x16 each): 0=cyan bolt, 1=ember shell, 2=turret arrow, 3=enemy dark orb."""
     cs = 16
-    sheet = PixelCanvas(cs * 3, cs)
+    sheet = PixelCanvas(cs * 4, cs)
 
     # Cell 0: Crisp Cyan Lightning Bolt (for Lv.2 Crossbow, 1:1 hero pixel scale)
     p0 = PixelCanvas(cs, cs)
@@ -890,6 +890,16 @@ def build_projectiles() -> PixelCanvas:
     p2.rect(2, 5, 2, 2, (239, 68, 68, 255))
     p2.rect(2, 9, 2, 2, (239, 68, 68, 255))
     sheet.blit(p2, cs * 2, 0)
+
+    # Cell 3: Enemy Dark-Violet Venom/Sonic Orb (for Bat & Boss ranged attacks)
+    p3 = PixelCanvas(cs, cs)
+    p3.circle(8, 8, 4.4, (88, 28, 135, 255))
+    p3.circle(8, 8, 3.2, (168, 85, 247, 255))
+    p3.circle(8, 8, 1.6, (245, 208, 254, 255))
+    p3.set_px(3, 8, (192, 132, 252, 220))
+    p3.set_px(4, 6, (192, 132, 252, 200))
+    p3.set_px(4, 10, (192, 132, 252, 200))
+    sheet.blit(p3, cs * 3, 0)
     return sheet
 
 
@@ -915,23 +925,24 @@ def build_vfx_hit() -> PixelCanvas:
 
 
 def build_enemies() -> PixelCanvas:
+    """Pack 4 enemy rows (24x24 cells, 5 cols): 0=Slime, 1=Stalker, 2=Boss, 3=Bat (5 frames from Bat.png)."""
     cs = 24
-    sheet = PixelCanvas(cs * 2, cs * 3)
+    sheet = PixelCanvas(cs * 5, cs * 4)
 
-    # Row 0: Night Slime
-    for col in range(2):
+    # Row 0: Night Slime (2-frame loop tiled across 5 cols)
+    for col in range(5):
         c = PixelCanvas(cs, cs)
-        dy = 1 if col == 1 else 0
+        dy = 1 if (col % 2) == 1 else 0
         c.circle(12, 14 + dy, 6.5, (109, 40, 217, 255))
         c.circle(12, 13 + dy, 4.8, (139, 92, 246, 255))
         c.set_px(10, 13 + dy, (253, 224, 71, 255))
         c.set_px(14, 13 + dy, (253, 224, 71, 255))
         sheet.blit(c, col * cs, 0)
 
-    # Row 1: Shadow Stalker
-    for col in range(2):
+    # Row 1: Shadow Stalker (2-frame loop tiled across 5 cols)
+    for col in range(5):
         c = PixelCanvas(cs, cs)
-        dx = 1 if col == 1 else -1
+        dx = 1 if (col % 2) == 1 else -1
         c.rect(7, 10, 10, 6, (30, 41, 59, 255))
         c.rect(6, 8, 4, 4, (51, 65, 85, 255))
         c.set_px(7, 9, (244, 63, 94, 255))
@@ -939,10 +950,10 @@ def build_enemies() -> PixelCanvas:
         c.rect(14 - dx, 16, 2, 4, (15, 23, 42, 255))
         sheet.blit(c, col * cs, cs)
 
-    # Row 2: Elite Night Boss
-    for col in range(2):
+    # Row 2: Elite Night Boss (2-frame loop tiled across 5 cols)
+    for col in range(5):
         c = PixelCanvas(cs, cs)
-        dy = -1 if col == 1 else 0
+        dy = -1 if (col % 2) == 1 else 0
         c.rect(6, 7 + dy, 12, 13, (30, 27, 75, 255))
         c.rect(8, 3 + dy, 2, 4, (249, 115, 22, 255))
         c.rect(14, 3 + dy, 2, 4, (249, 115, 22, 255))
@@ -950,6 +961,12 @@ def build_enemies() -> PixelCanvas:
         c.set_px(9, 9 + dy, (254, 240, 138, 255))
         c.set_px(15, 9 + dy, (254, 240, 138, 255))
         sheet.blit(c, col * cs, cs * 2)
+
+    # Row 3: Flying Night Bat (5 frames from assets/pixellab/enemies/bat.png, 16x24 centered in 24x24)
+    bat_path = ROOT / "assets" / "pixellab" / "enemies" / "bat.png"
+    bat_frames = slice_horizontal_strip(decode_png_to_canvas(bat_path), 5, bat_path)
+    for col, bf in enumerate(bat_frames):
+        sheet.blit(bf, col * cs + (cs - bf.width) // 2, cs * 3 + (cs - bf.height) // 2)
 
     return sheet
 

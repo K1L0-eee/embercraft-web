@@ -514,6 +514,7 @@
     const queue = [];
     for (let i = 0; i < (plan.slime || 0); i++) queue.push("slime");
     for (let i = 0; i < (plan.stalker || 0); i++) queue.push("stalker");
+    for (let i = 0; i < (plan.bat || 0); i++) queue.push("bat");
     for (let i = 0; i < (plan.boss || 0); i++) queue.push("boss");
     // Interleave slimes & stalkers deterministically, saving Boss slightly after wave start
     for (let i = queue.length - 1; i > 0; i--) {
@@ -578,12 +579,44 @@
       cooldown: 0.3,
       radius: spec.radius,
       isBoss: Boolean(spec.isBoss),
+      isRanged: Boolean(spec.isRanged),
+      attackRange: spec.attackRange || 0,
+      projSpeed: spec.projSpeed || 195,
+      projCell: spec.projCell !== undefined ? spec.projCell : 3,
+      rangedCd: spec.rangedCd || 0,
+      rangedTimer: spec.rangedCd ? spec.rangedCd * 0.7 : 0,
       hitFlash: 0,
       knockVx: 0,
       knockVy: 0
     };
     state.enemies.push(e);
     return e;
+  }
+
+  function fireEnemyProjectile(state, enemy, aimAngle, spreadOffsets) {
+    const offsets = spreadOffsets || [0];
+    const spd = enemy.projSpeed || 195;
+    const cell = enemy.projCell !== undefined ? enemy.projCell : 3;
+    const dmg = enemy.isBoss ? Math.round(enemy.damage * 0.7) : enemy.damage;
+    for (let i = 0; i < offsets.length; i++) {
+      const ang = aimAngle + offsets[i];
+      state.projectiles.push({
+        id: `prj_${state.nextEntityId++}`,
+        from: "enemy",
+        weaponId: enemy.kind,
+        cell,
+        impactCell: 1,
+        damage: dmg,
+        x: enemy.x + Math.cos(ang) * 10,
+        y: enemy.y - 6 + Math.sin(ang) * 10,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        angle: ang,
+        traveled: 0,
+        maxRange: (enemy.attackRange || 140) + 55
+      });
+    }
+    state.events.push({ type: "enemy_fire", kind: enemy.kind, x: enemy.x, y: enemy.y - 6 });
   }
 
   function resolveSolidCollisions(state, x, y, radius) {
@@ -1044,31 +1077,62 @@
       prj.traveled += stepDist;
 
       let hit = false;
-      for (let ei = state.enemies.length - 1; ei >= 0; ei--) {
-        const e = state.enemies[ei];
-        if (e.hp <= 0) continue;
-        if (Math.hypot(e.x - prj.x, e.y - prj.y) <= e.radius + 6) {
-          hit = true;
-          e.hp -= prj.damage;
-          e.hitFlash = 0.14;
-          state.stats.damageDealt += prj.damage;
-          const pmag = Math.hypot(prj.vx, prj.vy) || 1;
-          e.knockVx = (prj.vx / pmag) * 70;
-          e.knockVy = (prj.vy / pmag) * 70;
-          state.events.push({
-            type: "hit",
-            weaponId: prj.weaponId,
-            impactCell: prj.impactCell,
-            damage: prj.damage,
-            x: prj.x,
-            y: prj.y
-          });
-          if (e.hp <= 0) {
-            state.stats.kills += 1;
-            state.events.push({ type: "enemy_kill", kind: e.kind, isBoss: e.isBoss, x: e.x, y: e.y });
-            state.enemies.splice(ei, 1);
+      if (prj.from === "enemy") {
+        // Enemy projectiles hit solid buildings or the hero
+        for (let bi = 0; bi < state.buildings.length; bi++) {
+          const b = state.buildings[bi];
+          if (b.hp <= 0) continue;
+          if (Math.hypot(b.x - prj.x, b.y - prj.y) <= b.radius + 4) {
+            hit = true;
+            b.hp -= prj.damage;
+            b.hitFlash = 0.14;
+            state.events.push({ type: "building_hit", kind: b.kind, x: b.x, y: b.y });
+            if (b.hp <= 0) {
+              state.events.push({ type: "building_destroyed", kind: b.kind, x: b.x, y: b.y });
+            }
+            break;
           }
-          break;
+        }
+        if (!hit && Math.hypot(p.x - prj.x, p.y - prj.y) <= p.radius + 4) {
+          hit = true;
+          if (p.hurtTimer <= 0) {
+            p.hurtTimer = PLAYER.hurtInvuln;
+            p.hp = Math.max(0, p.hp - prj.damage);
+            state.events.push({ type: "player_hurt", damage: prj.damage, x: p.x, y: p.y });
+            if (p.hp <= 0) {
+              state.status = "defeat";
+              state.events.push({ type: "defeat", day: state.day });
+              return state;
+            }
+          }
+        }
+      } else {
+        for (let ei = state.enemies.length - 1; ei >= 0; ei--) {
+          const e = state.enemies[ei];
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - prj.x, e.y - prj.y) <= e.radius + 6) {
+            hit = true;
+            e.hp -= prj.damage;
+            e.hitFlash = 0.14;
+            state.stats.damageDealt += prj.damage;
+            const pmag = Math.hypot(prj.vx, prj.vy) || 1;
+            e.knockVx = (prj.vx / pmag) * 70;
+            e.knockVy = (prj.vy / pmag) * 70;
+            state.events.push({
+              type: "hit",
+              weaponId: prj.weaponId,
+              impactCell: prj.impactCell,
+              damage: prj.damage,
+              x: prj.x,
+              y: prj.y
+            });
+            if (e.hp <= 0) {
+              state.stats.kills += 1;
+              state.events.push({ type: "enemy_kill", kind: e.kind, isBoss: e.isBoss, x: e.x, y: e.y });
+              state.enemies.splice(ei, 1);
+            }
+            break;
+          }
         }
       }
       if (
@@ -1113,7 +1177,24 @@
       }
 
       const dPlayer = Math.hypot(p.x - e.x, p.y - e.y);
-      if (targetBuilding && dPlayer > e.radius + p.radius + 8) {
+      if (e.isBoss && e.rangedCd > 0) {
+        if (e.rangedTimer > 0) e.rangedTimer = Math.max(0, e.rangedTimer - dt);
+        if (e.rangedTimer <= 0 && dPlayer <= e.attackRange && dPlayer > 52) {
+          e.rangedTimer = e.rangedCd;
+          const bossAim = Math.atan2(p.y - e.y, p.x - e.x);
+          fireEnemyProjectile(state, e, bossAim, [-0.24, 0, 0.24]);
+        }
+      }
+
+      if (e.isRanged && dPlayer <= e.attackRange && dPlayer > 44) {
+        e.vx = 0;
+        e.vy = 0;
+        if (e.cooldown <= 0) {
+          e.cooldown = e.attackCd;
+          const batAim = Math.atan2(p.y - e.y, p.x - e.x);
+          fireEnemyProjectile(state, e, batAim, [0]);
+        }
+      } else if (targetBuilding && dPlayer > e.radius + p.radius + 8) {
         e.vx = 0;
         e.vy = 0;
         if (e.cooldown <= 0) {

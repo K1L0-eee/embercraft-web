@@ -90,6 +90,9 @@
         case "turret_fire":
           tone(540, 310, 0.05, "triangle", 0.035);
           break;
+        case "enemy_fire":
+          tone(420, 170, 0.1, "sine", 0.05);
+          break;
         case "hit":
           tone(210, 95, 0.07, "sawtooth", 0.06);
           break;
