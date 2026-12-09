@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《夜火工坊 EmberCraft》3秒直玩 · 2D像素昼夜生存防守</title>
+  <style>
+    :root {
+      --bg: #050814;
+      --panel: #0f172a;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #f97316;
+      --emerald: #10b981;
+      --gold: #facc15;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #172036 0%, var(--bg) 72%);
+      color: var(--text);
+      font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 14px;
+      user-select: none;
+    }
+
+    .shell {
+      width: 100%;
+      max-width: 1044px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 12px;
+    }
+
+    .hud-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-pill {
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #e2e8f0;
+    }
+
+    .hud-pill.phase-day { border-color: #eab308; color: #fef08a; }
+    .hud-pill.phase-dusk { border-color: #f97316; color: #fed7aa; }
+    .hud-pill.phase-night { border-color: #ef4444; color: #fecaca; background: rgba(127, 29, 29, 0.35); }
+
+    .hp-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .hp-track {
+      width: 78px;
+      height: 8px;
+      background: #1e293b;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .hp-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #dc2626, #f87171);
+      transition: width 0.12s ease;
+    }
+
+    .stage-wrap {
+      position: relative;
+      background: #020617;
+      border: 2px solid #334155;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+      line-height: 0;
+    }
+
+    canvas#game-canvas {
+      width: 100%;
+      height: auto;
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      cursor: crosshair;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(2px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      line-height: 1.5;
+      z-index: 10;
+    }
+
+    .overlay.hidden { display: none; }
+
+    .modal {
+      max-width: 520px;
+      width: 100%;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid #475569;
+      border-radius: 16px;
+      padding: 22px 24px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+    }
+
+    .modal h1, .modal h2 {
+      margin: 0 0 8px;
+      font-size: 24px;
+      font-weight: 900;
+      color: #fff;
+    }
+
+    .modal p {
+      margin: 0 0 14px;
+      color: #cbd5e1;
+      font-size: 13.5px;
+    }
+
+    .cheat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+      text-align: left;
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 16px;
+      font-size: 12.5px;
+      color: #cbd5e1;
+    }
+
+    .cheat-grid b { color: #fdba74; }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .stat-card {
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    .stat-card span { display: block; font-size: 11.5px; color: var(--muted); }
+    .stat-card strong { font-size: 16px; color: #fde047; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #ea580c, #f59e0b);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 24px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      font-family: inherit;
+      box-shadow: 0 6px 18px rgba(234, 88, 12, 0.4);
+    }
+
+    .btn-primary:hover { filter: brightness(1.08); }
+
+    .btn-secondary {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #475569;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      margin-left: 8px;
+    }
+
+    .actionbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 12px;
+    }
+
+    .bar-section {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .act-btn {
+      background: #020617;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      text-decoration: none;
+      transition: all 0.1s ease;
+    }
+
+    .act-btn:hover:not(:disabled) { background: #1e293b; border-color: #64748b; }
+    .act-btn.active { background: #ea580c; border-color: #fb923c; color: #fff; }
+    .act-btn.unaffordable { opacity: 0.48; }
+    .act-btn.locked { opacity: 0.35; cursor: not-allowed; }
+    .act-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .ach-toast {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      border: 2px solid #facc15;
+      border-radius: 12px;
+      padding: 10px 16px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+      transform: translateY(120px);
+      opacity: 0;
+      transition: all 0.25s ease;
+      z-index: 30;
+      max-width: 280px;
+    }
+
+    .ach-toast.show { transform: translateY(0); opacity: 1; }
+    .ach-label { font-size: 11px; font-weight: 800; color: #fde047; letter-spacing: 0.5px; }
+    .ach-title { font-size: 14px; font-weight: 900; color: #fff; margin-top: 2px; }
+    .ach-desc { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- TOP HUD -->
+    <div class="topbar">
+      <div class="hud-group">
+        <div class="hud-pill phase-day" id="hud-phase">☀️ Day 1 白天 · 45s</div>
+        <div class="hp-wrap">
+          <span>❤️ 生命</span>
+          <div class="hp-track"><div class="hp-fill" id="hud-hp-bar" style="width:100%"></div></div>
+          <span id="hud-hp">100/100</span>
+        </div>
+        <div class="hud-pill">🪵 木材 <span id="hud-wood">4</span></div>
+        <div class="hud-pill">🪨 石块 <span id="hud-stone">2</span></div>
+        <div class="hud-pill">🔥 光圈 <span id="hud-fog">220px</span></div>
+      </div>
+      <div class="hud-group">
+        <div class="hud-pill" id="hud-weapon">铁血大刀 · 耐久 45/45</div>
+        <button class="act-btn" id="btn-skip-night" title="提前进入黑夜波次">⏭️ 入夜 [N]</button>
+        <button class="act-btn" id="btn-mute">🔊 音效 [M]</button>
+        <a class="act-btn" href="preview_stage1.html" target="_blank">🧩 资产台</a>
+      </div>
+    </div>
+
+    <!-- MAIN CANVAS STAGE -->
+    <div class="stage-wrap">
+      <canvas id="game-canvas" width="1024" height="600"></canvas>
+
+      <!-- TITLE OVERLAY -->
+      <div class="overlay" id="overlay-title">
+        <div class="modal">
+          <h1>🔥 夜火工坊 EmberCraft</h1>
+          <p>白天砍树挖矿筑墙立塔 · 黑夜守住篝火击退三夜暗夜来袭</p>
+          <div class="cheat-grid">
+            <div><b>WASD / 方向键</b>：四向移动</div>
+            <div><b>左键 / 空格</b>：智能采伐 · 攻击</div>
+            <div><b>[1] [2] [4]</b>：围墙 / 箭塔 / 火盆</div>
+            <div><b>右键 / Esc</b>：取消建造预览</div>
+            <div><b>[3] / [R]</b>：营火旁升武器 / 修刀造弹</div>
+            <div><b>[Q] / 滚轮 / [N]</b>：切武器 / 提前入夜</div>
+          </div>
+          <button class="btn-primary" id="btn-start">开始守夜（按 Enter）</button>
+        </div>
+      </div>
+
+      <!-- VICTORY OVERLAY -->
+      <div class="overlay hidden" id="overlay-victory">
+        <div class="modal">
+          <h2>🌅 黎明守望者 · 三夜通关！</h2>
+          <p>你守住了中央夜火，击败了第 3 夜精英夜魔首领，深林重见天日！</p>
+          <div class="stats-grid">
+            <div class="stat-card"><span>坚守天数</span><strong id="vic-days">3 夜</strong></div>
+            <div class="stat-card"><span>累计击杀</span><strong id="vic-kills">0 只</strong></div>
+            <div class="stat-card"><span>采集资源</span><strong id="vic-harvest">0 处</strong></div>
+            <div class="stat-card"><span>建造防御</span><strong id="vic-built">0 座</strong></div>
+          </div>
+          <button class="btn-primary" id="btn-endless">继续无尽模式</button>
+          <button class="btn-secondary" id="btn-restart-vic">再来一局</button>
+        </div>
+      </div>
+
+      <!-- DEFEAT OVERLAY -->
+      <div class="overlay hidden" id="overlay-defeat">
+        <div class="modal">
+          <h2>💀 夜火熄灭 · 守夜失败</h2>
+          <p>暗夜怪潮冲垮了防线，重整旗鼓再来一局吧！</p>
+          <div class="stats-grid">
+            <div class="stat-card"><span>坚守天数</span><strong id="def-days">0 夜</strong></div>
+            <div class="stat-card"><span>累计击杀</span><strong id="def-kills">0 只</strong></div>
+            <div class="stat-card"><span>采集资源</span><strong id="def-harvest">0 处</strong></div>
+            <div class="stat-card"><span>建造防御</span><strong id="def-built">0 座</strong></div>
+          </div>
+          <button class="btn-primary" id="btn-restart-def">重新开始</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM ACTION BAR -->
+    <div class="actionbar">
+      <div class="bar-section">
+        <button class="act-btn active" data-wslot="broad_blade">Lv.1 铁血大刀 [Q]</button>
+        <button class="act-btn locked" data-wslot="crossbow">Lv.2 猎魔连弩</button>
+        <button class="act-btn locked" data-wslot="sun_cannon">Lv.3 炎阳三连炮</button>
+      </div>
+      <div class="bar-section">
+        <button class="act-btn" data-build="wall">[1] 围墙 (3木2石)</button>
+        <button class="act-btn" data-build="turret">[2] 箭塔 (5木5石)</button>
+        <button class="act-btn" data-build="brazier">[4] 火盆 (4木3石)</button>
+        <button class="act-btn" id="btn-upgrade">[3] 升级连弩 (6木4石)</button>
+        <button class="act-btn" id="btn-craft">[R] 修刀 / 造弹</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEAM-STYLE ACHIEVEMENT TOAST -->
+  <div class="ach-toast" id="achievement-toast">
+    <div class="ach-label">🏆 解锁成就</div>
+    <div class="ach-title" id="ach-title">--</div>
+    <div class="ach-desc" id="ach-desc">--</div>
+  </div>
+
+  <!-- STRICT SCRIPT LOAD ORDER FOR DIRECT file:// + GITHUB PAGES -->
+  <script src="assets/generated/compiled_data.js"></script>
+  <script src="src/core/rng.js"></script>
+  <script src="src/core/constants.js"></script>
+  <script src="src/core/engine.js"></script>
+  <script src="src/game/audio.js"></script>
+  <script src="src/game/renderer.js"></script>
+  <script src="src/game/main.js"></script>
+</body>
+</html>

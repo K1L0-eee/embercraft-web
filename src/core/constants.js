@@ -1,0 +1,246 @@
+(function (root, factory) {
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = factory();
+  } else {
+    root.EmberCraft = root.EmberCraft || {};
+    root.EmberCraft.Constants = factory();
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  const DAY_SCHEDULE = {
+    1: { day: 45, dusk: 15, night: 30, fogRadius: 220, label: "第一日 · 营火初燃" },
+    2: { day: 45, dusk: 15, night: 35, fogRadius: 320, label: "第二日 · 林间扩域" },
+    3: { day: 55, dusk: 20, night: 45, fogRadius: 440, label: "第三日 · 矿脉全开" }
+  };
+
+  function getDayConfig(day) {
+    if (DAY_SCHEDULE[day]) {
+      return DAY_SCHEDULE[day];
+    }
+    const extra = Math.max(0, day - 3);
+    return {
+      day: 50,
+      dusk: 15,
+      night: 45 + extra * 5,
+      fogRadius: 440,
+      label: `无尽第 ${day} 日`
+    };
+  }
+
+  const FOG = {
+    duskShrink: 0.90,
+    nightShrink: 0.78,
+    brazierRadius: 75
+  };
+
+  const PLAYER = {
+    maxHp: 100,
+    speed: 108,
+    radius: 11,
+    hurtInvuln: 0.45,
+    interactRadius: 120
+  };
+
+  const WEAPONS = {
+    broad_blade: {
+      id: "broad_blade",
+      name: "铁血大刀",
+      tier: 1,
+      mode: "melee",
+      damage: 25,
+      cooldown: 0.48,
+      range: 58,
+      arcRad: 1.6,
+      knockback: 120,
+      consumeType: "durability",
+      consumeOn: "hit",
+      maxDurability: 45,
+      costPerHit: 1,
+      durationSec: 0.52,
+      fireRatio: 0.55,
+      impactCell: 2
+    },
+    crossbow: {
+      id: "crossbow",
+      name: "猎魔连弩",
+      tier: 2,
+      mode: "ranged",
+      damage: 22,
+      cooldown: 0.44,
+      projSpeed: 420,
+      projRange: 270,
+      consumeType: "ammo",
+      ammoKey: "bolt",
+      ammoName: "雷光弩箭",
+      ammoPerShot: 1,
+      unlockCost: { wood: 6, stone: 4 },
+      unlockAmmo: 20,
+      craftCost: { wood: 2, stone: 1 },
+      craftAmount: 12,
+      durationSec: 0.56,
+      fireRatio: 0.34,
+      projCell: 0,
+      impactCell: 0
+    },
+    sun_cannon: {
+      id: "sun_cannon",
+      name: "炎阳三连炮",
+      tier: 3,
+      mode: "spread",
+      damage: 24,
+      pellets: 3,
+      spreadRad: 0.22,
+      cooldown: 0.64,
+      projSpeed: 360,
+      projRange: 235,
+      consumeType: "ammo",
+      ammoKey: "ember_shell",
+      ammoName: "炎阳火弹",
+      ammoPerShot: 1,
+      unlockCost: { wood: 10, stone: 10 },
+      unlockAmmo: 18,
+      craftCost: { wood: 2, stone: 2 },
+      craftAmount: 10,
+      durationSec: 0.56,
+      fireRatio: 0.34,
+      projCell: 1,
+      impactCell: 1
+    }
+  };
+
+  const WEAPON_ORDER = ["broad_blade", "crossbow", "sun_cannon"];
+
+  const REPAIR_COST = { wood: 2, stone: 1 };
+  const HEAL_COST = { wood: 2 };
+  const HEAL_AMOUNT = 35;
+
+  const HARVEST = {
+    range: 58,
+    durationSec: 0.44,
+    fireRatio: 0.50,
+    treeHits: 2,
+    treeYield: { wood: 2 },
+    stoneHits: 3,
+    stoneYield: { stone: 2 },
+    richOreHits: 3,
+    richOreYield: { stone: 4 }
+  };
+
+  const BUILDINGS = {
+    wall: {
+      kind: "wall",
+      name: "防御围墙",
+      hotkey: "1",
+      cost: { wood: 3, stone: 2 },
+      maxHp: 120,
+      radius: 15,
+      solid: true
+    },
+    turret: {
+      kind: "turret",
+      name: "自动箭塔",
+      hotkey: "2",
+      cost: { wood: 5, stone: 5 },
+      maxHp: 90,
+      radius: 15,
+      solid: true,
+      range: 215,
+      damage: 18,
+      cooldown: 0.9,
+      projSpeed: 380,
+      projCell: 2
+    },
+    brazier: {
+      kind: "brazier",
+      name: "供暖火盆",
+      hotkey: "4",
+      cost: { wood: 4, stone: 3 },
+      maxHp: 80,
+      radius: 13,
+      solid: true,
+      lightBonus: 75
+    }
+  };
+
+  const ENEMIES = {
+    slime: {
+      kind: "slime",
+      name: "暗夜史莱姆",
+      row: 0,
+      hp: 45,
+      speed: 44,
+      damage: 8,
+      attackCd: 1.0,
+      radius: 11,
+      score: 15
+    },
+    stalker: {
+      kind: "stalker",
+      name: "突袭影狼",
+      row: 1,
+      hp: 36,
+      speed: 74,
+      damage: 11,
+      attackCd: 0.85,
+      radius: 11,
+      score: 25
+    },
+    boss: {
+      kind: "boss",
+      name: "精英夜魔首领",
+      row: 2,
+      hp: 340,
+      speed: 38,
+      damage: 22,
+      attackCd: 1.15,
+      radius: 18,
+      score: 200,
+      isBoss: true
+    }
+  };
+
+  const WAVES = {
+    1: { slime: 8, stalker: 0, boss: 0 },
+    2: { slime: 9, stalker: 5, boss: 0 },
+    3: { slime: 12, stalker: 10, boss: 1 }
+  };
+
+  function getWavePlan(day) {
+    if (WAVES[day]) {
+      return Object.assign({}, WAVES[day]);
+    }
+    const extra = Math.max(1, day - 3);
+    return {
+      slime: 12 + extra * 3,
+      stalker: 10 + extra * 3,
+      boss: 1 + Math.floor(extra / 2)
+    };
+  }
+
+  const ACHIEVEMENTS = {
+    first_harvest: { id: "first_harvest", title: "林间初伐", desc: "首次砍伐树木或开采矿石获取建材" },
+    first_build: { id: "first_build", title: "营地雏形", desc: "在安全区内建起第一座防御建筑" },
+    night_1: { id: "night_1", title: "第一夜幸存者", desc: "守住第 1 夜的暗夜怪物进攻" },
+    fire_workshop: { id: "fire_workshop", title: "火力工坊", desc: "建造自动箭塔或解锁 Lv.2 猎魔连弩" },
+    dawn_watcher: { id: "dawn_watcher", title: "黎明守望者", desc: "守过 3 个漫长黑夜并击败夜魔首领" }
+  };
+
+  return {
+    DAY_SCHEDULE,
+    getDayConfig,
+    FOG,
+    PLAYER,
+    WEAPONS,
+    WEAPON_ORDER,
+    REPAIR_COST,
+    HEAL_COST,
+    HEAL_AMOUNT,
+    HARVEST,
+    BUILDINGS,
+    ENEMIES,
+    WAVES,
+    getWavePlan,
+    ACHIEVEMENTS
+  };
+});

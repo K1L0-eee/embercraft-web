@@ -1,0 +1,1140 @@
+(function (root, factory) {
+  if (typeof module !== "undefined" && module.exports) {
+    const Rng = require("./rng.js");
+    const Constants = require("./constants.js");
+    module.exports = factory(Rng, Constants);
+  } else {
+    root.EmberCraft = root.EmberCraft || {};
+    root.EmberCraft.Engine = factory(root.EmberCraft.Rng, root.EmberCraft.Constants);
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this, function (Rng, Constants) {
+  "use strict";
+
+  const {
+    getDayConfig,
+    FOG,
+    PLAYER,
+    WEAPONS,
+    WEAPON_ORDER,
+    REPAIR_COST,
+    HEAL_COST,
+    HEAL_AMOUNT,
+    HARVEST,
+    BUILDINGS,
+    ENEMIES,
+    getWavePlan,
+    ACHIEVEMENTS
+  } = Constants;
+
+  function resolveStardewFacing(dx, dy, prevDir) {
+    if (dx < 0) return "west";
+    if (dx > 0) return "east";
+    if (dy < 0) return "north";
+    if (dy > 0) return "south";
+    return prevDir || "south";
+  }
+
+  function wrapAngle(a) {
+    while (a <= -Math.PI) a += Math.PI * 2;
+    while (a > Math.PI) a -= Math.PI * 2;
+    return a;
+  }
+
+  function canAfford(inventory, cost) {
+    if (!cost) return true;
+    const keys = Object.keys(cost);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if ((inventory[k] || 0) < cost[k]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function deductResources(inventory, cost) {
+    if (!canAfford(inventory, cost)) return false;
+    if (!cost) return true;
+    const keys = Object.keys(cost);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      inventory[k] = (inventory[k] || 0) - cost[k];
+    }
+    return true;
+  }
+
+  function addResources(inventory, gain) {
+    if (!gain) return;
+    const keys = Object.keys(gain);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      inventory[k] = (inventory[k] || 0) + gain[k];
+    }
+  }
+
+  function getCampfireRadius(state) {
+    const dayCfg = getDayConfig(state.day);
+    let mult = 1.0;
+    if (state.phase === "night") mult = FOG.nightShrink;
+    else if (state.phase === "dusk") mult = FOG.duskShrink;
+    return Math.round(dayCfg.fogRadius * mult);
+  }
+
+  function getSafeZones(state) {
+    const zones = [
+      { x: state.campfire.x, y: state.campfire.y, r: getCampfireRadius(state), kind: "campfire" }
+    ];
+    for (let i = 0; i < state.buildings.length; i++) {
+      const b = state.buildings[i];
+      if (b.kind === "brazier" && b.hp > 0) {
+        zones.push({ x: b.x, y: b.y, r: b.lightBonus || FOG.brazierRadius, kind: "brazier" });
+      }
+    }
+    return zones;
+  }
+
+  function isInsideSafeZone(state, x, y, margin) {
+    const m = margin || 0;
+    const zones = getSafeZones(state);
+    for (let i = 0; i < zones.length; i++) {
+      const z = zones[i];
+      const r = Math.max(4, z.r - m);
+      const dx = x - z.x;
+      const dy = y - z.y;
+      if (dx * dx + dy * dy <= r * r) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function clampToSafeZone(state, x, y) {
+    const zones = getSafeZones(state);
+    const pad = 6;
+    for (let i = 0; i < zones.length; i++) {
+      const z = zones[i];
+      const r = Math.max(8, z.r - pad);
+      const dx = x - z.x;
+      const dy = y - z.y;
+      if (dx * dx + dy * dy <= r * r) {
+        return { x, y, clamped: false };
+      }
+    }
+    // Project onto nearest safe-zone perimeter
+    let best = zones[0];
+    let bestOverflow = Infinity;
+    for (let i = 0; i < zones.length; i++) {
+      const z = zones[i];
+      const r = Math.max(8, z.r - pad);
+      const dist = Math.hypot(x - z.x, y - z.y);
+      const overflow = dist - r;
+      if (overflow < bestOverflow) {
+        bestOverflow = overflow;
+        best = z;
+      }
+    }
+    const r = Math.max(8, best.r - pad);
+    const dx = x - best.x;
+    const dy = y - best.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = Math.max(18, Math.min(state.worldSize - 18, best.x + (dx / dist) * r));
+    const ny = Math.max(18, Math.min(state.worldSize - 18, best.y + (dy / dist) * r));
+    return { x: nx, y: ny, clamped: true };
+  }
+
+  function cloneNodes(sceneNodes) {
+    const list = [];
+    for (let i = 0; i < sceneNodes.length; i++) {
+      const n = sceneNodes[i];
+      let hp = HARVEST.treeHits;
+      let yieldRes = HARVEST.treeYield;
+      if (n.kind === "stone") {
+        hp = HARVEST.stoneHits;
+        yieldRes = HARVEST.stoneYield;
+      } else if (n.kind === "rich_ore") {
+        hp = HARVEST.richOreHits;
+        yieldRes = HARVEST.richOreYield;
+      }
+      list.push({
+        id: n.id,
+        kind: n.kind,
+        unlockDay: n.unlock_day || 1,
+        x: n.x,
+        y: n.y,
+        hp,
+        maxHp: hp,
+        yieldRes: Object.assign({}, yieldRes),
+        hitFlash: 0,
+        shake: 0
+      });
+    }
+    return list;
+  }
+
+  function createGameState(sceneData, rigData, options) {
+    const opts = options || {};
+    const seed = opts.seed !== undefined ? opts.seed : (sceneData.seed || 20261209);
+    const rng = Rng.createRng(seed);
+    const campfire = sceneData.campfire || { x: 480, y: 480 };
+    const workbench = sceneData.workbench || { x: campfire.x - 44, y: campfire.y - 12 };
+    const day1 = getDayConfig(1);
+
+    return {
+      schemaVersion: 2,
+      seed,
+      _rng: rng,
+      worldSize: sceneData.world_size || 960,
+      status: opts.startPlaying ? "playing" : "title",
+      endless: false,
+      timeSec: 0,
+      day: 1,
+      phase: "day",
+      phaseTimer: day1.day,
+      phaseDuration: day1.day,
+      campfire: { x: campfire.x, y: campfire.y },
+      workbench: { x: workbench.x, y: workbench.y },
+      player: {
+        x: campfire.x + 28,
+        y: campfire.y + 12,
+        vx: 0,
+        vy: 0,
+        facing: "south",
+        aimAngle: 0.08,
+        radius: PLAYER.radius,
+        hp: PLAYER.maxHp,
+        maxHp: PLAYER.maxHp,
+        hurtTimer: 0,
+        moving: false,
+        walkTime: 0,
+        cooldown: 0,
+        equipped: "broad_blade",
+        unlockedWeapons: ["broad_blade"],
+        durability: {
+          broad_blade: WEAPONS.broad_blade.maxDurability
+        },
+        ammo: {
+          bolt: 0,
+          ember_shell: 0
+        },
+        action: null
+      },
+      inventory: {
+        wood: opts.startWood !== undefined ? opts.startWood : 4,
+        stone: opts.startStone !== undefined ? opts.startStone : 2
+      },
+      nodes: cloneNodes(sceneData.nodes || []),
+      buildings: [],
+      enemies: [],
+      projectiles: [],
+      drops: [],
+      events: [],
+      achievements: [],
+      waveQueue: [],
+      waveSpawnTimer: 0,
+      waveSpawnInterval: 1.0,
+      waveInitialized: false,
+      nextEntityId: 1,
+      fogToastCd: 0,
+      stats: {
+        kills: 0,
+        harvested: 0,
+        built: 0,
+        daysCleared: 0,
+        damageDealt: 0
+      },
+      rigMeta: rigData ? { frameWidth: rigData.frame_width, frameHeight: rigData.frame_height } : null
+    };
+  }
+
+  function unlockAchievement(state, id) {
+    if (!ACHIEVEMENTS[id]) return;
+    if (state.achievements.indexOf(id) >= 0) return;
+    state.achievements.push(id);
+    state.events.push({
+      type: "achievement",
+      id,
+      title: ACHIEVEMENTS[id].title,
+      desc: ACHIEVEMENTS[id].desc
+    });
+  }
+
+  function emitError(state, code, message, x, y) {
+    state.events.push({
+      type: "error",
+      code,
+      message,
+      x: x !== undefined ? x : state.player.x,
+      y: y !== undefined ? y : state.player.y
+    });
+  }
+
+  function isNearCampOrWorkbench(state) {
+    const p = state.player;
+    const dCamp = Math.hypot(p.x - state.campfire.x, p.y - state.campfire.y);
+    const dBench = Math.hypot(p.x - state.workbench.x, p.y - state.workbench.y);
+    return Math.min(dCamp, dBench) <= PLAYER.interactRadius;
+  }
+
+  function getNextWeaponUpgrade(state) {
+    for (let i = 0; i < WEAPON_ORDER.length; i++) {
+      const wid = WEAPON_ORDER[i];
+      if (state.player.unlockedWeapons.indexOf(wid) === -1) {
+        return WEAPONS[wid];
+      }
+    }
+    return null;
+  }
+
+  function selectWeapon(state, weaponId) {
+    const p = state.player;
+    if (p.unlockedWeapons.indexOf(weaponId) === -1) return false;
+    if (p.equipped === weaponId) return true;
+    p.equipped = weaponId;
+    p.action = null;
+    state.events.push({ type: "weapon_switch", weaponId });
+    return true;
+  }
+
+  function cycleWeapon(state, delta) {
+    const unlocked = state.player.unlockedWeapons;
+    if (unlocked.length <= 1) return state.player.equipped;
+    const curIdx = Math.max(0, unlocked.indexOf(state.player.equipped));
+    const stepDir = delta < 0 ? -1 : 1;
+    const nextIdx = (curIdx + stepDir + unlocked.length) % unlocked.length;
+    selectWeapon(state, unlocked[nextIdx]);
+    return state.player.equipped;
+  }
+
+  function upgradeWeapon(state) {
+    if (!isNearCampOrWorkbench(state)) {
+      emitError(state, "too_far", "请靠近篝火或工作台再升级武器");
+      return { ok: false, reason: "too_far" };
+    }
+    const nextW = getNextWeaponUpgrade(state);
+    if (!nextW) {
+      emitError(state, "max_tier", "武器已升至最高级");
+      return { ok: false, reason: "max_tier" };
+    }
+    if (!deductResources(state.inventory, nextW.unlockCost)) {
+      emitError(state, "no_resources", `资源不足（需 ${nextW.unlockCost.wood}木 ${nextW.unlockCost.stone}石）`);
+      return { ok: false, reason: "no_resources" };
+    }
+    state.player.unlockedWeapons.push(nextW.id);
+    state.player.equipped = nextW.id;
+    state.player.action = null;
+    if (nextW.consumeType === "ammo") {
+      state.player.ammo[nextW.ammoKey] = (state.player.ammo[nextW.ammoKey] || 0) + (nextW.unlockAmmo || 16);
+    }
+    if (nextW.id === "crossbow") {
+      unlockAchievement(state, "fire_workshop");
+    }
+    state.events.push({
+      type: "upgrade",
+      weaponId: nextW.id,
+      name: nextW.name,
+      x: state.workbench.x,
+      y: state.workbench.y
+    });
+    return { ok: true, weaponId: nextW.id };
+  }
+
+  function craftOrRepair(state) {
+    if (!isNearCampOrWorkbench(state)) {
+      emitError(state, "too_far", "请靠近篝火或工作台再修造/补给");
+      return { ok: false, reason: "too_far" };
+    }
+    const p = state.player;
+    const w = WEAPONS[p.equipped];
+
+    if (w.consumeType === "durability") {
+      const curDur = p.durability[w.id] || 0;
+      if (curDur < w.maxDurability) {
+        if (!deductResources(state.inventory, REPAIR_COST)) {
+          emitError(state, "no_resources", `修复需 ${REPAIR_COST.wood}木 ${REPAIR_COST.stone}石`);
+          return { ok: false, reason: "no_resources" };
+        }
+        p.durability[w.id] = w.maxDurability;
+        state.events.push({ type: "craft", kind: "repair", weaponId: w.id, x: p.x, y: p.y });
+        return { ok: true, kind: "repair" };
+      }
+      if (p.hp < p.maxHp) {
+        if (!deductResources(state.inventory, HEAL_COST)) {
+          emitError(state, "no_resources", `营火疗伤需 ${HEAL_COST.wood}木`);
+          return { ok: false, reason: "no_resources" };
+        }
+        p.hp = Math.min(p.maxHp, p.hp + HEAL_AMOUNT);
+        state.events.push({ type: "craft", kind: "heal", amount: HEAL_AMOUNT, x: p.x, y: p.y });
+        return { ok: true, kind: "heal" };
+      }
+      emitError(state, "full", "大刀耐久与生命值均已满");
+      return { ok: false, reason: "full" };
+    }
+
+    if (!deductResources(state.inventory, w.craftCost)) {
+      emitError(state, "no_resources", `造弹需 ${w.craftCost.wood}木 ${w.craftCost.stone}石`);
+      return { ok: false, reason: "no_resources" };
+    }
+    p.ammo[w.ammoKey] = (p.ammo[w.ammoKey] || 0) + w.craftAmount;
+    state.events.push({
+      type: "craft",
+      kind: "ammo",
+      ammoKey: w.ammoKey,
+      amount: w.craftAmount,
+      x: p.x,
+      y: p.y
+    });
+    return { ok: true, kind: "ammo", amount: w.craftAmount };
+  }
+
+  function canPlaceBuilding(state, kind, wx, wy) {
+    const spec = BUILDINGS[kind];
+    if (!spec) return { ok: false, reason: "invalid_kind", label: "未知建筑" };
+    if (!canAfford(state.inventory, spec.cost)) {
+      return { ok: false, reason: "no_resources", label: `材料不足（需 ${spec.cost.wood}木 ${spec.cost.stone}石）` };
+    }
+    if (wx < 24 || wx > state.worldSize - 24 || wy < 24 || wy > state.worldSize - 24) {
+      return { ok: false, reason: "out_of_world", label: "超出地图边界" };
+    }
+    if (!isInsideSafeZone(state, wx, wy, 10)) {
+      return { ok: false, reason: "in_fog", label: "不可在黑夜迷雾内建造" };
+    }
+    if (Math.hypot(wx - state.campfire.x, wy - state.campfire.y) < 34) {
+      return { ok: false, reason: "campfire_keepout", label: "距离中央篝火过近" };
+    }
+    if (Math.hypot(wx - state.workbench.x, wy - state.workbench.y) < 30) {
+      return { ok: false, reason: "workbench_keepout", label: "距离工作台过近" };
+    }
+    if (Math.hypot(wx - state.player.x, wy - state.player.y) < 20) {
+      return { ok: false, reason: "player_overlap", label: "不能压在主角脚下" };
+    }
+    for (let i = 0; i < state.buildings.length; i++) {
+      const b = state.buildings[i];
+      if (b.hp > 0 && Math.hypot(wx - b.x, wy - b.y) < 26) {
+        return { ok: false, reason: "building_overlap", label: "与已有建筑重叠" };
+      }
+    }
+    for (let i = 0; i < state.nodes.length; i++) {
+      const n = state.nodes[i];
+      if (n.hp > 0 && Math.hypot(wx - n.x, wy - n.y) < 24) {
+        return { ok: false, reason: "node_overlap", label: "请先清理此处树木/矿石" };
+      }
+    }
+    return { ok: true, reason: null, label: "" };
+  }
+
+  function placeBuilding(state, kind, wx, wy) {
+    const check = canPlaceBuilding(state, kind, wx, wy);
+    if (!check.ok) {
+      emitError(state, check.reason, check.label, wx, wy);
+      return check;
+    }
+    const spec = BUILDINGS[kind];
+    deductResources(state.inventory, spec.cost);
+    const id = `bld_${state.nextEntityId++}`;
+    const bld = {
+      id,
+      kind,
+      name: spec.name,
+      x: Math.round(wx),
+      y: Math.round(wy),
+      hp: spec.maxHp,
+      maxHp: spec.maxHp,
+      radius: spec.radius,
+      solid: spec.solid,
+      cooldown: 0,
+      lightBonus: spec.lightBonus || 0,
+      hitFlash: 0
+    };
+    state.buildings.push(bld);
+    state.stats.built += 1;
+    unlockAchievement(state, "first_build");
+    if (kind === "turret") {
+      unlockAchievement(state, "fire_workshop");
+    }
+    state.events.push({ type: "build", kind, id, x: bld.x, y: bld.y });
+    return { ok: true, building: bld };
+  }
+
+  function beginNightPhase(state) {
+    const dayCfg = getDayConfig(state.day);
+    state.phase = "night";
+    state.phaseTimer = dayCfg.night;
+    state.phaseDuration = dayCfg.night;
+    const plan = getWavePlan(state.day);
+    const queue = [];
+    for (let i = 0; i < (plan.slime || 0); i++) queue.push("slime");
+    for (let i = 0; i < (plan.stalker || 0); i++) queue.push("stalker");
+    for (let i = 0; i < (plan.boss || 0); i++) queue.push("boss");
+    // Interleave slimes & stalkers deterministically, saving Boss slightly after wave start
+    for (let i = queue.length - 1; i > 0; i--) {
+      if (queue[i] === "boss") continue;
+      const j = state._rng.int(0, i);
+      if (queue[j] === "boss") continue;
+      const tmp = queue[i];
+      queue[i] = queue[j];
+      queue[j] = tmp;
+    }
+    state.waveQueue = queue;
+    const total = Math.max(1, queue.length);
+    state.waveSpawnInterval = Math.max(0.45, (dayCfg.night * 0.58) / total);
+    state.waveSpawnTimer = 0.35;
+    state.waveInitialized = true;
+    state.events.push({ type: "phase_change", day: state.day, phase: "night", totalEnemies: queue.length });
+  }
+
+  function skipToNight(state) {
+    if (state.status !== "playing") return false;
+    if (state.phase === "night") return false;
+    beginNightPhase(state);
+    return true;
+  }
+
+  function continueEndless(state) {
+    if (state.status !== "victory") return false;
+    state.status = "playing";
+    state.endless = true;
+    state.day += 1;
+    const cfg = getDayConfig(state.day);
+    state.phase = "day";
+    state.phaseTimer = cfg.day;
+    state.phaseDuration = cfg.day;
+    state.waveInitialized = false;
+    state.waveQueue = [];
+    state.events.push({ type: "dawn", day: state.day, endless: true });
+    return true;
+  }
+
+  function spawnEnemy(state, kind) {
+    const spec = ENEMIES[kind] || ENEMIES.slime;
+    const angle = state._rng.range(0, Math.PI * 2);
+    const campR = getCampfireRadius(state);
+    const dist = campR + 30;
+    const ex = Math.max(24, Math.min(state.worldSize - 24, state.campfire.x + Math.cos(angle) * dist));
+    const ey = Math.max(24, Math.min(state.worldSize - 24, state.campfire.y + Math.sin(angle) * dist));
+    const e = {
+      id: `mob_${state.nextEntityId++}`,
+      kind,
+      name: spec.name,
+      row: spec.row,
+      x: ex,
+      y: ey,
+      vx: 0,
+      vy: 0,
+      hp: spec.hp,
+      maxHp: spec.hp,
+      speed: spec.speed,
+      damage: spec.damage,
+      attackCd: spec.attackCd,
+      cooldown: 0.3,
+      radius: spec.radius,
+      isBoss: Boolean(spec.isBoss),
+      hitFlash: 0,
+      knockVx: 0,
+      knockVy: 0
+    };
+    state.enemies.push(e);
+    return e;
+  }
+
+  function resolveSolidCollisions(state, x, y, radius) {
+    let px = x;
+    let py = y;
+    const colliders = [
+      { x: state.campfire.x, y: state.campfire.y, r: 20 },
+      { x: state.workbench.x, y: state.workbench.y, r: 18 }
+    ];
+    for (let i = 0; i < state.nodes.length; i++) {
+      const n = state.nodes[i];
+      if (n.hp > 0) colliders.push({ x: n.x, y: n.y, r: 13 });
+    }
+    for (let i = 0; i < state.buildings.length; i++) {
+      const b = state.buildings[i];
+      if (b.hp > 0 && b.solid) colliders.push({ x: b.x, y: b.y, r: b.radius });
+    }
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      const minD = radius + c.r;
+      const dx = px - c.x;
+      const dy = py - c.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > 0 && d2 < minD * minD) {
+        const d = Math.sqrt(d2);
+        const push = minD - d;
+        px += (dx / d) * push;
+        py += (dy / d) * push;
+      } else if (d2 === 0) {
+        px += minD;
+      }
+    }
+    return { x: px, y: py };
+  }
+
+  function findHarvestTarget(state, aimAngle) {
+    const p = state.player;
+    // Combat takes priority if any monster is dangerously close
+    for (let i = 0; i < state.enemies.length; i++) {
+      const e = state.enemies[i];
+      if (e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) <= 56) {
+        return null;
+      }
+    }
+    const aimX = Math.cos(aimAngle);
+    const aimY = Math.sin(aimAngle);
+    let best = null;
+    let bestScore = Infinity;
+    for (let i = 0; i < state.nodes.length; i++) {
+      const n = state.nodes[i];
+      if (n.hp <= 0) continue;
+      if (!isInsideSafeZone(state, n.x, n.y, -10)) continue;
+      const dx = n.x - p.x;
+      const dy = n.y - p.y;
+      const d = Math.hypot(dx, dy);
+      if (d > HARVEST.range) continue;
+      const dot = d > 1 ? (dx * aimX + dy * aimY) / d : 1;
+      if (d > 38 && dot < 0.15) continue;
+      const score = d - dot * 16;
+      if (score < bestScore) {
+        bestScore = score;
+        best = n;
+      }
+    }
+    return best;
+  }
+
+  function startAttackOrHarvest(state, aimAngle) {
+    const p = state.player;
+    if (p.cooldown > 0 || p.action) return false;
+
+    const targetNode = findHarvestTarget(state, aimAngle);
+    if (targetNode) {
+      const toolId = targetNode.kind === "tree" ? "axe" : "pickaxe";
+      const ang = Math.atan2(targetNode.y - p.y, targetNode.x - p.x);
+      p.action = {
+        weaponId: toolId,
+        isHarvest: true,
+        targetNodeId: targetNode.id,
+        aimAngle: ang,
+        elapsed: 0,
+        durationSec: HARVEST.durationSec,
+        fireRatio: HARVEST.fireRatio,
+        fired: false
+      };
+      p.cooldown = 0.42;
+      return true;
+    }
+
+    const w = WEAPONS[p.equipped];
+    if (w.consumeType === "durability") {
+      if ((p.durability[w.id] || 0) <= 0) {
+        emitError(state, "out_of_durability", "铁血大刀耐久耗尽！回工作台按 R 修复");
+        return false;
+      }
+    } else if (w.consumeType === "ammo") {
+      if ((p.ammo[w.ammoKey] || 0) <= 0) {
+        emitError(state, "out_of_ammo", `${w.ammoName}耗尽！按 R 补造或 Q 切武器`);
+        return false;
+      }
+    }
+
+    p.action = {
+      weaponId: w.id,
+      isHarvest: false,
+      targetNodeId: null,
+      aimAngle,
+      elapsed: 0,
+      durationSec: w.durationSec,
+      fireRatio: w.fireRatio,
+      fired: false
+    };
+    p.cooldown = w.cooldown;
+    return true;
+  }
+
+  function executeActionImpact(state, action) {
+    const p = state.player;
+    if (action.isHarvest) {
+      const node = state.nodes.find((n) => n.id === action.targetNodeId && n.hp > 0);
+      if (!node) return;
+      node.hp -= 1;
+      node.hitFlash = 0.14;
+      node.shake = 0.18;
+      state.events.push({
+        type: "harvest_hit",
+        toolId: action.weaponId,
+        nodeId: node.id,
+        kind: node.kind,
+        x: node.x,
+        y: node.y,
+        angle: action.aimAngle
+      });
+      if (node.hp <= 0) {
+        state.stats.harvested += 1;
+        unlockAchievement(state, "first_harvest");
+        const keys = Object.keys(node.yieldRes);
+        for (let i = 0; i < keys.length; i++) {
+          const res = keys[i];
+          const qty = node.yieldRes[res];
+          const spreadA = state._rng.range(0, Math.PI * 2);
+          state.drops.push({
+            id: `drop_${state.nextEntityId++}`,
+            resource: res,
+            amount: qty,
+            x: node.x + Math.cos(spreadA) * 10,
+            y: node.y + Math.sin(spreadA) * 10,
+            age: 0
+          });
+        }
+        state.events.push({
+          type: "harvest_break",
+          kind: node.kind,
+          yieldRes: Object.assign({}, node.yieldRes),
+          x: node.x,
+          y: node.y
+        });
+      }
+      return;
+    }
+
+    const w = WEAPONS[action.weaponId];
+    if (w.mode === "melee") {
+      let hitCount = 0;
+      for (let i = state.enemies.length - 1; i >= 0; i--) {
+        const e = state.enemies[i];
+        if (e.hp <= 0) continue;
+        const dx = e.x - p.x;
+        const dy = e.y - p.y;
+        const d = Math.hypot(dx, dy);
+        if (d > w.range + e.radius) continue;
+        const angDiff = Math.abs(wrapAngle(Math.atan2(dy, dx) - action.aimAngle));
+        if (d <= 28 || angDiff <= w.arcRad * 0.5 + 0.18) {
+          hitCount += 1;
+          e.hp -= w.damage;
+          e.hitFlash = 0.15;
+          state.stats.damageDealt += w.damage;
+          const nx = d > 1 ? dx / d : Math.cos(action.aimAngle);
+          const ny = d > 1 ? dy / d : Math.sin(action.aimAngle);
+          e.knockVx = nx * w.knockback;
+          e.knockVy = ny * w.knockback;
+          state.events.push({ type: "hit", weaponId: w.id, impactCell: w.impactCell, damage: w.damage, x: e.x, y: e.y });
+          if (e.hp <= 0) {
+            state.stats.kills += 1;
+            state.events.push({ type: "enemy_kill", kind: e.kind, isBoss: e.isBoss, x: e.x, y: e.y });
+            state.enemies.splice(i, 1);
+          }
+        }
+      }
+      let durabilityLost = 0;
+      if (hitCount > 0 && w.consumeOn === "hit") {
+        durabilityLost = w.costPerHit || 1;
+        p.durability[w.id] = Math.max(0, (p.durability[w.id] || 0) - durabilityLost);
+      }
+      state.events.push({
+        type: "melee_slash",
+        weaponId: w.id,
+        hitCount,
+        durabilityLost,
+        x: p.x,
+        y: p.y,
+        angle: action.aimAngle
+      });
+      return;
+    }
+
+    // Ranged / Spread fire (consumes 1 ammo per shot)
+    if ((p.ammo[w.ammoKey] || 0) < (w.ammoPerShot || 1)) {
+      emitError(state, "out_of_ammo", `${w.ammoName}已耗尽！`);
+      return;
+    }
+    p.ammo[w.ammoKey] -= w.ammoPerShot || 1;
+    const pellets = w.mode === "spread" ? (w.pellets || 3) : 1;
+    const spread = w.spreadRad || 0;
+    const muzX = p.x + Math.cos(action.aimAngle) * 16;
+    const muzY = p.y - 4 + Math.sin(action.aimAngle) * 16;
+    for (let k = 0; k < pellets; k++) {
+      const offsetIdx = pellets === 1 ? 0 : k - (pellets - 1) / 2;
+      const ang = action.aimAngle + offsetIdx * spread;
+      state.projectiles.push({
+        id: `prj_${state.nextEntityId++}`,
+        from: "player",
+        weaponId: w.id,
+        cell: w.projCell,
+        impactCell: w.impactCell,
+        damage: w.damage,
+        x: muzX,
+        y: muzY,
+        vx: Math.cos(ang) * w.projSpeed,
+        vy: Math.sin(ang) * w.projSpeed,
+        angle: ang,
+        traveled: 0,
+        maxRange: w.projRange
+      });
+    }
+    state.events.push({
+      type: "ranged_fire",
+      weaponId: w.id,
+      ammoKey: w.ammoKey,
+      x: muzX,
+      y: muzY,
+      angle: action.aimAngle
+    });
+  }
+
+  function advanceDayNight(state, dt) {
+    state.phaseTimer -= dt;
+    if (state.phase === "day") {
+      if (state.phaseTimer <= 0) {
+        const cfg = getDayConfig(state.day);
+        state.phase = "dusk";
+        state.phaseTimer = cfg.dusk;
+        state.phaseDuration = cfg.dusk;
+        state.events.push({ type: "phase_change", day: state.day, phase: "dusk" });
+      }
+      return;
+    }
+
+    if (state.phase === "dusk") {
+      if (state.phaseTimer <= 0) {
+        beginNightPhase(state);
+      }
+      return;
+    }
+
+    // Night wave spawning & completion check
+    if (state.waveQueue.length > 0) {
+      state.waveSpawnTimer -= dt;
+      while (state.waveSpawnTimer <= 0 && state.waveQueue.length > 0) {
+        const kind = state.waveQueue.shift();
+        spawnEnemy(state, kind);
+        state.waveSpawnTimer += state.waveSpawnInterval;
+      }
+    }
+
+    const waveCleared = state.waveQueue.length === 0 && state.enemies.length === 0;
+    const nightEnded = state.phaseTimer <= 0 && state.waveQueue.length === 0;
+    if (waveCleared || nightEnded) {
+      state.enemies = [];
+      state.stats.daysCleared = Math.max(state.stats.daysCleared, state.day);
+      if (state.day === 1) {
+        unlockAchievement(state, "night_1");
+      }
+      if (state.day === 3 && !state.endless) {
+        unlockAchievement(state, "dawn_watcher");
+        state.status = "victory";
+        state.events.push({ type: "victory", day: state.day });
+        return;
+      }
+      state.day += 1;
+      const nextCfg = getDayConfig(state.day);
+      state.phase = "day";
+      state.phaseTimer = nextCfg.day;
+      state.phaseDuration = nextCfg.day;
+      state.waveInitialized = false;
+      state.waveQueue = [];
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + 25);
+      // In endless mode, regrow up to 4 depleted nodes at dawn
+      if (state.endless) {
+        let regrown = 0;
+        for (let i = 0; i < state.nodes.length && regrown < 4; i++) {
+          if (state.nodes[i].hp <= 0) {
+            state.nodes[i].hp = state.nodes[i].maxHp;
+            regrown += 1;
+          }
+        }
+      }
+      state.events.push({ type: "dawn", day: state.day });
+    }
+  }
+
+  function step(state, input, rawDt) {
+    const dt = Math.min(Math.max(rawDt || 0, 0), 0.05);
+    const inp = input || {};
+    state.events = [];
+
+    if (state.status !== "playing") {
+      return state;
+    }
+
+    state.timeSec += dt;
+    if (state.fogToastCd > 0) state.fogToastCd = Math.max(0, state.fogToastCd - dt);
+    if (state.player.hurtTimer > 0) state.player.hurtTimer = Math.max(0, state.player.hurtTimer - dt);
+    if (state.player.cooldown > 0) state.player.cooldown = Math.max(0, state.player.cooldown - dt);
+
+    // 1. Immediate commands
+    if (inp.selectWeapon) selectWeapon(state, inp.selectWeapon);
+    if (inp.cycleWeapon) cycleWeapon(state, inp.cycleWeapon);
+    if (inp.upgradePressed) upgradeWeapon(state);
+    if (inp.craftPressed) craftOrRepair(state);
+    if (inp.buildAction) placeBuilding(state, inp.buildAction.kind, inp.buildAction.x, inp.buildAction.y);
+    if (inp.skipToNight) skipToNight(state);
+
+    // 2. Player movement & Stardew 4-dir facing
+    const p = state.player;
+    if (typeof inp.aimAngle === "number" && Number.isFinite(inp.aimAngle)) {
+      p.aimAngle = inp.aimAngle;
+    }
+    const mx = inp.moveX || 0;
+    const my = inp.moveY || 0;
+    const mag = Math.hypot(mx, my);
+    if (mag > 0.01) {
+      const nx = mx / mag;
+      const ny = my / mag;
+      p.moving = true;
+      p.walkTime += dt;
+      p.vx = nx * PLAYER.speed;
+      p.vy = ny * PLAYER.speed;
+      p.facing = resolveStardewFacing(mx, my, p.facing);
+      let nextX = p.x + p.vx * dt;
+      let nextY = p.y + p.vy * dt;
+      const resolved = resolveSolidCollisions(state, nextX, nextY, p.radius);
+      const safe = clampToSafeZone(state, resolved.x, resolved.y);
+      p.x = safe.x;
+      p.y = safe.y;
+      if (safe.clamped && state.fogToastCd <= 0) {
+        state.fogToastCd = 1.4;
+        state.events.push({ type: "fog_edge", x: p.x, y: p.y });
+      }
+    } else {
+      p.moving = false;
+      p.vx = 0;
+      p.vy = 0;
+    }
+
+    // 3. Player attack / Plan B auto-switch harvest
+    if (inp.attackPressed) {
+      startAttackOrHarvest(state, p.aimAngle);
+    }
+    if (p.action) {
+      p.action.elapsed += dt;
+      if (!p.action.fired && p.action.elapsed / p.action.durationSec >= p.action.fireRatio) {
+        p.action.fired = true;
+        executeActionImpact(state, p.action);
+      }
+      if (p.action && p.action.elapsed >= p.action.durationSec) {
+        p.action = null;
+      }
+    }
+
+    // 4. Node shake/flash timers
+    for (let i = 0; i < state.nodes.length; i++) {
+      const n = state.nodes[i];
+      if (n.hitFlash > 0) n.hitFlash = Math.max(0, n.hitFlash - dt);
+      if (n.shake > 0) n.shake = Math.max(0, n.shake - dt);
+    }
+
+    // 5. Drops magnet & pickup
+    for (let i = state.drops.length - 1; i >= 0; i--) {
+      const d = state.drops[i];
+      d.age += dt;
+      const dx = p.x - d.x;
+      const dy = p.y - d.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= 58 && dist > 1) {
+        const pull = Math.min(dist, 150 * dt);
+        d.x += (dx / dist) * pull;
+        d.y += (dy / dist) * pull;
+      }
+      if (Math.hypot(p.x - d.x, p.y - d.y) <= 20 || d.age > 8.0) {
+        state.inventory[d.resource] = (state.inventory[d.resource] || 0) + d.amount;
+        state.events.push({ type: "pickup", resource: d.resource, amount: d.amount, x: d.x, y: d.y });
+        state.drops.splice(i, 1);
+      }
+    }
+
+    // 6. Auto-Turrets AI
+    const turretSpec = BUILDINGS.turret;
+    for (let i = 0; i < state.buildings.length; i++) {
+      const b = state.buildings[i];
+      if (b.hp <= 0) continue;
+      if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt);
+      if (b.kind !== "turret") continue;
+      if (b.cooldown > 0) b.cooldown -= dt;
+      if (b.cooldown <= 0 && state.enemies.length > 0) {
+        let bestE = null;
+        let bestD = turretSpec.range;
+        for (let ei = 0; ei < state.enemies.length; ei++) {
+          const e = state.enemies[ei];
+          if (e.hp <= 0) continue;
+          const dist = Math.hypot(e.x - b.x, e.y - b.y);
+          if (dist <= bestD) {
+            bestD = dist;
+            bestE = e;
+          }
+        }
+        if (bestE) {
+          b.cooldown = turretSpec.cooldown;
+          const ang = Math.atan2(bestE.y - (b.y - 10), bestE.x - b.x);
+          state.projectiles.push({
+            id: `prj_${state.nextEntityId++}`,
+            from: "turret",
+            weaponId: "turret",
+            cell: turretSpec.projCell,
+            impactCell: 2,
+            damage: turretSpec.damage,
+            x: b.x,
+            y: b.y - 10,
+            vx: Math.cos(ang) * turretSpec.projSpeed,
+            vy: Math.sin(ang) * turretSpec.projSpeed,
+            angle: ang,
+            traveled: 0,
+            maxRange: turretSpec.range + 40
+          });
+          state.events.push({ type: "turret_fire", x: b.x, y: b.y - 10, angle: ang });
+        }
+      }
+    }
+
+    // 7. Projectiles integration & collision
+    for (let i = state.projectiles.length - 1; i >= 0; i--) {
+      const prj = state.projectiles[i];
+      const stepDist = Math.hypot(prj.vx * dt, prj.vy * dt);
+      prj.x += prj.vx * dt;
+      prj.y += prj.vy * dt;
+      prj.traveled += stepDist;
+
+      let hit = false;
+      for (let ei = state.enemies.length - 1; ei >= 0; ei--) {
+        const e = state.enemies[ei];
+        if (e.hp <= 0) continue;
+        if (Math.hypot(e.x - prj.x, e.y - prj.y) <= e.radius + 6) {
+          hit = true;
+          e.hp -= prj.damage;
+          e.hitFlash = 0.14;
+          state.stats.damageDealt += prj.damage;
+          const pmag = Math.hypot(prj.vx, prj.vy) || 1;
+          e.knockVx = (prj.vx / pmag) * 70;
+          e.knockVy = (prj.vy / pmag) * 70;
+          state.events.push({
+            type: "hit",
+            weaponId: prj.weaponId,
+            impactCell: prj.impactCell,
+            damage: prj.damage,
+            x: prj.x,
+            y: prj.y
+          });
+          if (e.hp <= 0) {
+            state.stats.kills += 1;
+            state.events.push({ type: "enemy_kill", kind: e.kind, isBoss: e.isBoss, x: e.x, y: e.y });
+            state.enemies.splice(ei, 1);
+          }
+          break;
+        }
+      }
+      if (
+        hit ||
+        prj.traveled >= prj.maxRange ||
+        prj.x < 0 ||
+        prj.x > state.worldSize ||
+        prj.y < 0 ||
+        prj.y > state.worldSize
+      ) {
+        state.projectiles.splice(i, 1);
+      }
+    }
+
+    // 8. Enemies AI (pursue player, bash blocking walls/turrets/braziers)
+    for (let i = 0; i < state.enemies.length; i++) {
+      const e = state.enemies[i];
+      if (e.hp <= 0) continue;
+      if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+      if (e.cooldown > 0) e.cooldown = Math.max(0, e.cooldown - dt);
+
+      // Apply knockback decay
+      if (Math.abs(e.knockVx) > 1 || Math.abs(e.knockVy) > 1) {
+        e.x += e.knockVx * dt;
+        e.y += e.knockVy * dt;
+        const decay = Math.pow(0.02, dt);
+        e.knockVx *= decay;
+        e.knockVy *= decay;
+      }
+
+      // Check nearest solid building within striking distance
+      let targetBuilding = null;
+      let bestBldDist = Infinity;
+      for (let bi = 0; bi < state.buildings.length; bi++) {
+        const b = state.buildings[bi];
+        if (b.hp <= 0) continue;
+        const bd = Math.hypot(b.x - e.x, b.y - e.y);
+        if (bd <= e.radius + b.radius + 10 && bd < bestBldDist) {
+          bestBldDist = bd;
+          targetBuilding = b;
+        }
+      }
+
+      const dPlayer = Math.hypot(p.x - e.x, p.y - e.y);
+      if (targetBuilding && dPlayer > e.radius + p.radius + 8) {
+        e.vx = 0;
+        e.vy = 0;
+        if (e.cooldown <= 0) {
+          e.cooldown = e.attackCd;
+          targetBuilding.hp -= e.damage;
+          targetBuilding.hitFlash = 0.14;
+          state.events.push({ type: "building_hit", kind: targetBuilding.kind, x: targetBuilding.x, y: targetBuilding.y });
+          if (targetBuilding.hp <= 0) {
+            state.events.push({ type: "building_destroyed", kind: targetBuilding.kind, x: targetBuilding.x, y: targetBuilding.y });
+          }
+        }
+      } else if (dPlayer <= e.radius + p.radius + 6) {
+        e.vx = 0;
+        e.vy = 0;
+        if (e.cooldown <= 0 && p.hurtTimer <= 0) {
+          e.cooldown = e.attackCd;
+          p.hurtTimer = PLAYER.hurtInvuln;
+          p.hp = Math.max(0, p.hp - e.damage);
+          state.events.push({ type: "player_hurt", damage: e.damage, x: p.x, y: p.y });
+          if (p.hp <= 0) {
+            state.status = "defeat";
+            state.events.push({ type: "defeat", day: state.day });
+            return state;
+          }
+        }
+      } else if (dPlayer > 1) {
+        const nx = (p.x - e.x) / dPlayer;
+        const ny = (p.y - e.y) / dPlayer;
+        e.vx = nx * e.speed;
+        e.vy = ny * e.speed;
+        e.x = Math.max(12, Math.min(state.worldSize - 12, e.x + e.vx * dt));
+        e.y = Math.max(12, Math.min(state.worldSize - 12, e.y + e.vy * dt));
+      }
+    }
+
+    // Prune destroyed buildings cleanly
+    for (let i = state.buildings.length - 1; i >= 0; i--) {
+      if (state.buildings[i].hp <= 0) {
+        state.buildings.splice(i, 1);
+      }
+    }
+
+    // Keep player inside safe zone if a brazier collapsed or night fog shrank
+    const safePost = clampToSafeZone(state, p.x, p.y);
+    p.x = safePost.x;
+    p.y = safePost.y;
+
+    // 9. Advance Day / Dusk / Night + Wave Spawner + Victory check
+    advanceDayNight(state, dt);
+
+    return state;
+  }
+
+  return {
+    resolveStardewFacing,
+    canAfford,
+    deductResources,
+    addResources,
+    getCampfireRadius,
+    getSafeZones,
+    isInsideSafeZone,
+    clampToSafeZone,
+    isNearCampOrWorkbench,
+    getNextWeaponUpgrade,
+    canPlaceBuilding,
+    placeBuilding,
+    selectWeapon,
+    cycleWeapon,
+    upgradeWeapon,
+    craftOrRepair,
+    skipToNight,
+    continueEndless,
+    createGameState,
+    step
+  };
+});

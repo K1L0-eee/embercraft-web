@@ -1,0 +1,868 @@
+(function (root, factory) {
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = factory();
+  } else {
+    root.EmberCraft = root.EmberCraft || {};
+    root.EmberCraft.Renderer = factory();
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  const ZOOM = 2; // 1024x600 canvas -> 512x300 crisp world pixels at 1:1 sprite density
+
+  const ASSET_FILES = [
+    "tileset.png",
+    "props.png",
+    "hero_spritesheet.png",
+    "enemies.png",
+    "vfx_slash.png",
+    "projectiles.png",
+    "vfx_hit.png",
+    "tools_harvest.png",
+    "icons.png",
+    "weapon_broad_blade.png",
+    "weapon_crossbow.png",
+    "weapon_sun_cannon.png"
+  ];
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function loadImages(basePath, onReady) {
+    const imgs = {};
+    let loaded = 0;
+    const prefix = basePath || "assets/generated/";
+    for (let i = 0; i < ASSET_FILES.length; i++) {
+      const name = ASSET_FILES[i];
+      const im = new Image();
+      im.onload = () => {
+        loaded += 1;
+        if (loaded === ASSET_FILES.length && onReady) onReady(imgs);
+      };
+      im.onerror = () => {
+        loaded += 1;
+        if (loaded === ASSET_FILES.length && onReady) onReady(imgs);
+      };
+      im.src = prefix + name;
+      imgs[name] = im;
+    }
+    return imgs;
+  }
+
+  function evalSocketTrack(uRaw, sockets, frames) {
+    const u = Math.max(0, Math.min(0.9999, uRaw));
+    if (!sockets || !sockets.length || !frames || !frames.length) {
+      return {
+        stepIdx: 0,
+        frameIndex: 0,
+        frame: { col: 0, sxOverride: undefined, syOverride: undefined, recoil_px: 0, angle_offset_deg: 0, body_lunge_px: 0 },
+        socket: { angleDeg: 0, behind: false, flipY: false }
+      };
+    }
+    const stepIdx = Math.min(frames.length - 1, Math.floor(u * frames.length));
+    const posF = u * (frames.length - 1);
+    const k0 = Math.floor(posF);
+    const k1 = Math.min(frames.length - 1, k0 + 1);
+    const frac = posF - k0;
+    const f0 = frames[k0];
+    const f1 = frames[k1];
+    const fi0 = f0.frame_index !== undefined ? f0.frame_index : k0;
+    const fi1 = f1.frame_index !== undefined ? f1.frame_index : k1;
+    const s0 = sockets[Math.min(sockets.length - 1, fi0)];
+    const s1 = sockets[Math.min(sockets.length - 1, fi1)];
+    const stepFrame = frames[stepIdx];
+    const curFi = stepFrame.frame_index !== undefined ? stepFrame.frame_index : stepIdx;
+    const curSock = sockets[Math.min(sockets.length - 1, curFi)];
+    return {
+      stepIdx,
+      frameIndex: curFi,
+      frame: {
+        col: stepFrame.col,
+        sxOverride: lerp(s0.x, s1.x, frac),
+        syOverride: lerp(s0.y, s1.y, frac),
+        recoil_px: lerp(f0.recoil_px || 0, f1.recoil_px || 0, frac),
+        angle_offset_deg: lerp(f0.angle_offset_deg || 0, f1.angle_offset_deg || 0, frac),
+        body_lunge_px: lerp(f0.body_lunge_px || 0, f1.body_lunge_px || 0, frac)
+      },
+      socket: {
+        angleDeg: lerp(s0.angle_deg, s1.angle_deg, frac),
+        behind: Boolean(curSock.behind),
+        flipY: Boolean(curSock.flip_y)
+      }
+    };
+  }
+
+  function createRenderer(canvas, sceneData, rigData, imgs, Engine, Constants) {
+    const ctx = canvas.getContext("2d");
+    const fogCanvas = document.createElement("canvas");
+    fogCanvas.width = canvas.width;
+    fogCanvas.height = canvas.height;
+    const fctx = fogCanvas.getContext("2d");
+
+    const cam = {
+      x: sceneData.campfire ? sceneData.campfire.x : 480,
+      y: sceneData.campfire ? sceneData.campfire.y : 480,
+      initialized: false
+    };
+
+    const fx = {
+      slashes: [],
+      muzzleFlashes: [],
+      hits: [],
+      floatTexts: [],
+      fogMsgUntil: 0,
+      shakeTimer: 0,
+      shakeMag: 0
+    };
+
+    function getViewWorldSize() {
+      return {
+        w: canvas.width / ZOOM,
+        h: canvas.height / ZOOM
+      };
+    }
+
+    function updateCamera(state, dt) {
+      const vw = getViewWorldSize();
+      const targetX = state.player.x;
+      const targetY = state.player.y;
+      if (!cam.initialized) {
+        cam.x = targetX;
+        cam.y = targetY;
+        cam.initialized = true;
+      } else {
+        const smooth = 1 - Math.exp(-10 * (dt || 0.016));
+        cam.x += (targetX - cam.x) * smooth;
+        cam.y += (targetY - cam.y) * smooth;
+      }
+      const halfW = vw.w / 2;
+      const halfH = vw.h / 2;
+      const ws = state.worldSize || 960;
+      cam.x = Math.max(halfW, Math.min(ws - halfW, cam.x));
+      cam.y = Math.max(halfH, Math.min(ws - halfH, cam.y));
+      if (fx.shakeTimer > 0) fx.shakeTimer = Math.max(0, fx.shakeTimer - (dt || 0));
+    }
+
+    function screenToWorld(sx, sy) {
+      const vw = getViewWorldSize();
+      return {
+        x: cam.x - vw.w / 2 + sx / ZOOM,
+        y: cam.y - vw.h / 2 + sy / ZOOM
+      };
+    }
+
+    function worldToScreen(wx, wy) {
+      const vw = getViewWorldSize();
+      return {
+        x: (wx - (cam.x - vw.w / 2)) * ZOOM,
+        y: (wy - (cam.y - vw.h / 2)) * ZOOM
+      };
+    }
+
+    function pushFloatText(x, y, text, color, dur) {
+      fx.floatTexts.push({ x, y, text, color: color || "#f8fafc", age: 0, dur: dur || 0.85 });
+    }
+
+    function consumeEvents(events) {
+      if (!events || !events.length) return;
+      for (let i = 0; i < events.length; i++) {
+        const ev = events[i];
+        if (ev.type === "melee_slash") {
+          fx.slashes.push({ x: ev.x, y: ev.y - 8, angle: ev.angle, age: 0, dur: 0.21 });
+          if (ev.hitCount === 0) {
+            pushFloatText(ev.x + Math.cos(ev.angle) * 20, ev.y - 24, "空挥 · 不耗耐久", "#94a3b8", 0.7);
+          } else {
+            fx.shakeTimer = 0.08;
+            fx.shakeMag = 1.5;
+          }
+        } else if (ev.type === "harvest_hit") {
+          fx.slashes.push({ x: ev.x, y: ev.y - 8, angle: ev.angle, age: 0, dur: 0.16 });
+          fx.hits.push({ x: ev.x, y: ev.y - 10, cell: 2, age: 0, dur: 0.16 });
+        } else if (ev.type === "harvest_break") {
+          const yKeys = Object.keys(ev.yieldRes || {});
+          if (yKeys.length) {
+            const k = yKeys[0];
+            const label = k === "wood" ? "木材" : "石块";
+            pushFloatText(ev.x, ev.y - 18, `+${ev.yieldRes[k]} ${label}`, k === "wood" ? "#86efac" : "#e2e8f0", 0.9);
+          }
+        } else if (ev.type === "pickup") {
+          const label = ev.resource === "wood" ? "木材" : "石块";
+          pushFloatText(ev.x, ev.y - 18, `+${ev.amount} ${label}`, "#fde047", 0.75);
+        } else if (ev.type === "ranged_fire") {
+          fx.muzzleFlashes.push({
+            x: ev.x,
+            y: ev.y,
+            color: ev.weaponId === "sun_cannon" ? "#fde047" : "#67e8f9",
+            age: 0,
+            dur: 0.1
+          });
+          if (ev.weaponId === "sun_cannon") {
+            fx.shakeTimer = 0.1;
+            fx.shakeMag = 2.0;
+          }
+        } else if (ev.type === "hit") {
+          fx.hits.push({ x: ev.x, y: ev.y - 6, cell: ev.impactCell !== undefined ? ev.impactCell : 2, age: 0, dur: 0.2 });
+          pushFloatText(ev.x, ev.y - 18, `-${ev.damage}`, "#fb923c", 0.65);
+        } else if (ev.type === "player_hurt") {
+          fx.shakeTimer = 0.18;
+          fx.shakeMag = 3.0;
+          pushFloatText(ev.x, ev.y - 24, `-${ev.damage}`, "#f87171", 0.85);
+        } else if (ev.type === "build") {
+          pushFloatText(ev.x, ev.y - 22, "建造完成", "#34d399", 0.9);
+        } else if (ev.type === "upgrade") {
+          pushFloatText(ev.x, ev.y - 24, `解锁 ${ev.name}!`, "#facc15", 1.2);
+        } else if (ev.type === "craft") {
+          const msg = ev.kind === "repair" ? "大刀已修复" : (ev.kind === "heal" ? `+${ev.amount} 生命` : `+${ev.amount} 弹药`);
+          pushFloatText(ev.x, ev.y - 24, msg, "#38bdf8", 0.95);
+        } else if (ev.type === "fog_edge") {
+          pushFloatText(ev.x, ev.y - 24, "寒雾边缘 · 需扩火盆或等天亮", "#93c5fd", 1.1);
+        } else if (ev.type === "error") {
+          pushFloatText(ev.x, ev.y - 24, ev.message, "#fca5a5", 1.1);
+        }
+      }
+    }
+
+    function stepFx(dt) {
+      const lists = [fx.slashes, fx.muzzleFlashes, fx.hits, fx.floatTexts];
+      for (let li = 0; li < lists.length; li++) {
+        const arr = lists[li];
+        for (let i = arr.length - 1; i >= 0; i--) {
+          arr[i].age += dt;
+          if (arr[i].age >= arr[i].dur) arr.splice(i, 1);
+        }
+      }
+    }
+
+    function getActiveWeaponVisual(player) {
+      if (player.action && player.action.isHarvest) {
+        const ht = rigData.harvest_tools[player.action.weaponId];
+        return {
+          isHarvestTool: true,
+          mode: "melee",
+          sourceFile: ht.source_file,
+          cell: ht.cell,
+          size: ht.cell_size,
+          pivot: ht.pivot
+        };
+      }
+      const w = rigData.weapons[player.equipped];
+      return {
+        isHarvestTool: false,
+        mode: w.mode,
+        sourceFile: w.source_file,
+        cell: 0,
+        size: w.compiled_size || w.source_size,
+        pivot: w.compiled_pivot || w.pivot,
+        recoilMult: w.recoil_mult || 1.0
+      };
+    }
+
+    function drawHeroAndWeapon(state) {
+      const p = state.player;
+      const fw = rigData.frame_width;
+      const fh = rigData.frame_height;
+      const dirSpec = rigData.hero_sources[p.facing] || rigData.hero_sources.south;
+      const vis = getActiveWeaponVisual(p);
+      const isRangedWeapon = vis.mode !== "melee";
+
+      let effectiveState = "idle";
+      let frameSpec = rigData.states.idle.frames[0];
+      let useTrackSocket = false;
+      let trackSocket = null;
+
+      if (p.action) {
+        effectiveState = isRangedWeapon ? "attack_ranged" : "attack";
+        const st = rigData.states[effectiveState];
+        const u = p.action.elapsed / p.action.durationSec;
+        if (!isRangedWeapon && dirSpec.attack_sockets) {
+          const m = evalSocketTrack(u, dirSpec.attack_sockets, st.frames);
+          frameSpec = m.frame;
+          trackSocket = m.socket;
+          useTrackSocket = true;
+        } else if (isRangedWeapon && dirSpec.ranged_sockets) {
+          const r = evalSocketTrack(u, dirSpec.ranged_sockets, st.frames);
+          frameSpec = r.frame;
+          const targetAim = p.action.aimAngle;
+          const facingLeft = Math.cos(targetAim) < 0;
+          const aimWeight = [0, 0.35, 0.75, 1.0, 1.0][r.frameIndex] !== undefined ? [0, 0.35, 0.75, 1.0, 1.0][r.frameIndex] : 1.0;
+          const lowReady = targetAim + (facingLeft ? -22 : 22) * (Math.PI / 180);
+          const aimRad = lerp(lowReady, targetAim, aimWeight);
+          const rotRad = aimRad + ((frameSpec.angle_offset_deg || 0) * Math.PI / 180) * (facingLeft ? -1 : 1);
+          frameSpec.recoilDirAngle = targetAim;
+          trackSocket = {
+            angleDeg: (rotRad * 180) / Math.PI,
+            behind: p.facing === "north" ? true : r.socket.behind,
+            flipY: facingLeft
+          };
+          useTrackSocket = true;
+        }
+      } else if (p.moving) {
+        effectiveState = "walk";
+        const st = rigData.states.walk;
+        const idx = Math.floor(p.walkTime * st.fps) % st.frames.length;
+        frameSpec = st.frames[idx];
+      } else {
+        effectiveState = "idle";
+        const st = rigData.states.idle;
+        const idx = Math.floor(state.timeSec * st.fps) % st.frames.length;
+        frameSpec = Object.assign({}, st.frames[idx]);
+        if (isRangedWeapon && dirSpec.ranged_sockets && dirSpec.ranged_sockets.length) {
+          const baseRs = dirSpec.ranged_sockets[0];
+          const facingLeft = p.facing === "west" || (p.facing === "south" && Math.cos(p.aimAngle) < 0);
+          frameSpec.sxOverride = (p.facing === "south" && facingLeft) ? 31 : baseRs.x;
+          frameSpec.syOverride = baseRs.y + (frameSpec.hand_dy || 0);
+          const relaxedDeg = p.facing === "west"
+            ? baseRs.angle_deg
+            : (p.facing === "north" ? baseRs.angle_deg : (facingLeft ? 180 - baseRs.angle_deg : baseRs.angle_deg));
+          trackSocket = {
+            angleDeg: relaxedDeg,
+            behind: Boolean(baseRs.behind),
+            flipY: facingLeft
+          };
+          useTrackSocket = true;
+        }
+      }
+
+      const facingLeft = Math.cos(p.aimAngle) < 0;
+      const motionAng = frameSpec.recoilDirAngle !== undefined ? frameSpec.recoilDirAngle : p.aimAngle;
+      const lunge = frameSpec.body_lunge_px || 0;
+      const hx = p.x + Math.cos(motionAng) * lunge;
+      const hy = p.y + Math.sin(motionAng) * lunge * 0.45;
+      // Boots stand cleanly on world (p.x, p.y) at sprite y=56, center x=34 inside 68x68 cell
+      const heroLeft = hx - 34;
+      const heroTop = hy - 56;
+
+      const baseSock = isRangedWeapon
+        ? ((p.facing === "south" && facingLeft && dirSpec.ranged_socket_left)
+          ? dirSpec.ranged_socket_left
+          : (dirSpec.ranged_socket || dirSpec.hand_socket))
+        : ((p.facing === "south" && facingLeft && dirSpec.hand_socket_left)
+          ? dirSpec.hand_socket_left
+          : dirSpec.hand_socket);
+      const sxLocal = frameSpec.sxOverride !== undefined ? frameSpec.sxOverride : (baseSock.x + (frameSpec.hand_dx || 0) * (facingLeft ? -1 : 1));
+      const syLocal = frameSpec.syOverride !== undefined ? frameSpec.syOverride : (baseSock.y + (frameSpec.hand_dy || 0));
+      const recoil = (frameSpec.recoil_px || 0) * (vis.recoilMult || 1.0);
+      const sockX = heroLeft + sxLocal + Math.cos(motionAng) * recoil;
+      const sockY = heroTop + syLocal + Math.sin(motionAng) * recoil;
+
+      const offsetRad = ((frameSpec.angle_offset_deg || 0) * Math.PI) / 180 * (facingLeft ? -1 : 1);
+      const wRot = useTrackSocket ? (trackSocket.angleDeg * Math.PI) / 180 : (p.aimAngle + offsetRad);
+      const flipWeaponY = useTrackSocket ? trackSocket.flipY : facingLeft;
+      const weaponBehind = useTrackSocket ? trackSocket.behind : dirSpec.weapon_behind_hero;
+
+      const drawHero = () => {
+        ctx.save();
+        if (p.hurtTimer > 0 && Math.floor(state.timeSec * 22) % 2 === 0) {
+          ctx.filter = "sepia(1) saturate(6) hue-rotate(-30deg) brightness(1.15)";
+        }
+        // Soft ground shadow
+        ctx.fillStyle = "rgba(2, 6, 23, 0.45)";
+        ctx.beginPath();
+        ctx.ellipse(hx, hy - 1, 9, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.drawImage(
+          imgs["hero_spritesheet.png"],
+          frameSpec.col * fw,
+          dirSpec.row * fh,
+          fw,
+          fh,
+          Math.round(heroLeft),
+          Math.round(heroTop),
+          fw,
+          fh
+        );
+        ctx.restore();
+      };
+
+      const drawWeapon = () => {
+        const wImg = imgs[vis.sourceFile];
+        if (!wImg || !wImg.complete) return;
+        ctx.save();
+        ctx.translate(sockX, sockY);
+        ctx.rotate(wRot);
+        if (flipWeaponY) ctx.scale(1, -1);
+        ctx.drawImage(
+          wImg,
+          vis.isHarvestTool ? vis.cell * vis.size : 0,
+          0,
+          vis.size,
+          vis.size,
+          -vis.pivot.x,
+          -vis.pivot.y,
+          vis.size,
+          vis.size
+        );
+        if (vis.mode === "melee" && !weaponBehind) {
+          ctx.fillStyle = "#1c1412";
+          ctx.fillRect(-1, -2, 2, 3);
+          ctx.fillRect(-2, -1, 4, 1);
+          ctx.fillStyle = "#eab38f";
+          ctx.fillRect(-1, -1, 2, 1);
+        }
+        ctx.restore();
+      };
+
+      if (weaponBehind) {
+        drawWeapon();
+        drawHero();
+      } else {
+        drawHero();
+        drawWeapon();
+      }
+    }
+
+    function drawMiniMap(state) {
+      const r = 46;
+      const mx = canvas.width - r - 14;
+      const my = r + 14;
+      const ws = state.worldSize || 960;
+      const scale = (r * 2) / ws;
+      const mapPt = (wx, wy) => ({
+        x: mx + (wx - ws / 2) * scale,
+        y: my + (wy - ws / 2) * scale
+      });
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(mx, my, r, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(2, 6, 23, 0.78)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.5)";
+      ctx.stroke();
+      ctx.clip();
+
+      // Safe zone circle
+      const campR = Engine.getCampfireRadius(state);
+      const cp = mapPt(state.campfire.x, state.campfire.y);
+      ctx.fillStyle = "rgba(251, 146, 60, 0.14)";
+      ctx.beginPath();
+      ctx.arc(cp.x, cp.y, campR * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.55)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Braziers
+      for (let i = 0; i < state.buildings.length; i++) {
+        const b = state.buildings[i];
+        const bp = mapPt(b.x, b.y);
+        if (b.kind === "brazier") {
+          ctx.fillStyle = "rgba(251, 146, 60, 0.16)";
+          ctx.beginPath();
+          ctx.arc(bp.x, bp.y, (b.lightBonus || 75) * scale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = b.kind === "turret" ? "#38bdf8" : (b.kind === "brazier" ? "#fb923c" : "#cbd5e1");
+        ctx.fillRect(bp.x - 1.5, bp.y - 1.5, 3, 3);
+      }
+
+      // Living nodes
+      for (let i = 0; i < state.nodes.length; i++) {
+        const n = state.nodes[i];
+        if (n.hp <= 0) continue;
+        const np = mapPt(n.x, n.y);
+        ctx.fillStyle = n.kind === "tree" ? "#22c55e" : (n.kind === "rich_ore" ? "#f59e0b" : "#94a3b8");
+        ctx.fillRect(np.x - 1, np.y - 1, 2, 2);
+      }
+
+      // Campfire dot
+      ctx.fillStyle = "#f97316";
+      ctx.fillRect(cp.x - 2, cp.y - 2, 4, 4);
+
+      // Enemies
+      for (let i = 0; i < state.enemies.length; i++) {
+        const e = state.enemies[i];
+        const ep = mapPt(e.x, e.y);
+        ctx.fillStyle = e.isBoss ? "#facc15" : "#ef4444";
+        const sz = e.isBoss ? 4 : 2.5;
+        ctx.fillRect(ep.x - sz / 2, ep.y - sz / 2, sz, sz);
+      }
+
+      // Player
+      const pp = mapPt(state.player.x, state.player.y);
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.arc(pp.x, pp.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function render(state, uiState, dt) {
+      updateCamera(state, dt);
+      stepFx(dt);
+
+      const vw = getViewWorldSize();
+      const shakeX = fx.shakeTimer > 0 ? (Math.random() - 0.5) * fx.shakeMag : 0;
+      const shakeY = fx.shakeTimer > 0 ? (Math.random() - 0.5) * fx.shakeMag : 0;
+      const camLeft = cam.x - vw.w / 2 + shakeX;
+      const camTop = cam.y - vw.h / 2 + shakeY;
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.scale(ZOOM, ZOOM);
+      ctx.translate(-camLeft, -camTop);
+
+      /* 1. Compiled Tilemap (visible tiles only) */
+      const ts = sceneData.tile_size;
+      const rows = sceneData.tile_rows;
+      const tx0 = Math.max(0, Math.floor(camLeft / ts));
+      const tx1 = Math.min(rows[0].length - 1, Math.ceil((camLeft + vw.w) / ts));
+      const ty0 = Math.max(0, Math.floor(camTop / ts));
+      const ty1 = Math.min(rows.length - 1, Math.ceil((camTop + vw.h) / ts));
+      const tileImg = imgs["tileset.png"];
+      if (tileImg && tileImg.complete) {
+        for (let ty = ty0; ty <= ty1; ty++) {
+          for (let tx = tx0; tx <= tx1; tx++) {
+            const tid = rows[ty][tx];
+            ctx.drawImage(tileImg, tid * ts, 0, ts, ts, tx * ts, ty * ts, ts, ts);
+          }
+        }
+      }
+
+      /* 2. Warm Campfire & Brazier Ground Glow */
+      const campR = Engine.getCampfireRadius(state);
+      const liveR = campR + Math.sin(state.timeSec * 4.2) * 2.5;
+      const lightCfg = sceneData.lighting[state.phase] || sceneData.lighting.day;
+      const glow = ctx.createRadialGradient(state.campfire.x, state.campfire.y, 12, state.campfire.x, state.campfire.y, liveR * 0.72);
+      glow.addColorStop(0, lightCfg.glow_color || "rgba(255, 196, 110, 0.28)");
+      glow.addColorStop(1, "rgba(255, 196, 110, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(state.campfire.x, state.campfire.y, liveR * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let i = 0; i < state.buildings.length; i++) {
+        const b = state.buildings[i];
+        if (b.kind !== "brazier") continue;
+        const bGrad = ctx.createRadialGradient(b.x, b.y, 6, b.x, b.y, b.lightBonus);
+        bGrad.addColorStop(0, "rgba(251, 146, 60, 0.25)");
+        bGrad.addColorStop(1, "rgba(251, 146, 60, 0)");
+        ctx.fillStyle = bGrad;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.lightBonus, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      /* 3. Build Placement Ghost */
+      if (uiState && uiState.buildKind && uiState.cursorWorld && state.status === "playing") {
+        const bx = Math.round(uiState.cursorWorld.x);
+        const by = Math.round(uiState.cursorWorld.y);
+        const check = Engine.canPlaceBuilding(state, uiState.buildKind, bx, by);
+        const cells = sceneData.prop_cells;
+        const bCell = uiState.buildKind === "wall" ? cells.wall : (uiState.buildKind === "turret" ? cells.turret : cells.brazier);
+        const pcs = sceneData.prop_cell_size || 64;
+        ctx.save();
+        ctx.globalAlpha = 0.65;
+        ctx.drawImage(imgs["props.png"], bCell * pcs, 0, pcs, pcs, bx - pcs / 2, by - 61, pcs, pcs);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = check.ok ? "#34d399" : "#ef4444";
+        ctx.fillStyle = check.ok ? "rgba(16, 185, 129, 0.18)" : "rgba(239, 68, 68, 0.22)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(bx, by, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (uiState.buildKind === "brazier") {
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = check.ok ? "rgba(251, 146, 60, 0.85)" : "rgba(239, 68, 68, 0.5)";
+          ctx.beginPath();
+          ctx.arc(bx, by, Constants.FOG.brazierRadius, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        if (!check.ok && check.label) {
+          ctx.font = "bold 9px Microsoft YaHei, sans-serif";
+          ctx.fillStyle = "#fca5a5";
+          ctx.fillText(check.label, bx - 32, by - 26);
+        }
+        ctx.restore();
+      }
+
+      /* 4. Depth-Sorted World Entities */
+      const pcs = sceneData.prop_cell_size || 64;
+      const cells = sceneData.prop_cells;
+      const propImg = imgs["props.png"];
+      const cfAnim = sceneData.campfire_anim || { start_cell: 0, frames: 8, fps: 10 };
+      const drawables = [];
+
+      // Living Resource Nodes
+      for (let i = 0; i < state.nodes.length; i++) {
+        const n = state.nodes[i];
+        if (n.hp <= 0) continue;
+        if (n.x < camLeft - 48 || n.x > camLeft + vw.w + 48 || n.y < camTop - 48 || n.y > camTop + vw.h + 48) continue;
+        const cell = n.kind === "tree" ? cells.tree : (n.kind === "stone" ? cells.stone : cells.rich_ore);
+        drawables.push({
+          y: n.y,
+          draw: () => {
+            const jx = n.shake > 0 ? Math.sin(state.timeSec * 65) * 1.5 : 0;
+            ctx.save();
+            if (n.hitFlash > 0) ctx.filter = "brightness(1.8)";
+            ctx.drawImage(propImg, cell * pcs, 0, pcs, pcs, Math.round(n.x - pcs / 2 + jx), Math.round(n.y - 61), pcs, pcs);
+            ctx.restore();
+            if (n.hp < n.maxHp) {
+              ctx.fillStyle = "rgba(2, 6, 23, 0.75)";
+              ctx.fillRect(n.x - 10, n.y + 3, 20, 3);
+              ctx.fillStyle = n.kind === "tree" ? "#4ade80" : "#fbbf24";
+              ctx.fillRect(n.x - 10, n.y + 3, 20 * (n.hp / n.maxHp), 3);
+            }
+          }
+        });
+      }
+
+      // 8-Frame Animated Campfire
+      const fireCell = cfAnim.start_cell + (Math.floor(state.timeSec * cfAnim.fps) % cfAnim.frames);
+      drawables.push({
+        y: state.campfire.y,
+        draw: () => {
+          ctx.drawImage(propImg, fireCell * pcs, 0, pcs, pcs, state.campfire.x - pcs / 2, state.campfire.y - 61, pcs, pcs);
+        }
+      });
+
+      // Workbench
+      drawables.push({
+        y: state.workbench.y,
+        draw: () => {
+          ctx.drawImage(propImg, cells.workbench * pcs, 0, pcs, pcs, state.workbench.x - pcs / 2, state.workbench.y - 61, pcs, pcs);
+        }
+      });
+
+      // Buildings
+      for (let i = 0; i < state.buildings.length; i++) {
+        const b = state.buildings[i];
+        const cell = b.kind === "wall" ? cells.wall : (b.kind === "turret" ? cells.turret : cells.brazier);
+        drawables.push({
+          y: b.y,
+          draw: () => {
+            ctx.save();
+            if (b.hitFlash > 0) ctx.filter = "brightness(1.9)";
+            ctx.drawImage(propImg, cell * pcs, 0, pcs, pcs, b.x - pcs / 2, b.y - 61, pcs, pcs);
+            ctx.restore();
+            if (b.hp < b.maxHp) {
+              ctx.fillStyle = "rgba(2, 6, 23, 0.8)";
+              ctx.fillRect(b.x - 12, b.y + 3, 24, 3);
+              ctx.fillStyle = "#38bdf8";
+              ctx.fillRect(b.x - 12, b.y + 3, 24 * (b.hp / b.maxHp), 3);
+            }
+          }
+        });
+      }
+
+      // Drops (from icons.png 16x16)
+      for (let i = 0; i < state.drops.length; i++) {
+        const d = state.drops[i];
+        const iconCell = d.resource === "wood" ? 0 : 1;
+        const bob = Math.sin(state.timeSec * 6 + i) * 2;
+        drawables.push({
+          y: d.y,
+          draw: () => {
+            ctx.fillStyle = "rgba(250, 204, 21, 0.25)";
+            ctx.beginPath();
+            ctx.arc(d.x, d.y - 4 + bob, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.drawImage(imgs["icons.png"], iconCell * 16, 0, 16, 16, Math.round(d.x - 8), Math.round(d.y - 12 + bob), 16, 16);
+          }
+        });
+      }
+
+      // Enemies (24x24 spritesheet, Boss scaled up cleanly)
+      for (let i = 0; i < state.enemies.length; i++) {
+        const e = state.enemies[i];
+        const col = Math.floor(state.timeSec * 4 + i) % 2;
+        const sz = e.isBoss ? 34 : 24;
+        drawables.push({
+          y: e.y,
+          draw: () => {
+            ctx.save();
+            ctx.fillStyle = "rgba(2, 6, 23, 0.45)";
+            ctx.beginPath();
+            ctx.ellipse(e.x, e.y, e.radius * 0.85, 4, 0, 0, Math.PI * 2);
+            ctx.fill();
+            if (e.isBoss) {
+              ctx.strokeStyle = "rgba(249, 115, 22, 0.65)";
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.arc(e.x, e.y - 8, e.radius + 4, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            if (e.hitFlash > 0) ctx.filter = "brightness(2.4) contrast(1.4)";
+            ctx.drawImage(imgs["enemies.png"], col * 24, e.row * 24, 24, 24, Math.round(e.x - sz / 2), Math.round(e.y - sz + 3), sz, sz);
+            ctx.restore();
+            if (e.hp < e.maxHp) {
+              const bw = e.isBoss ? 32 : 20;
+              ctx.fillStyle = "rgba(2, 6, 23, 0.85)";
+              ctx.fillRect(e.x - bw / 2, e.y - sz - 2, bw, 3);
+              ctx.fillStyle = e.isBoss ? "#f97316" : "#ef4444";
+              ctx.fillRect(e.x - bw / 2, e.y - sz - 2, bw * Math.max(0, e.hp / e.maxHp), 3);
+            }
+          }
+        });
+      }
+
+      // Hero + Socket Weapon
+      drawables.push({
+        y: state.player.y,
+        draw: () => drawHeroAndWeapon(state)
+      });
+
+      drawables.sort((a, b) => a.y - b.y);
+      for (let i = 0; i < drawables.length; i++) {
+        drawables[i].draw();
+      }
+
+      /* 5. Projectiles */
+      for (let i = 0; i < state.projectiles.length; i++) {
+        const prj = state.projectiles[i];
+        ctx.save();
+        ctx.translate(prj.x, prj.y);
+        ctx.rotate(prj.angle);
+        ctx.drawImage(imgs["projectiles.png"], prj.cell * 16, 0, 16, 16, -8, -8, 16, 16);
+        ctx.restore();
+      }
+
+      /* 6. Transient VFX (Slashes, Muzzle Flash, Impact Bursts) */
+      for (let i = 0; i < fx.slashes.length; i++) {
+        const sl = fx.slashes[i];
+        const fIdx = Math.min(2, Math.floor((sl.age / sl.dur) * 3));
+        ctx.save();
+        ctx.translate(sl.x, sl.y);
+        ctx.rotate(sl.angle);
+        ctx.drawImage(imgs["vfx_slash.png"], fIdx * 32, 0, 32, 32, -8, -16, 32, 32);
+        ctx.restore();
+      }
+      for (let i = 0; i < fx.muzzleFlashes.length; i++) {
+        const mf = fx.muzzleFlashes[i];
+        const prog = mf.age / mf.dur;
+        const sz = Math.round(4 + (1 - prog) * 3);
+        ctx.save();
+        ctx.globalAlpha = 1 - prog * 0.4;
+        ctx.fillStyle = mf.color;
+        ctx.fillRect(mf.x - sz / 2, mf.y - sz / 2, sz, sz);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(mf.x - 1, mf.y - 1, 2, 2);
+        ctx.restore();
+      }
+      for (let i = 0; i < fx.hits.length; i++) {
+        const hv = fx.hits[i];
+        const prog = hv.age / hv.dur;
+        const sz = 18 + prog * 6;
+        ctx.save();
+        ctx.globalAlpha = 1 - prog * 0.65;
+        ctx.drawImage(imgs["vfx_hit.png"], hv.cell * 24, 0, 24, 24, hv.x - sz / 2, hv.y - sz / 2, sz, sz);
+        ctx.restore();
+      }
+
+      /* 7. Perimeter Safe Guide */
+      ctx.save();
+      ctx.strokeStyle = state.phase === "night" ? "rgba(249, 115, 22, 0.55)" : "rgba(250, 204, 21, 0.36)";
+      ctx.setLineDash([5, 5]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(state.campfire.x, state.campfire.y, liveR, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < state.buildings.length; i++) {
+        const b = state.buildings[i];
+        if (b.kind === "brazier") {
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.lightBonus, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      ctx.restore(); // exit world-space transform
+
+      /* 8. Screen-Space Ambient Lighting & Offscreen Radial Fog Mask */
+      const amb = lightCfg.ambient_rgba || [255, 248, 232, 0.04];
+      ctx.fillStyle = `rgba(${amb[0]}, ${amb[1]}, ${amb[2]}, ${amb[3]})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const fc = lightCfg.fog_rgba || [15, 23, 42, 0.88];
+      fctx.globalCompositeOperation = "source-over";
+      fctx.clearRect(0, 0, fogCanvas.width, fogCanvas.height);
+      fctx.fillStyle = `rgba(${fc[0]}, ${fc[1]}, ${fc[2]}, ${fc[3]})`;
+      fctx.fillRect(0, 0, fogCanvas.width, fogCanvas.height);
+
+      fctx.globalCompositeOperation = "destination-out";
+      const cutHole = (wx, wy, wr) => {
+        const sx = (wx - camLeft) * ZOOM;
+        const sy = (wy - camTop) * ZOOM;
+        const sr = wr * ZOOM;
+        const grad = fctx.createRadialGradient(sx, sy, sr * 0.62, sx, sy, sr);
+        grad.addColorStop(0, "rgba(0,0,0,1)");
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+        fctx.fillStyle = grad;
+        fctx.beginPath();
+        fctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        fctx.fill();
+      };
+      cutHole(state.campfire.x, state.campfire.y, liveR);
+      for (let i = 0; i < state.buildings.length; i++) {
+        const b = state.buildings[i];
+        if (b.kind === "brazier") cutHole(b.x, b.y, b.lightBonus);
+      }
+      ctx.drawImage(fogCanvas, 0, 0);
+
+      /* 9. Crisp World Floating Texts (drawn after fog mask in screen space so always readable!) */
+      ctx.save();
+      ctx.font = "bold 13px Microsoft YaHei, sans-serif";
+      for (let i = 0; i < fx.floatTexts.length; i++) {
+        const ft = fx.floatTexts[i];
+        const prog = ft.age / ft.dur;
+        const sp = worldToScreen(ft.x, ft.y);
+        const fy = sp.y - prog * 26;
+        ctx.globalAlpha = Math.max(0, 1 - prog * 0.85);
+        ctx.fillStyle = "#020617";
+        ctx.fillText(ft.text, sp.x - 24 + 1, fy + 1);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, sp.x - 24, fy);
+      }
+      ctx.restore();
+
+      /* 10. Boss HP Bar (top-center if alive) & Mini-Map */
+      const boss = state.enemies.find((e) => e.isBoss);
+      if (boss) {
+        const bw = 320;
+        const bx = (canvas.width - bw) / 2;
+        const by = 18;
+        ctx.save();
+        ctx.fillStyle = "rgba(2, 6, 23, 0.85)";
+        ctx.fillRect(bx - 4, by - 4, bw + 8, 28);
+        ctx.strokeStyle = "#f97316";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(bx - 4, by - 4, bw + 8, 28);
+        ctx.fillStyle = "#fdba74";
+        ctx.font = "bold 12px Microsoft YaHei, sans-serif";
+        ctx.fillText(`🔥 精英夜魔首领  HP ${Math.max(0, Math.ceil(boss.hp))} / ${boss.maxHp}`, bx + 4, by + 10);
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(bx, by + 15, bw, 6);
+        ctx.fillStyle = "#ea580c";
+        ctx.fillRect(bx, by + 15, bw * Math.max(0, boss.hp / boss.maxHp), 6);
+        ctx.restore();
+      }
+
+      if (state.status !== "title") {
+        drawMiniMap(state);
+      }
+    }
+
+    return {
+      render,
+      consumeEvents,
+      screenToWorld,
+      worldToScreen
+    };
+  }
+
+  return {
+    ASSET_FILES,
+    loadImages,
+    createRenderer
+  };
+});
