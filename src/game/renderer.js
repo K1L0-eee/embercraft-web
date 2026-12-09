@@ -209,11 +209,13 @@
           fx.shakeMag = 3.0;
           pushFloatText(ev.x, ev.y - 24, `-${ev.damage}`, "#f87171", 0.85);
         } else if (ev.type === "build") {
-          pushFloatText(ev.x, ev.y - 22, "建造完成", "#34d399", 0.9);
+          pushFloatText(ev.x, ev.y - 22, `放置 ${ev.name || "建筑"}`, "#34d399", 0.9);
         } else if (ev.type === "upgrade") {
-          pushFloatText(ev.x, ev.y - 24, `解锁 ${ev.name}!`, "#facc15", 1.2);
+          pushFloatText(ev.x, ev.y - 24, `打造 ${ev.name}!`, "#facc15", 1.2);
         } else if (ev.type === "craft") {
-          const msg = ev.kind === "repair" ? "大刀已修复" : (ev.kind === "heal" ? `+${ev.amount} 生命` : `+${ev.amount} 弹药`);
+          const msg = ev.kind === "item"
+            ? `制成 ${ev.name}`
+            : (ev.kind === "repair" ? "大刀已修复" : (ev.kind === "heal" ? `+${ev.amount} 生命` : `+${ev.amount} 弹药`));
           pushFloatText(ev.x, ev.y - 24, msg, "#38bdf8", 0.95);
         } else if (ev.type === "fog_edge") {
           pushFloatText(ev.x, ev.y - 24, "寒雾边缘 · 需扩火盆或等天亮", "#93c5fd", 1.1);
@@ -455,7 +457,9 @@
           ctx.arc(bp.x, bp.y, (b.lightBonus || 75) * scale, 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.fillStyle = b.kind === "turret" ? "#38bdf8" : (b.kind === "brazier" ? "#fb923c" : "#cbd5e1");
+        ctx.fillStyle = b.kind === "turret"
+          ? "#38bdf8"
+          : (b.kind === "brazier" ? "#fb923c" : (b.kind === "workbench" ? "#a78bfa" : "#cbd5e1"));
         ctx.fillRect(bp.x - 1.5, bp.y - 1.5, 3, 3);
       }
 
@@ -551,15 +555,26 @@
         ctx.fill();
       }
 
-      /* 3. Build Placement Ghost */
+      /* 3. Build Placement Ghost + Hand-Reach Ring */
       if (uiState && uiState.buildKind && uiState.cursorWorld && state.status === "playing") {
         const bx = Math.round(uiState.cursorWorld.x);
         const by = Math.round(uiState.cursorWorld.y);
         const check = Engine.canPlaceBuilding(state, uiState.buildKind, bx, by);
         const cells = sceneData.prop_cells;
-        const bCell = uiState.buildKind === "wall" ? cells.wall : (uiState.buildKind === "turret" ? cells.turret : cells.brazier);
+        const bCell = uiState.buildKind === "workbench"
+          ? cells.workbench
+          : (uiState.buildKind === "wall" ? cells.wall : (uiState.buildKind === "turret" ? cells.turret : cells.brazier));
         const pcs = sceneData.prop_cell_size || 64;
         ctx.save();
+        // Hand-reach circle centered on player so the player sees placement range
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(state.player.x, state.player.y, Constants.BUILD_REACH, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
         ctx.globalAlpha = 0.65;
         ctx.drawImage(imgs["props.png"], bCell * pcs, 0, pcs, pcs, bx - pcs / 2, by - 61, pcs, pcs);
         ctx.globalAlpha = 1;
@@ -625,18 +640,12 @@
         }
       });
 
-      // Workbench
-      drawables.push({
-        y: state.workbench.y,
-        draw: () => {
-          ctx.drawImage(propImg, cells.workbench * pcs, 0, pcs, pcs, state.workbench.x - pcs / 2, state.workbench.y - 61, pcs, pcs);
-        }
-      });
-
-      // Buildings
+      // Buildings (including placed workbenches)
       for (let i = 0; i < state.buildings.length; i++) {
         const b = state.buildings[i];
-        const cell = b.kind === "wall" ? cells.wall : (b.kind === "turret" ? cells.turret : cells.brazier);
+        const cell = b.kind === "workbench"
+          ? cells.workbench
+          : (b.kind === "wall" ? cells.wall : (b.kind === "turret" ? cells.turret : cells.brazier));
         drawables.push({
           y: b.y,
           draw: () => {

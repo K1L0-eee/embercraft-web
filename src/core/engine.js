@@ -16,11 +16,12 @@
     PLAYER,
     WEAPONS,
     WEAPON_ORDER,
-    REPAIR_COST,
-    HEAL_COST,
     HEAL_AMOUNT,
     HARVEST,
+    BUILD_REACH,
+    STATION_RADIUS,
     BUILDINGS,
+    RECIPES,
     ENEMIES,
     getWavePlan,
     ACHIEVEMENTS
@@ -176,11 +177,10 @@
     const seed = opts.seed !== undefined ? opts.seed : (sceneData.seed || 20261209);
     const rng = Rng.createRng(seed);
     const campfire = sceneData.campfire || { x: 480, y: 480 };
-    const workbench = sceneData.workbench || { x: campfire.x - 44, y: campfire.y - 12 };
     const day1 = getDayConfig(1);
 
     return {
-      schemaVersion: 2,
+      schemaVersion: 3,
       seed,
       _rng: rng,
       worldSize: sceneData.world_size || 960,
@@ -192,7 +192,6 @@
       phaseTimer: day1.day,
       phaseDuration: day1.day,
       campfire: { x: campfire.x, y: campfire.y },
-      workbench: { x: workbench.x, y: workbench.y },
       player: {
         x: campfire.x + 28,
         y: campfire.y + 12,
@@ -215,6 +214,12 @@
         ammo: {
           bolt: 0,
           ember_shell: 0
+        },
+        items: {
+          workbench: 0,
+          wall: 0,
+          turret: 0,
+          brazier: 0
         },
         action: null
       },
@@ -268,11 +273,32 @@
     });
   }
 
-  function isNearCampOrWorkbench(state) {
+  function getWorkbenches(state) {
+    const list = [];
+    for (let i = 0; i < state.buildings.length; i++) {
+      const b = state.buildings[i];
+      if (b.kind === "workbench" && b.hp > 0) list.push(b);
+    }
+    return list;
+  }
+
+  function isNearWorkbench(state) {
     const p = state.player;
-    const dCamp = Math.hypot(p.x - state.campfire.x, p.y - state.campfire.y);
-    const dBench = Math.hypot(p.x - state.workbench.x, p.y - state.workbench.y);
-    return Math.min(dCamp, dBench) <= PLAYER.interactRadius;
+    const benches = getWorkbenches(state);
+    for (let i = 0; i < benches.length; i++) {
+      if (Math.hypot(p.x - benches[i].x, p.y - benches[i].y) <= STATION_RADIUS) return true;
+    }
+    return false;
+  }
+
+  function isNearCampfire(state) {
+    const p = state.player;
+    return Math.hypot(p.x - state.campfire.x, p.y - state.campfire.y) <= STATION_RADIUS;
+  }
+
+  // Kept for HUD/back-compat: near campfire OR any built workbench
+  function isNearCampOrWorkbench(state) {
+    return isNearCampfire(state) || isNearWorkbench(state);
   }
 
   function getNextWeaponUpgrade(state) {
@@ -305,92 +331,119 @@
     return state.player.equipped;
   }
 
-  function upgradeWeapon(state) {
-    if (!isNearCampOrWorkbench(state)) {
-      emitError(state, "too_far", "请靠近篝火或工作台再升级武器");
-      return { ok: false, reason: "too_far" };
+  function getRecipe(id) {
+    for (let i = 0; i < RECIPES.length; i++) {
+      if (RECIPES[i].id === id) return RECIPES[i];
     }
+    return null;
+  }
+
+  function costLabel(cost) {
+    const parts = [];
+    if (cost.wood) parts.push(`${cost.wood}木`);
+    if (cost.stone) parts.push(`${cost.stone}石`);
+    return parts.join(" ");
+  }
+
+  /**
+   * Live status of a recipe for the [E] crafting panel.
+   * Returns { recipe, canCraft, reason, label, owned }.
+   */
+  function getRecipeStatus(state, id) {
+    const r = getRecipe(id);
+    if (!r) return { recipe: null, canCraft: false, reason: "invalid", label: "未知配方" };
+    const p = state.player;
+    const owned = r.type === "placeable" ? (p.items[r.id] || 0) : 0;
+    const res = (reason, label) => ({ recipe: r, canCraft: reason === null, reason, label, owned });
+
+    if (r.type === "weapon" && p.unlockedWeapons.indexOf(r.id) >= 0) {
+      return res("owned", "已拥有");
+    }
+    if (r.requires && p.unlockedWeapons.indexOf(r.requires) === -1) {
+      const reqName = WEAPONS[r.requires] ? WEAPONS[r.requires].name : r.requires;
+      return res("locked", `需先制作${reqName}`);
+    }
+    if (r.type === "repair" && (p.durability.broad_blade || 0) >= WEAPONS.broad_blade.maxDurability) {
+      return res("full", "大刀耐久已满");
+    }
+    if (r.type === "heal" && p.hp >= p.maxHp) {
+      return res("full", "生命值已满");
+    }
+    if (r.station === "workbench" && !isNearWorkbench(state)) {
+      return res("no_station", getWorkbenches(state).length ? "需靠近工作台" : "需先制作并放置工作台");
+    }
+    if (r.station === "campfire" && !isNearCampfire(state)) {
+      return res("no_station", "需靠近篝火");
+    }
+    if (!canAfford(state.inventory, r.cost)) {
+      return res("no_resources", `材料不足（${costLabel(r.cost)}）`);
+    }
+    return res(null, "可制作");
+  }
+
+  function craftRecipe(state, id) {
+    const status = getRecipeStatus(state, id);
+    if (!status.canCraft) {
+      emitError(state, status.reason || "invalid", status.label);
+      return { ok: false, reason: status.reason, label: status.label };
+    }
+    const r = status.recipe;
+    const p = state.player;
+    deductResources(state.inventory, r.cost);
+
+    if (r.type === "placeable") {
+      p.items[r.id] = (p.items[r.id] || 0) + 1;
+      state.events.push({ type: "craft", kind: "item", itemId: r.id, name: r.name, x: p.x, y: p.y });
+      return { ok: true, kind: "item", itemId: r.id };
+    }
+    if (r.type === "weapon") {
+      const w = WEAPONS[r.id];
+      p.unlockedWeapons.push(w.id);
+      p.equipped = w.id;
+      p.action = null;
+      if (w.consumeType === "ammo") {
+        p.ammo[w.ammoKey] = (p.ammo[w.ammoKey] || 0) + (w.unlockAmmo || 16);
+      }
+      if (w.id === "crossbow") unlockAchievement(state, "fire_workshop");
+      state.events.push({ type: "upgrade", weaponId: w.id, name: w.name, x: p.x, y: p.y });
+      return { ok: true, kind: "weapon", weaponId: w.id };
+    }
+    if (r.type === "ammo") {
+      p.ammo[r.ammoKey] = (p.ammo[r.ammoKey] || 0) + r.amount;
+      state.events.push({ type: "craft", kind: "ammo", ammoKey: r.ammoKey, amount: r.amount, x: p.x, y: p.y });
+      return { ok: true, kind: "ammo", amount: r.amount };
+    }
+    if (r.type === "repair") {
+      p.durability.broad_blade = WEAPONS.broad_blade.maxDurability;
+      state.events.push({ type: "craft", kind: "repair", weaponId: "broad_blade", x: p.x, y: p.y });
+      return { ok: true, kind: "repair" };
+    }
+    if (r.type === "heal") {
+      p.hp = Math.min(p.maxHp, p.hp + HEAL_AMOUNT);
+      state.events.push({ type: "craft", kind: "heal", amount: HEAL_AMOUNT, x: p.x, y: p.y });
+      return { ok: true, kind: "heal" };
+    }
+    return { ok: false, reason: "invalid" };
+  }
+
+  // Back-compat helper: craft the next weapon tier via the recipe system
+  function upgradeWeapon(state) {
     const nextW = getNextWeaponUpgrade(state);
     if (!nextW) {
       emitError(state, "max_tier", "武器已升至最高级");
       return { ok: false, reason: "max_tier" };
     }
-    if (!deductResources(state.inventory, nextW.unlockCost)) {
-      emitError(state, "no_resources", `资源不足（需 ${nextW.unlockCost.wood}木 ${nextW.unlockCost.stone}石）`);
-      return { ok: false, reason: "no_resources" };
-    }
-    state.player.unlockedWeapons.push(nextW.id);
-    state.player.equipped = nextW.id;
-    state.player.action = null;
-    if (nextW.consumeType === "ammo") {
-      state.player.ammo[nextW.ammoKey] = (state.player.ammo[nextW.ammoKey] || 0) + (nextW.unlockAmmo || 16);
-    }
-    if (nextW.id === "crossbow") {
-      unlockAchievement(state, "fire_workshop");
-    }
-    state.events.push({
-      type: "upgrade",
-      weaponId: nextW.id,
-      name: nextW.name,
-      x: state.workbench.x,
-      y: state.workbench.y
-    });
-    return { ok: true, weaponId: nextW.id };
-  }
-
-  function craftOrRepair(state) {
-    if (!isNearCampOrWorkbench(state)) {
-      emitError(state, "too_far", "请靠近篝火或工作台再修造/补给");
-      return { ok: false, reason: "too_far" };
-    }
-    const p = state.player;
-    const w = WEAPONS[p.equipped];
-
-    if (w.consumeType === "durability") {
-      const curDur = p.durability[w.id] || 0;
-      if (curDur < w.maxDurability) {
-        if (!deductResources(state.inventory, REPAIR_COST)) {
-          emitError(state, "no_resources", `修复需 ${REPAIR_COST.wood}木 ${REPAIR_COST.stone}石`);
-          return { ok: false, reason: "no_resources" };
-        }
-        p.durability[w.id] = w.maxDurability;
-        state.events.push({ type: "craft", kind: "repair", weaponId: w.id, x: p.x, y: p.y });
-        return { ok: true, kind: "repair" };
-      }
-      if (p.hp < p.maxHp) {
-        if (!deductResources(state.inventory, HEAL_COST)) {
-          emitError(state, "no_resources", `营火疗伤需 ${HEAL_COST.wood}木`);
-          return { ok: false, reason: "no_resources" };
-        }
-        p.hp = Math.min(p.maxHp, p.hp + HEAL_AMOUNT);
-        state.events.push({ type: "craft", kind: "heal", amount: HEAL_AMOUNT, x: p.x, y: p.y });
-        return { ok: true, kind: "heal" };
-      }
-      emitError(state, "full", "大刀耐久与生命值均已满");
-      return { ok: false, reason: "full" };
-    }
-
-    if (!deductResources(state.inventory, w.craftCost)) {
-      emitError(state, "no_resources", `造弹需 ${w.craftCost.wood}木 ${w.craftCost.stone}石`);
-      return { ok: false, reason: "no_resources" };
-    }
-    p.ammo[w.ammoKey] = (p.ammo[w.ammoKey] || 0) + w.craftAmount;
-    state.events.push({
-      type: "craft",
-      kind: "ammo",
-      ammoKey: w.ammoKey,
-      amount: w.craftAmount,
-      x: p.x,
-      y: p.y
-    });
-    return { ok: true, kind: "ammo", amount: w.craftAmount };
+    return craftRecipe(state, nextW.id);
   }
 
   function canPlaceBuilding(state, kind, wx, wy) {
     const spec = BUILDINGS[kind];
     if (!spec) return { ok: false, reason: "invalid_kind", label: "未知建筑" };
-    if (!canAfford(state.inventory, spec.cost)) {
-      return { ok: false, reason: "no_resources", label: `材料不足（需 ${spec.cost.wood}木 ${spec.cost.stone}石）` };
+    if ((state.player.items[kind] || 0) <= 0) {
+      return { ok: false, reason: "no_item", label: "背包暂无 · 请按 E 制作" };
+    }
+    if (Math.hypot(wx - state.player.x, wy - state.player.y) > BUILD_REACH) {
+      return { ok: false, reason: "out_of_reach", label: "手不够长 · 请走近些" };
     }
     if (wx < 24 || wx > state.worldSize - 24 || wy < 24 || wy > state.worldSize - 24) {
       return { ok: false, reason: "out_of_world", label: "超出地图边界" };
@@ -400,9 +453,6 @@
     }
     if (Math.hypot(wx - state.campfire.x, wy - state.campfire.y) < 34) {
       return { ok: false, reason: "campfire_keepout", label: "距离中央篝火过近" };
-    }
-    if (Math.hypot(wx - state.workbench.x, wy - state.workbench.y) < 30) {
-      return { ok: false, reason: "workbench_keepout", label: "距离工作台过近" };
     }
     if (Math.hypot(wx - state.player.x, wy - state.player.y) < 20) {
       return { ok: false, reason: "player_overlap", label: "不能压在主角脚下" };
@@ -429,7 +479,7 @@
       return check;
     }
     const spec = BUILDINGS[kind];
-    deductResources(state.inventory, spec.cost);
+    state.player.items[kind] -= 1;
     const id = `bld_${state.nextEntityId++}`;
     const bld = {
       id,
@@ -451,7 +501,7 @@
     if (kind === "turret") {
       unlockAchievement(state, "fire_workshop");
     }
-    state.events.push({ type: "build", kind, id, x: bld.x, y: bld.y });
+    state.events.push({ type: "build", kind, name: spec.name, id, x: bld.x, y: bld.y });
     return { ok: true, building: bld };
   }
 
@@ -540,8 +590,7 @@
     let px = x;
     let py = y;
     const colliders = [
-      { x: state.campfire.x, y: state.campfire.y, r: 20 },
-      { x: state.workbench.x, y: state.workbench.y, r: 18 }
+      { x: state.campfire.x, y: state.campfire.y, r: 20 }
     ];
     for (let i = 0; i < state.nodes.length; i++) {
       const n = state.nodes[i];
@@ -626,12 +675,12 @@
     const w = WEAPONS[p.equipped];
     if (w.consumeType === "durability") {
       if ((p.durability[w.id] || 0) <= 0) {
-        emitError(state, "out_of_durability", "铁血大刀耐久耗尽！回工作台按 R 修复");
+        emitError(state, "out_of_durability", "铁血大刀耐久耗尽！靠近工作台按 E 修复");
         return false;
       }
     } else if (w.consumeType === "ammo") {
       if ((p.ammo[w.ammoKey] || 0) <= 0) {
-        emitError(state, "out_of_ammo", `${w.ammoName}耗尽！按 R 补造或 Q 切武器`);
+        emitError(state, "out_of_ammo", `${w.ammoName}耗尽！靠近工作台按 E 补造或按 Q 切武器`);
         return false;
       }
     }
@@ -863,7 +912,7 @@
     if (inp.selectWeapon) selectWeapon(state, inp.selectWeapon);
     if (inp.cycleWeapon) cycleWeapon(state, inp.cycleWeapon);
     if (inp.upgradePressed) upgradeWeapon(state);
-    if (inp.craftPressed) craftOrRepair(state);
+    if (inp.craftRecipeId) craftRecipe(state, inp.craftRecipeId);
     if (inp.buildAction) placeBuilding(state, inp.buildAction.kind, inp.buildAction.x, inp.buildAction.y);
     if (inp.skipToNight) skipToNight(state);
 
@@ -1127,14 +1176,18 @@
     getSafeZones,
     isInsideSafeZone,
     clampToSafeZone,
+    getWorkbenches,
+    isNearWorkbench,
+    isNearCampfire,
     isNearCampOrWorkbench,
     getNextWeaponUpgrade,
+    getRecipeStatus,
+    craftRecipe,
     canPlaceBuilding,
     placeBuilding,
     selectWeapon,
     cycleWeapon,
     upgradeWeapon,
-    craftOrRepair,
     skipToNight,
     continueEndless,
     createGameState,

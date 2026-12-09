@@ -280,6 +280,119 @@
     .ach-label { font-size: 11px; font-weight: 800; color: #fde047; letter-spacing: 0.5px; }
     .ach-title { font-size: 14px; font-weight: 900; color: #fff; margin-top: 2px; }
     .ach-desc { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
+
+    .modal-wide {
+      max-width: 760px;
+      width: 100%;
+      max-height: 92%;
+      overflow-y: auto;
+      background: rgba(15, 23, 42, 0.97);
+      border: 1px solid #475569;
+      border-radius: 16px;
+      padding: 16px 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
+      text-align: left;
+    }
+
+    .modal-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-head h2 { margin: 0; font-size: 18px; font-weight: 900; color: #fff; }
+    .station-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; font-size: 12px; }
+    .st-badge { padding: 3px 9px; border-radius: 999px; border: 1px solid #334155; background: #020617; color: #94a3b8; font-weight: 700; }
+    .st-badge.ok { border-color: #10b981; color: #6ee7b7; background: rgba(16, 185, 129, 0.14); }
+    .st-badge.warn { border-color: #f59e0b; color: #fde68a; background: rgba(245, 158, 11, 0.14); }
+
+    .craft-section-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #fdba74;
+      margin: 10px 0 6px;
+    }
+
+    .craft-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+      gap: 8px;
+    }
+
+    .craft-card {
+      background: #020617;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 9px 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .craft-card.ready { border-color: #475569; }
+    .craft-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .craft-name { font-size: 13px; font-weight: 800; color: #f8fafc; }
+    .craft-cost { font-size: 11.5px; color: #fde047; font-weight: 700; white-space: nowrap; }
+    .craft-desc { font-size: 11.5px; color: #94a3b8; line-height: 1.35; }
+    .craft-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px; }
+    .craft-tag { font-size: 11px; color: #cbd5e1; }
+    .craft-btns { display: flex; gap: 5px; }
+    .mini-btn {
+      border: 1px solid #475569;
+      background: #1e293b;
+      color: #f8fafc;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .mini-btn.primary { background: #ea580c; border-color: #fb923c; color: #fff; }
+    .mini-btn.place { background: #059669; border-color: #34d399; color: #fff; }
+    .mini-btn:disabled { opacity: 0.42; cursor: not-allowed; background: #0f172a; border-color: #334155; color: #94a3b8; }
+
+    .opt-box {
+      background: #020617;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .vol-row { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; }
+    .vol-row input[type="range"] { width: 150px; accent-color: #f97316; cursor: pointer; }
+
+    .ach-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .ach-item {
+      background: #020617;
+      border: 1px solid #334155;
+      border-radius: 9px;
+      padding: 8px 10px;
+      opacity: 0.58;
+    }
+    .ach-item.unlocked { border-color: #facc15; background: rgba(250, 204, 21, 0.08); opacity: 1; }
+    .ach-item-title { font-size: 12.5px; font-weight: 800; color: #fde047; }
+    .ach-item:not(.unlocked) .ach-item-title { color: #cbd5e1; }
+    .ach-item-desc { font-size: 11.5px; color: #94a3b8; margin-top: 2px; }
+    .act-btn.craft-highlight { background: #0369a1; border-color: #38bdf8; color: #fff; }
   </style>
 </head>
 <body>
@@ -301,6 +414,7 @@
         <div class="hud-pill" id="hud-weapon">铁血大刀 · 耐久 45/45</div>
         <button class="act-btn" id="btn-skip-night" title="提前进入黑夜波次">⏭️ 入夜 [N]</button>
         <button class="act-btn" id="btn-mute">🔊 音效 [M]</button>
+        <button class="act-btn" id="btn-pause" title="暂停查看选项与成就">⏸️ 暂停 [ESC]</button>
         <a class="act-btn" href="preview_stage1.html" target="_blank">🧩 资产台</a>
       </div>
     </div>
@@ -317,12 +431,55 @@
           <div class="cheat-grid">
             <div><b>WASD / 方向键</b>：四向移动</div>
             <div><b>左键 / 空格</b>：智能采伐 · 攻击</div>
-            <div><b>[1] [2] [4]</b>：围墙 / 箭塔 / 火盆</div>
-            <div><b>右键 / Esc</b>：取消建造预览</div>
-            <div><b>[3] / [R]</b>：营火旁升武器 / 修刀造弹</div>
+            <div><b>[E] 打开制作台</b>：造工作台/武器/补给</div>
+            <div><b>[1] [2] [3] [4]</b>：近身放置携带设施</div>
             <div><b>[Q] / 滚轮 / [N]</b>：切武器 / 提前入夜</div>
+            <div><b>ESC</b>：取消放置 / 暂停与选项</div>
           </div>
           <button class="btn-primary" id="btn-start">开始守夜（按 Enter）</button>
+        </div>
+      </div>
+
+      <!-- CRAFTING MODAL ([E]) -->
+      <div class="overlay hidden" id="overlay-craft">
+        <div class="modal-wide">
+          <div class="modal-head">
+            <h2>🛠️ 工坊制作台（[E] / [ESC] 关闭）</h2>
+            <div class="hud-group">
+              <div class="hud-pill">🪵 木材 <span id="craft-wood">0</span></div>
+              <div class="hud-pill">🪨 石块 <span id="craft-stone">0</span></div>
+              <button class="act-btn" id="btn-close-craft">关闭 [ESC]</button>
+            </div>
+          </div>
+          <div class="station-row" id="craft-stations"></div>
+          <div id="craft-sections"></div>
+        </div>
+      </div>
+
+      <!-- PAUSE & OPTIONS MODAL (ESC) -->
+      <div class="overlay hidden" id="overlay-pause">
+        <div class="modal-wide">
+          <div class="modal-head">
+            <h2>⏸️ 游戏暂停 · 选项与成就</h2>
+            <button class="act-btn" id="btn-resume-top">继续游戏 [ESC]</button>
+          </div>
+          <div class="opt-box">
+            <div class="vol-row">
+              <span>🔊 主音量</span>
+              <input type="range" id="opt-volume" min="0" max="100" value="70" />
+              <span id="opt-volume-val">70%</span>
+            </div>
+            <div class="bar-section">
+              <button class="act-btn" id="opt-mute">🔊 声音开启</button>
+              <button class="act-btn" id="opt-test-sfx">🎵 试听音效</button>
+            </div>
+          </div>
+          <div class="craft-section-title" id="pause-ach-summary">🏆 成就解锁进度（0 / 5）</div>
+          <div class="ach-list" id="pause-ach-list"></div>
+          <div style="text-align: right;">
+            <button class="btn-primary" id="btn-resume">继续守夜 (ESC)</button>
+            <button class="btn-secondary" id="btn-restart-pause">重新开始</button>
+          </div>
         </div>
       </div>
 
@@ -366,11 +523,11 @@
         <button class="act-btn locked" data-wslot="sun_cannon">Lv.3 炎阳三连炮</button>
       </div>
       <div class="bar-section">
-        <button class="act-btn" data-build="wall">[1] 围墙 (3木2石)</button>
-        <button class="act-btn" data-build="turret">[2] 箭塔 (5木5石)</button>
-        <button class="act-btn" data-build="brazier">[4] 火盆 (4木3石)</button>
-        <button class="act-btn" id="btn-upgrade">[3] 升级连弩 (6木4石)</button>
-        <button class="act-btn" id="btn-craft">[R] 修刀 / 造弹</button>
+        <button class="act-btn craft-highlight" id="btn-open-craft">🛠️ [E] 制作工坊</button>
+        <button class="act-btn" data-build="workbench">[1] 工作台 ×0</button>
+        <button class="act-btn" data-build="wall">[2] 围墙 ×0</button>
+        <button class="act-btn" data-build="turret">[3] 箭塔 ×0</button>
+        <button class="act-btn" data-build="brazier">[4] 火盆 ×0</button>
       </div>
     </div>
   </div>

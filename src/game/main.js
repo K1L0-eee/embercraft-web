@@ -21,17 +21,17 @@
 
   const ui = {
     buildKind: null,
+    paused: false,
+    craftOpen: false,
     cursorScreen: { x: canvas.width * 0.6, y: canvas.height * 0.5 },
     cursorWorld: { x: 480, y: 480 },
     keys: new Set(),
     mouseDown: false,
     queuedAttack: false,
-    queuedUpgrade: false,
-    queuedCraft: false,
-    queuedSkipNight: false,
     queuedWeapon: null,
     queuedCycle: 0,
     queuedBuild: null,
+    queuedSkipNight: false,
     toastQueue: [],
     toastActive: null,
     toastTimer: 0
@@ -40,13 +40,39 @@
   function newRun(startPlaying) {
     state = Engine.createGameState(assets.scene, assets.rig, { startPlaying: Boolean(startPlaying) });
     ui.buildKind = null;
+    ui.paused = false;
+    ui.craftOpen = false;
     ui.queuedAttack = false;
     ui.queuedBuild = null;
     ui.mouseDown = false;
+    ui.keys.clear();
     document.getElementById("overlay-title").classList.toggle("hidden", Boolean(startPlaying));
+    document.getElementById("overlay-craft").classList.add("hidden");
+    document.getElementById("overlay-pause").classList.add("hidden");
     document.getElementById("overlay-victory").classList.add("hidden");
     document.getElementById("overlay-defeat").classList.add("hidden");
+    syncAudioControls();
     syncHud();
+  }
+
+  function handleEngineEvents(events) {
+    if (!events || !events.length) return;
+    if (renderer) renderer.consumeEvents(events);
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
+      AudioMgr.playEvent(ev);
+      if (ev.type === "achievement") {
+        ui.toastQueue.push({ title: ev.title, desc: ev.desc });
+      } else if (ev.type === "victory") {
+        setCraftOpen(false);
+        setPaused(false);
+        showEndModal("victory");
+      } else if (ev.type === "defeat") {
+        setCraftOpen(false);
+        setPaused(false);
+        showEndModal("defeat");
+      }
+    }
   }
 
   function initGame() {
@@ -60,7 +86,7 @@
       const dt = Math.min((nowMs - lastMs) / 1000, 0.05);
       lastMs = nowMs;
 
-      if (state.status === "playing") {
+      if (state.status === "playing" && !ui.paused && !ui.craftOpen) {
         let moveX = 0;
         let moveY = 0;
         if (ui.keys.has("w") || ui.keys.has("arrowup")) moveY -= 1;
@@ -69,7 +95,7 @@
         if (ui.keys.has("d") || ui.keys.has("arrowright")) moveX += 1;
 
         ui.cursorWorld = renderer.screenToWorld(ui.cursorScreen.x, ui.cursorScreen.y);
-        const aimAngle = Math.atan2(ui.cursorWorld.y - state.player.y, ui.cursorWorld.x - (state.player.x));
+        const aimAngle = Math.atan2(ui.cursorWorld.y - state.player.y, ui.cursorWorld.x - state.player.x);
         const holdAttack = !ui.buildKind && (ui.mouseDown || ui.keys.has(" "));
 
         const input = {
@@ -79,8 +105,6 @@
           attackPressed: ui.queuedAttack || holdAttack,
           selectWeapon: ui.queuedWeapon,
           cycleWeapon: ui.queuedCycle,
-          upgradePressed: ui.queuedUpgrade,
-          craftPressed: ui.queuedCraft,
           buildAction: ui.queuedBuild,
           skipToNight: ui.queuedSkipNight
         };
@@ -88,33 +112,18 @@
         ui.queuedAttack = false;
         ui.queuedWeapon = null;
         ui.queuedCycle = 0;
-        ui.queuedUpgrade = false;
-        ui.queuedCraft = false;
         ui.queuedBuild = null;
         ui.queuedSkipNight = false;
 
         Engine.step(state, input, dt);
 
-        if (ui.buildKind && !Engine.canAfford(state.inventory, Constants.BUILDINGS[ui.buildKind].cost)) {
+        if (ui.buildKind && (state.player.items[ui.buildKind] || 0) <= 0) {
           ui.buildKind = null;
         }
 
-        if (state.events && state.events.length) {
-          renderer.consumeEvents(state.events);
-          for (let i = 0; i < state.events.length; i++) {
-            const ev = state.events[i];
-            AudioMgr.playEvent(ev);
-            if (ev.type === "achievement") {
-              ui.toastQueue.push({ title: ev.title, desc: ev.desc });
-            } else if (ev.type === "victory") {
-              showEndModal("victory");
-            } else if (ev.type === "defeat") {
-              showEndModal("defeat");
-            }
-          }
-        }
-      } else {
-        // Gentle campfire & world idle animation behind title/modals
+        handleEngineEvents(state.events);
+      } else if (state.status === "title") {
+        // Campfire breathes on title screen; freeze world timer while paused or crafting
         state.timeSec += dt;
       }
 
@@ -154,19 +163,168 @@
     document.getElementById(`overlay-${kind}`).classList.remove("hidden");
   }
 
-  function toggleBuild(kind) {
+  function clearTransientInputs() {
+    ui.keys.clear();
+    ui.mouseDown = false;
+    ui.queuedAttack = false;
+    ui.queuedBuild = null;
+  }
+
+  function setPaused(paused) {
     if (!state || state.status !== "playing") return;
+    ui.paused = Boolean(paused);
+    if (ui.paused) {
+      ui.craftOpen = false;
+      ui.buildKind = null;
+      clearTransientInputs();
+      document.getElementById("overlay-craft").classList.add("hidden");
+      renderPauseModal();
+    }
+    document.getElementById("overlay-pause").classList.toggle("hidden", !ui.paused);
+  }
+
+  function setCraftOpen(open) {
+    if (!state || state.status !== "playing") return;
+    ui.craftOpen = Boolean(open);
+    if (ui.craftOpen) {
+      ui.paused = false;
+      ui.buildKind = null;
+      clearTransientInputs();
+      document.getElementById("overlay-pause").classList.add("hidden");
+      renderCraftModal();
+    }
+    document.getElementById("overlay-craft").classList.toggle("hidden", !ui.craftOpen);
+  }
+
+  function syncAudioControls() {
+    const muted = AudioMgr.isMuted();
+    const pct = Math.round(AudioMgr.getVolume() * 100);
+    document.getElementById("btn-mute").textContent = muted ? "🔇 静音 [M]" : "🔊 音效 [M]";
+    document.getElementById("opt-mute").textContent = muted ? "🔇 已静音（点此开启）" : "🔊 声音开启";
+    document.getElementById("opt-volume").value = String(pct);
+    document.getElementById("opt-volume-val").textContent = `${pct}%`;
+  }
+
+  function renderPauseModal() {
+    syncAudioControls();
+    const allIds = Object.keys(Constants.ACHIEVEMENTS);
+    const unlockedCount = state.achievements.length;
+    document.getElementById("pause-ach-summary").textContent = `🏆 成就解锁进度（${unlockedCount} / ${allIds.length}）`;
+    const listEl = document.getElementById("pause-ach-list");
+    listEl.innerHTML = "";
+    for (let i = 0; i < allIds.length; i++) {
+      const id = allIds[i];
+      const ach = Constants.ACHIEVEMENTS[id];
+      const unlocked = state.achievements.indexOf(id) >= 0;
+      const card = document.createElement("div");
+      card.className = `ach-item${unlocked ? " unlocked" : ""}`;
+      card.innerHTML = `
+        <div class="ach-item-title">${unlocked ? "✅" : "🔒"} ${ach.title}</div>
+        <div class="ach-item-desc">${ach.desc}</div>
+      `;
+      listEl.appendChild(card);
+    }
+  }
+
+  function renderCraftModal() {
+    if (!state) return;
+    document.getElementById("craft-wood").textContent = state.inventory.wood;
+    document.getElementById("craft-stone").textContent = state.inventory.stone;
+
+    const hasBench = Engine.getWorkbenches(state).length > 0;
+    const nearBench = Engine.isNearWorkbench(state);
+    const nearCamp = Engine.isNearCampfire(state);
+    const stationsEl = document.getElementById("craft-stations");
+    stationsEl.innerHTML = `
+      <span class="st-badge ok">✋ 徒手制作：随时可用</span>
+      <span class="st-badge ${nearBench ? "ok" : "warn"}">🔨 工作台：${nearBench ? "已靠近，可打造高阶配方" : (hasBench ? "请走近工作台" : "需先制作并按 [1] 放置工作台")}</span>
+      <span class="st-badge ${nearCamp ? "ok" : "warn"}">🔥 篝火：${nearCamp ? "已靠近，可疗伤" : "请走近篝火"}</span>
+    `;
+
+    const groups = [
+      { key: "build", title: "🏗️ 建筑与设施（制成后按 1~4 近身放置）" },
+      { key: "weapon", title: "⚔️ 武器打造" },
+      { key: "supply", title: "🎒 弹药、修理与疗伤" }
+    ];
+    const container = document.getElementById("craft-sections");
+    container.innerHTML = "";
+
+    for (let gi = 0; gi < groups.length; gi++) {
+      const g = groups[gi];
+      const h = document.createElement("div");
+      h.className = "craft-section-title";
+      h.textContent = g.title;
+      container.appendChild(h);
+
+      const grid = document.createElement("div");
+      grid.className = "craft-grid";
+      const list = Constants.RECIPES.filter((r) => r.category === g.key);
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        const st = Engine.getRecipeStatus(state, r.id);
+        const costParts = [];
+        if (r.cost.wood) costParts.push(`${r.cost.wood}木`);
+        if (r.cost.stone) costParts.push(`${r.cost.stone}石`);
+        const stationText = r.station === "workbench" ? "需工作台" : (r.station === "campfire" ? "需篝火" : "徒手");
+        const bagText = r.type === "placeable" ? ` · 背包 ×${st.owned}` : "";
+
+        const card = document.createElement("div");
+        card.className = `craft-card${st.canCraft ? " ready" : ""}`;
+        card.innerHTML = `
+          <div>
+            <div class="craft-card-top">
+              <span class="craft-name">${r.name}</span>
+              <span class="craft-cost">${costParts.join(" ")}</span>
+            </div>
+            <div class="craft-desc">${r.desc}</div>
+          </div>
+          <div class="craft-foot">
+            <span class="craft-tag">${stationText}${bagText}</span>
+            <div class="craft-btns">
+              ${r.type === "placeable" && st.owned > 0 ? `<button class="mini-btn place" data-place-id="${r.id}">去放置</button>` : ""}
+              <button class="mini-btn primary" data-craft-id="${r.id}" ${st.canCraft ? "" : "disabled"}>${st.canCraft ? "制作" : st.label}</button>
+            </div>
+          </div>
+        `;
+        grid.appendChild(card);
+      }
+      container.appendChild(grid);
+    }
+
+    container.querySelectorAll("[data-craft-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        AudioMgr.unlock();
+        Engine.craftRecipe(state, btn.dataset.craftId);
+        handleEngineEvents(state.events);
+        state.events = [];
+        renderCraftModal();
+        syncHud();
+      });
+    });
+
+    container.querySelectorAll("[data-place-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const kind = btn.dataset.placeId;
+        setCraftOpen(false);
+        ui.buildKind = kind;
+        syncHud();
+      });
+    });
+  }
+
+  function toggleBuild(kind) {
+    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen) return;
     AudioMgr.unlock();
     if (ui.buildKind === kind) {
       ui.buildKind = null;
       return;
     }
     const spec = Constants.BUILDINGS[kind];
-    if (!Engine.canAfford(state.inventory, spec.cost)) {
+    if ((state.player.items[kind] || 0) <= 0) {
       AudioMgr.playEvent({ type: "error" });
       renderer.consumeEvents([{
         type: "error",
-        message: `${spec.name}材料不足（需 ${spec.cost.wood}木 ${spec.cost.stone}石）`,
+        message: `背包暂无${spec.name} · 按 E 打开工坊制作`,
         x: state.player.x,
         y: state.player.y
       }]);
@@ -203,11 +361,9 @@
     document.getElementById("hud-weapon").textContent = `${w.name} · ${wStat}`;
     document.getElementById("hud-fog").textContent = `${Engine.getCampfireRadius(state)}px`;
 
-    // Skip Night button state
     const skipBtn = document.getElementById("btn-skip-night");
     skipBtn.disabled = state.status !== "playing" || state.phase === "night";
 
-    // Weapon slots
     document.querySelectorAll("[data-wslot]").forEach((btn) => {
       const wid = btn.dataset.wslot;
       const unlocked = p.unlockedWeapons.indexOf(wid) >= 0;
@@ -216,45 +372,19 @@
       btn.disabled = !unlocked;
     });
 
-    // Build buttons
+    const labelMap = {
+      workbench: "[1] 工作台",
+      wall: "[2] 围墙",
+      turret: "[3] 箭塔",
+      brazier: "[4] 火盆"
+    };
     document.querySelectorAll("[data-build]").forEach((btn) => {
       const kind = btn.dataset.build;
-      const spec = Constants.BUILDINGS[kind];
-      const afford = Engine.canAfford(state.inventory, spec.cost);
+      const count = p.items[kind] || 0;
+      btn.textContent = `${labelMap[kind]} ×${count}`;
       btn.classList.toggle("active", ui.buildKind === kind);
-      btn.classList.toggle("unaffordable", !afford);
+      btn.classList.toggle("unaffordable", count <= 0);
     });
-
-    // Upgrade button
-    const upBtn = document.getElementById("btn-upgrade");
-    const nextW = Engine.getNextWeaponUpgrade(state);
-    const nearCamp = Engine.isNearCampOrWorkbench(state);
-    if (!nextW) {
-      upBtn.textContent = "[3] 武器已满级";
-      upBtn.classList.add("unaffordable");
-    } else {
-      const affordUp = Engine.canAfford(state.inventory, nextW.unlockCost);
-      upBtn.textContent = `[3] 升级${nextW.name} (${nextW.unlockCost.wood}木${nextW.unlockCost.stone}石)`;
-      upBtn.classList.toggle("unaffordable", !affordUp || !nearCamp);
-    }
-
-    // Repair / Craft button
-    const crBtn = document.getElementById("btn-craft");
-    if (w.consumeType === "durability") {
-      if ((p.durability[w.id] || 0) < w.maxDurability) {
-        const ok = nearCamp && Engine.canAfford(state.inventory, Constants.REPAIR_COST);
-        crBtn.textContent = `[R] 修大刀 (${Constants.REPAIR_COST.wood}木${Constants.REPAIR_COST.stone}石)`;
-        crBtn.classList.toggle("unaffordable", !ok);
-      } else {
-        const ok = nearCamp && p.hp < p.maxHp && Engine.canAfford(state.inventory, Constants.HEAL_COST);
-        crBtn.textContent = `[R] 营火疗伤 (${Constants.HEAL_COST.wood}木)`;
-        crBtn.classList.toggle("unaffordable", !ok);
-      }
-    } else {
-      const ok = nearCamp && Engine.canAfford(state.inventory, w.craftCost);
-      crBtn.textContent = `[R] 造${w.ammoName}×${w.craftAmount} (${w.craftCost.wood}木${w.craftCost.stone}石)`;
-      crBtn.classList.toggle("unaffordable", !ok);
-    }
   }
 
   /* ==================== INPUT LISTENERS ==================== */
@@ -273,7 +403,7 @@
   canvas.addEventListener("mousedown", (e) => {
     AudioMgr.unlock();
     updateCursor(e);
-    if (!state || state.status !== "playing") return;
+    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen) return;
     if (e.button === 2) {
       ui.buildKind = null;
       return;
@@ -298,7 +428,7 @@
   });
 
   canvas.addEventListener("wheel", (e) => {
-    if (!state || state.status !== "playing") return;
+    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen) return;
     e.preventDefault();
     ui.queuedCycle = e.deltaY > 0 ? 1 : -1;
   }, { passive: false });
@@ -314,37 +444,50 @@
       document.getElementById("overlay-title").classList.add("hidden");
       return;
     }
-    ui.keys.add(k);
     if (!state || state.status !== "playing") return;
     AudioMgr.unlock();
 
-    if (k === "1") toggleBuild("wall");
-    else if (k === "2") toggleBuild("turret");
+    if (k === "escape") {
+      if (ui.buildKind) {
+        ui.buildKind = null;
+      } else if (ui.craftOpen) {
+        setCraftOpen(false);
+      } else {
+        setPaused(!ui.paused);
+      }
+      return;
+    }
+    if (k === "e" && !ui.paused) {
+      setCraftOpen(!ui.craftOpen);
+      return;
+    }
+    if (k === "m") {
+      toggleMute();
+      return;
+    }
+    if (ui.paused || ui.craftOpen) return;
+
+    ui.keys.add(k);
+    if (k === "1") toggleBuild("workbench");
+    else if (k === "2") toggleBuild("wall");
+    else if (k === "3") toggleBuild("turret");
     else if (k === "4") toggleBuild("brazier");
-    else if (k === "3") ui.queuedUpgrade = true;
-    else if (k === "r") ui.queuedCraft = true;
     else if (k === "q") ui.queuedCycle = 1;
     else if (k === "n") ui.queuedSkipNight = true;
-    else if (k === "escape") ui.buildKind = null;
-    else if (k === "m") toggleMute();
   });
 
   window.addEventListener("keyup", (e) => {
     ui.keys.delete(e.key.toLowerCase());
   });
 
-  window.addEventListener("blur", () => {
-    ui.keys.clear();
-    ui.mouseDown = false;
-  });
+  window.addEventListener("blur", clearTransientInputs);
 
   function toggleMute() {
-    const next = !AudioMgr.isMuted();
-    AudioMgr.setMuted(next);
-    document.getElementById("btn-mute").textContent = next ? "🔇 静音 [M]" : "🔊 音效 [M]";
+    AudioMgr.setMuted(!AudioMgr.isMuted());
+    syncAudioControls();
   }
 
-  /* HUD Button Wiring */
+  /* HUD & Modal Button Wiring */
   document.getElementById("btn-start").addEventListener("click", () => {
     AudioMgr.unlock();
     state.status = "playing";
@@ -356,11 +499,38 @@
   });
   document.getElementById("btn-restart-vic").addEventListener("click", () => newRun(true));
   document.getElementById("btn-restart-def").addEventListener("click", () => newRun(true));
+  document.getElementById("btn-restart-pause").addEventListener("click", () => newRun(true));
   document.getElementById("btn-skip-night").addEventListener("click", () => {
     AudioMgr.unlock();
-    ui.queuedSkipNight = true;
+    if (!ui.paused && !ui.craftOpen) ui.queuedSkipNight = true;
   });
   document.getElementById("btn-mute").addEventListener("click", toggleMute);
+  document.getElementById("btn-pause").addEventListener("click", () => {
+    AudioMgr.unlock();
+    setPaused(!ui.paused);
+  });
+  document.getElementById("btn-resume").addEventListener("click", () => setPaused(false));
+  document.getElementById("btn-resume-top").addEventListener("click", () => setPaused(false));
+  document.getElementById("btn-open-craft").addEventListener("click", () => {
+    AudioMgr.unlock();
+    setCraftOpen(!ui.craftOpen);
+  });
+  document.getElementById("btn-close-craft").addEventListener("click", () => setCraftOpen(false));
+
+  document.getElementById("opt-volume").addEventListener("input", (e) => {
+    AudioMgr.unlock();
+    AudioMgr.setVolume(Number(e.target.value) / 100);
+    if (AudioMgr.isMuted() && Number(e.target.value) > 0) AudioMgr.setMuted(false);
+    syncAudioControls();
+  });
+  document.getElementById("opt-mute").addEventListener("click", () => {
+    AudioMgr.unlock();
+    toggleMute();
+  });
+  document.getElementById("opt-test-sfx").addEventListener("click", () => {
+    AudioMgr.unlock();
+    AudioMgr.playTestSound();
+  });
 
   document.querySelectorAll("[data-wslot]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -372,15 +542,5 @@
 
   document.querySelectorAll("[data-build]").forEach((btn) => {
     btn.addEventListener("click", () => toggleBuild(btn.dataset.build));
-  });
-
-  document.getElementById("btn-upgrade").addEventListener("click", () => {
-    AudioMgr.unlock();
-    ui.queuedUpgrade = true;
-  });
-
-  document.getElementById("btn-craft").addEventListener("click", () => {
-    AudioMgr.unlock();
-    ui.queuedCraft = true;
   });
 })();

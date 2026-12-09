@@ -127,11 +127,25 @@
     richOreYield: { stone: 4 }
   };
 
+  // Max distance (px) from player feet to a placement point: "hand reach"
+  const BUILD_REACH = 64;
+  // Max distance (px) from player to a crafting station (workbench / campfire)
+  const STATION_RADIUS = 90;
+
   const BUILDINGS = {
+    workbench: {
+      kind: "workbench",
+      name: "工匠工作台",
+      hotkey: "1",
+      cost: { wood: 4, stone: 2 },
+      maxHp: 150,
+      radius: 16,
+      solid: true
+    },
     wall: {
       kind: "wall",
       name: "防御围墙",
-      hotkey: "1",
+      hotkey: "2",
       cost: { wood: 3, stone: 2 },
       maxHp: 120,
       radius: 15,
@@ -140,7 +154,7 @@
     turret: {
       kind: "turret",
       name: "自动箭塔",
-      hotkey: "2",
+      hotkey: "3",
       cost: { wood: 5, stone: 5 },
       maxHp: 90,
       radius: 15,
@@ -162,6 +176,24 @@
       lightBonus: 75
     }
   };
+
+  /**
+   * Unified crafting recipes shown in the [E] crafting panel.
+   * station: null = by hand anywhere, "workbench" = near a built workbench, "campfire" = near the campfire.
+   * type: "placeable" -> crafted into carried items, then placed by the player within BUILD_REACH.
+   */
+  const RECIPES = [
+    { id: "workbench", type: "placeable", category: "build", name: "工匠工作台", station: null, cost: { wood: 4, stone: 2 }, desc: "制作武器、箭塔与弹药的前置工作站" },
+    { id: "wall", type: "placeable", category: "build", name: "防御围墙", station: null, cost: { wood: 3, stone: 2 }, desc: "阻挡怪物路径 · 120 HP" },
+    { id: "brazier", type: "placeable", category: "build", name: "供暖火盆", station: null, cost: { wood: 4, stone: 3 }, desc: "周围撑起 +75px 驱雾暖光圈" },
+    { id: "turret", type: "placeable", category: "build", name: "自动箭塔", station: "workbench", cost: { wood: 5, stone: 5 }, desc: "自动索敌射击 · 伤害 18" },
+    { id: "crossbow", type: "weapon", category: "weapon", name: "Lv.2 猎魔连弩", station: "workbench", cost: { wood: 6, stone: 4 }, desc: "远程射击 · 附赠 20 枚雷光弩箭" },
+    { id: "sun_cannon", type: "weapon", category: "weapon", name: "Lv.3 炎阳三连炮", station: "workbench", cost: { wood: 10, stone: 10 }, requires: "crossbow", desc: "三发扇形弹幕 · 附赠 18 枚炎阳火弹" },
+    { id: "ammo_bolt", type: "ammo", category: "supply", name: "雷光弩箭 ×12", station: "workbench", cost: { wood: 2, stone: 1 }, requires: "crossbow", ammoKey: "bolt", amount: 12, desc: "猎魔连弩弹药" },
+    { id: "ammo_ember", type: "ammo", category: "supply", name: "炎阳火弹 ×10", station: "workbench", cost: { wood: 2, stone: 2 }, requires: "sun_cannon", ammoKey: "ember_shell", amount: 10, desc: "炎阳三连炮弹药" },
+    { id: "repair_blade", type: "repair", category: "supply", name: "修复铁血大刀", station: "workbench", cost: { wood: 2, stone: 1 }, desc: "耐久恢复至 45/45" },
+    { id: "heal", type: "heal", category: "supply", name: "营火疗伤 +35", station: "campfire", cost: { wood: 2 }, desc: "在篝火旁烤火疗伤" }
+  ];
 
   const ENEMIES = {
     slime: {
@@ -237,7 +269,10 @@
     HEAL_COST,
     HEAL_AMOUNT,
     HARVEST,
+    BUILD_REACH,
+    STATION_RADIUS,
     BUILDINGS,
+    RECIPES,
     ENEMIES,
     WAVES,
     getWavePlan,

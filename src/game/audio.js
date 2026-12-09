@@ -11,9 +11,24 @@
   function createAudioManager() {
     let ctx = null;
     let muted = false;
+    let volume = 0.7;
+
+    try {
+      if (typeof localStorage !== "undefined") {
+        const savedVol = localStorage.getItem("embercraft_vol");
+        if (savedVol !== null) {
+          const parsed = Number(savedVol);
+          if (Number.isFinite(parsed)) volume = Math.max(0, Math.min(1, parsed));
+        }
+        const savedMute = localStorage.getItem("embercraft_mute");
+        if (savedMute !== null) muted = savedMute === "1";
+      }
+    } catch (_err) {
+      // ignore storage errors on restricted origins
+    }
 
     function ensureContext() {
-      if (muted) return null;
+      if (muted || volume <= 0.001) return null;
       if (typeof window === "undefined") return null;
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
@@ -41,8 +56,9 @@
       if (freq1 && freq1 !== freq0) {
         osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq1), t0 + dur);
       }
-      gain.gain.setValueAtTime(Math.max(0.001, vol || 0.08), t0);
-      gain.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+      const scaledVol = Math.max(0.001, (vol || 0.08) * volume);
+      gain.gain.setValueAtTime(scaledVol, t0);
+      gain.gain.exponentialRampToValueAtTime(0.0005, t0 + dur);
       osc.connect(gain);
       gain.connect(ac.destination);
       osc.start(t0);
@@ -125,10 +141,33 @@
       }
     }
 
+    function setMuted(v) {
+      muted = Boolean(v);
+      try {
+        if (typeof localStorage !== "undefined") localStorage.setItem("embercraft_mute", muted ? "1" : "0");
+      } catch (_err) {}
+    }
+
+    function setVolume(v) {
+      volume = Math.max(0, Math.min(1, Number(v) || 0));
+      try {
+        if (typeof localStorage !== "undefined") localStorage.setItem("embercraft_vol", String(volume));
+      } catch (_err) {}
+    }
+
+    function playTestSound() {
+      ensureContext();
+      tone(523, 659, 0.08, "triangle", 0.09, 0);
+      tone(659, 880, 0.12, "triangle", 0.09, 0.07);
+    }
+
     return {
       unlock: ensureContext,
-      setMuted(v) { muted = Boolean(v); },
+      setMuted,
       isMuted() { return muted; },
+      setVolume,
+      getVolume() { return volume; },
+      playTestSound,
       playEvent
     };
   }
