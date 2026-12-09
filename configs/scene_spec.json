@@ -35,7 +35,7 @@
         "spawns": {
           "tree": 9,
           "stone": 6,
-          "rich_ore": 2
+          "rich_ore": 0
         }
       },
       {
@@ -46,7 +46,7 @@
         "spawns": {
           "tree": 10,
           "stone": 8,
-          "rich_ore": 3
+          "rich_ore": 4
         }
       },
       {

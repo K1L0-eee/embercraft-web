@@ -2,7 +2,7 @@
   "schema_version": 3,
   "counts": {
     "rings": 3,
-    "nodes": 66,
+    "nodes": 65,
     "directions": 4,
     "hero_frames": 99,
     "atlas_cells": 120,
@@ -10,7 +10,7 @@
     "weapons": 3
   },
   "source_sha256": {
-    "scene_spec.json": "e546fd4f6ac1cf75f3a4032e31c218abefaa35c2dd737590200f6c3075f84d4d",
+    "scene_spec.json": "aa8acecafa970969915951bbffa03900b4d361b1b0cdb31cf94b3965af3296e5",
     "character_rig.json": "86da6c43320dcd1e0353f0ebbb788934513a154e3247421575d31c3412558754"
   },
   "asset_sha256": {

@@ -116,7 +116,7 @@
   const HEAL_AMOUNT = 35;
 
   const HARVEST = {
-    range: 58,
+    range: 38,
     durationSec: 0.44,
     fireRatio: 0.50,
     treeHits: 5,

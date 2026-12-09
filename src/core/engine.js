@@ -675,7 +675,7 @@
       const d = Math.hypot(dx, dy);
       if (d > HARVEST.range) continue;
       const dot = d > 1 ? (dx * aimX + dy * aimY) / d : 1;
-      if (d > 38 && dot < 0.15) continue;
+      if (d > 26 && dot < 0.15) continue;
       const score = d - dot * 16;
       if (score < bestScore) {
         bestScore = score;
