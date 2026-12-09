@@ -347,10 +347,12 @@
     const pm = phaseMap[state.phase] || phaseMap.day;
     const phaseEl = document.getElementById("hud-phase");
     phaseEl.className = `hud-pill ${pm.cls}`;
-    const nightLeft = state.phase === "night"
-      ? ` · 剩 ${state.enemies.length + state.waveQueue.length} 怪`
-      : "";
-    phaseEl.textContent = `${pm.icon} Day ${state.day} ${pm.name} · ${Math.ceil(Math.max(0, state.phaseTimer))}s${nightLeft}`;
+    if (state.phase === "night") {
+      const rem = state.enemies.length + state.waveQueue.length;
+      phaseEl.textContent = `${pm.icon} Day ${state.day} ${pm.name} · 剩 ${rem} 怪`;
+    } else {
+      phaseEl.textContent = `${pm.icon} Day ${state.day} ${pm.name} · ${Math.ceil(Math.max(0, state.phaseTimer))}s`;
+    }
 
     document.getElementById("hud-hp").textContent = `${Math.ceil(p.hp)}/${p.maxHp}`;
     document.getElementById("hud-hp-bar").style.width = `${Math.max(0, (p.hp / p.maxHp) * 100)}%`;

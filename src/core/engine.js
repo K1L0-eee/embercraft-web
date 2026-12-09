@@ -893,10 +893,9 @@
       }
     }
 
+    // Night only clears once every spawned and queued monster is defeated (no timer auto-clear)
     const waveCleared = state.waveQueue.length === 0 && state.enemies.length === 0;
-    const nightEnded = state.phaseTimer <= 0 && state.waveQueue.length === 0;
-    if (waveCleared || nightEnded) {
-      state.enemies = [];
+    if (waveCleared) {
       state.stats.daysCleared = Math.max(state.stats.daysCleared, state.day);
       if (state.day === 1) {
         unlockAchievement(state, "night_1");
