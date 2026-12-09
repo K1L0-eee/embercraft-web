@@ -465,6 +465,10 @@
       toggleMute();
       return;
     }
+    if (k === "f") {
+      toggleFullscreen();
+      return;
+    }
     if (ui.paused || ui.craftOpen) return;
 
     ui.keys.add(k);
@@ -487,6 +491,27 @@
     syncAudioControls();
   }
 
+  function syncFullscreenBtn() {
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    const btn = document.getElementById("btn-fullscreen");
+    if (btn) btn.textContent = fsEl ? "🗗 退出全屏 [F]" : "⛶ 全屏 [F]";
+  }
+
+  function toggleFullscreen() {
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fsEl) {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) exit.call(document).catch(() => {});
+    } else {
+      const target = document.documentElement;
+      const req = target.requestFullscreen || target.webkitRequestFullscreen;
+      if (req) req.call(target).catch(() => {});
+    }
+  }
+
+  document.addEventListener("fullscreenchange", syncFullscreenBtn);
+  document.addEventListener("webkitfullscreenchange", syncFullscreenBtn);
+
   /* HUD & Modal Button Wiring */
   document.getElementById("btn-start").addEventListener("click", () => {
     AudioMgr.unlock();
@@ -505,6 +530,10 @@
     if (!ui.paused && !ui.craftOpen) ui.queuedSkipNight = true;
   });
   document.getElementById("btn-mute").addEventListener("click", toggleMute);
+  document.getElementById("btn-fullscreen").addEventListener("click", () => {
+    AudioMgr.unlock();
+    toggleFullscreen();
+  });
   document.getElementById("btn-pause").addEventListener("click", () => {
     AudioMgr.unlock();
     setPaused(!ui.paused);
