@@ -182,14 +182,13 @@
           fx.hits.push({ x: ev.x, y: ev.y - 10, cell: 2, age: 0, dur: 0.16 });
         } else if (ev.type === "harvest_break") {
           const yKeys = Object.keys(ev.yieldRes || {});
-          if (yKeys.length) {
-            const k = yKeys[0];
-            const label = k === "wood" ? "木材" : "石块";
-            pushFloatText(ev.x, ev.y - 18, `+${ev.yieldRes[k]} ${label}`, k === "wood" ? "#86efac" : "#e2e8f0", 0.9);
+          const parts = yKeys.map((k) => `+${ev.yieldRes[k]}${k === "wood" ? "木" : (k === "iron" ? "铁" : "石")}`);
+          if (parts.length) {
+            pushFloatText(ev.x, ev.y - 18, parts.join(" "), yKeys.includes("iron") ? "#fb923c" : (yKeys[0] === "wood" ? "#86efac" : "#e2e8f0"), 0.9);
           }
         } else if (ev.type === "pickup") {
-          const label = ev.resource === "wood" ? "木材" : "石块";
-          pushFloatText(ev.x, ev.y - 18, `+${ev.amount} ${label}`, "#fde047", 0.75);
+          const label = ev.resource === "wood" ? "木材" : (ev.resource === "iron" ? "铁矿" : "石块");
+          pushFloatText(ev.x, ev.y - 18, `+${ev.amount} ${label}`, ev.resource === "iron" ? "#fb923c" : "#fde047", 0.75);
         } else if (ev.type === "ranged_fire") {
           fx.muzzleFlashes.push({
             x: ev.x,
@@ -669,10 +668,10 @@
         });
       }
 
-      // Drops (from icons.png 16x16)
+      // Drops (from icons.png 16x16: 0=wood, 1=stone, 2=iron/rich_ore)
       for (let i = 0; i < state.drops.length; i++) {
         const d = state.drops[i];
-        const iconCell = d.resource === "wood" ? 0 : 1;
+        const iconCell = d.resource === "wood" ? 0 : (d.resource === "iron" ? 2 : 1);
         const bob = Math.sin(state.timeSec * 6 + i) * 2;
         drawables.push({
           y: d.y,

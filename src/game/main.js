@@ -231,6 +231,7 @@
     if (!state) return;
     document.getElementById("craft-wood").textContent = state.inventory.wood;
     document.getElementById("craft-stone").textContent = state.inventory.stone;
+    document.getElementById("craft-iron").textContent = state.inventory.iron;
 
     const hasBench = Engine.getWorkbenches(state).length > 0;
     const nearBench = Engine.isNearWorkbench(state);
@@ -266,6 +267,7 @@
         const costParts = [];
         if (r.cost.wood) costParts.push(`${r.cost.wood}木`);
         if (r.cost.stone) costParts.push(`${r.cost.stone}石`);
+        if (r.cost.iron) costParts.push(`${r.cost.iron}铁`);
         const stationText = r.station === "workbench" ? "需工作台" : (r.station === "campfire" ? "需篝火" : "徒手");
         const bagText = r.type === "placeable" ? ` · 背包 ×${st.owned}` : "";
 
@@ -354,6 +356,7 @@
     document.getElementById("hud-hp-bar").style.width = `${Math.max(0, (p.hp / p.maxHp) * 100)}%`;
     document.getElementById("hud-wood").textContent = state.inventory.wood;
     document.getElementById("hud-stone").textContent = state.inventory.stone;
+    document.getElementById("hud-iron").textContent = state.inventory.iron;
 
     const w = Constants.WEAPONS[p.equipped];
     const wStat = w.consumeType === "durability"

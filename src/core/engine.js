@@ -225,7 +225,8 @@
       },
       inventory: {
         wood: opts.startWood !== undefined ? opts.startWood : 4,
-        stone: opts.startStone !== undefined ? opts.startStone : 2
+        stone: opts.startStone !== undefined ? opts.startStone : 2,
+        iron: opts.startIron !== undefined ? opts.startIron : 0
       },
       nodes: cloneNodes(sceneData.nodes || []),
       buildings: [],
@@ -342,6 +343,7 @@
     const parts = [];
     if (cost.wood) parts.push(`${cost.wood}木`);
     if (cost.stone) parts.push(`${cost.stone}石`);
+    if (cost.iron) parts.push(`${cost.iron}铁`);
     return parts.join(" ");
   }
 
