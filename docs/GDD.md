@@ -63,7 +63,7 @@
    * 用文本/JSON 描述草地、营火安全区、工作台点位、3 天迷雾扩圈半径、树林/矿区分布、昼夜环境色温与灯光半径；
    * 集成实景道具原画（`campfire_sheet` 8 帧透明燃烧动画 + `workbench` / `pine_tree` / `stone_ore` / `rich_ore`），由 `tools/build_assets.py` 自动执行**四边泛洪去白底（保留卷轴亮部）**与多帧联合包围盒对齐，像素降采样统一至 **`64×64` 1:1 主角比例图集（`props.png`，960×64，15 格）**，输出确定性瓦片图与 SHA-256 清单。
 2. **PixelLab 四向主角 + 武器挂点与战斗特效管线（`configs/character_rig.json`）**
-   * 集成 PixelLab V3 生成的 **四向主角全动作图集（`south` / `north` / `east` / `west`，68×68 标准化 `4×25` 图集：`south` 8 帧 `idle` + 全四向 8 帧 `walk` + 实拍全四向 **9 帧空手近战挥砍 `attack`**）**，严格采用**星露谷物语式四向映射**（斜向移动如 `W+A` 在世界坐标按归一化向量斜向位移，动画自动显示 `west` 左走帧）；近战大刀/斧/镐按每向每帧 `attack_sockets` 实时锁死到人物真手挥砍轨迹，远程连弩/三连炮切入收臂躯干 + **胸前 `ranged_socket` 双手方块臂端持瞄准**；
+   * 集成 PixelLab V3 生成的 **四向主角全动作图集（`south` / `north` / `east` / `west`，68×68 标准化 `4×30` 图集：`2040×272`，120 格：`south` 8 帧 `idle` + 全四向 8 帧 `walk` + 实拍全四向 9 帧空手近战挥砍 `attack` + 实拍端枪瞄射 5 帧 `ranged`）**，严格采用**星露谷物语式四向映射**（斜向移动如 `W+A` 在世界坐标按归一化向量斜向位移，动画自动显示 `west` 左走帧）；近战大刀/斧/镐按每向每帧 `attack_sockets` 实时锁死到人物真手挥砍轨迹，远程连弩/三连炮直接使用实拍胸前双手端持帧并按 `ranged_sockets` 实时绑定枪身、后坐力与枪口火花（取代早先程序化拼接臂过渡方案）；
    * 集成 PixelLab 生成的 `256×256` 武器原画（`broad_blade` / `crossbow` / `sun_cannon`），由 `tools/build_assets.py` 确定性像素降采样为 **1:1 主角像素密度（`32×32` / `28×28` / `22×22`）**，并自动缩放 `compiled_pivot`、`compiled_muzzle` 与双手握持像素手部坐标 `compiled_grip_hands`，且按朝向区分遮挡层级（面朝 `north` 时武器绘于人物背后）；
    * 编译生成白刃剑气（`vfx_slash.png`）、子弹贴图（`projectiles.png`）与命中爆炸特效（`vfx_hit.png`）。
 3. **逻辑与渲染分离（Headless Core + Canvas View）**

@@ -4346,13 +4346,52 @@ window.EMBERCRAFT_ASSETS = {
           "y": 35
         },
         "ranged_socket": {
-          "x": 35,
-          "y": 37
+          "x": 34,
+          "y": 38
         },
         "ranged_socket_left": {
           "x": 33,
-          "y": 37
+          "y": 38
         },
+        "ranged": [
+          "assets/pixellab/hero/ranged/south/frame_000.png",
+          "assets/pixellab/hero/ranged/south/frame_001.png",
+          "assets/pixellab/hero/ranged/south/frame_002.png",
+          "assets/pixellab/hero/ranged/south/frame_003.png",
+          "assets/pixellab/hero/ranged/south/frame_004.png"
+        ],
+        "ranged_sockets": [
+          {
+            "x": 36,
+            "y": 41,
+            "angle_deg": 24,
+            "behind": false
+          },
+          {
+            "x": 36,
+            "y": 40,
+            "angle_deg": 16,
+            "behind": false
+          },
+          {
+            "x": 35,
+            "y": 39,
+            "angle_deg": 8,
+            "behind": false
+          },
+          {
+            "x": 34,
+            "y": 38,
+            "angle_deg": 0,
+            "behind": false
+          },
+          {
+            "x": 34,
+            "y": 38,
+            "angle_deg": -2,
+            "behind": false
+          }
+        ],
         "attack": [
           "assets/pixellab/hero/attack/south/frame_000.png",
           "assets/pixellab/hero/attack/south/frame_001.png",
@@ -4444,9 +4483,48 @@ window.EMBERCRAFT_ASSETS = {
           "y": 35
         },
         "ranged_socket": {
-          "x": 44,
-          "y": 35
+          "x": 39,
+          "y": 34
         },
+        "ranged": [
+          "assets/pixellab/hero/idle/north.png",
+          "assets/pixellab/hero/idle/north.png",
+          "assets/pixellab/hero/idle/north.png",
+          "assets/pixellab/hero/idle/north.png",
+          "assets/pixellab/hero/idle/north.png"
+        ],
+        "ranged_sockets": [
+          {
+            "x": 42,
+            "y": 38,
+            "angle_deg": -20,
+            "behind": true
+          },
+          {
+            "x": 41,
+            "y": 36,
+            "angle_deg": -45,
+            "behind": true
+          },
+          {
+            "x": 40,
+            "y": 35,
+            "angle_deg": -72,
+            "behind": true
+          },
+          {
+            "x": 39,
+            "y": 34,
+            "angle_deg": -90,
+            "behind": true
+          },
+          {
+            "x": 39,
+            "y": 35,
+            "angle_deg": -90,
+            "behind": true
+          }
+        ],
         "attack": [
           "assets/pixellab/hero/attack/north/frame_000.png",
           "assets/pixellab/hero/attack/north/frame_001.png",
@@ -4539,8 +4617,47 @@ window.EMBERCRAFT_ASSETS = {
         },
         "ranged_socket": {
           "x": 40,
-          "y": 37
+          "y": 35
         },
+        "ranged": [
+          "assets/pixellab/hero/ranged/east/frame_000.png",
+          "assets/pixellab/hero/ranged/east/frame_001.png",
+          "assets/pixellab/hero/ranged/east/frame_002.png",
+          "assets/pixellab/hero/ranged/east/frame_003.png",
+          "assets/pixellab/hero/ranged/east/frame_004.png"
+        ],
+        "ranged_sockets": [
+          {
+            "x": 38,
+            "y": 41,
+            "angle_deg": 22,
+            "behind": false
+          },
+          {
+            "x": 40,
+            "y": 38,
+            "angle_deg": 10,
+            "behind": false
+          },
+          {
+            "x": 40,
+            "y": 36,
+            "angle_deg": 3,
+            "behind": false
+          },
+          {
+            "x": 40,
+            "y": 35,
+            "angle_deg": 0,
+            "behind": false
+          },
+          {
+            "x": 40,
+            "y": 34,
+            "angle_deg": -3,
+            "behind": false
+          }
+        ],
         "attack": [
           "assets/pixellab/hero/attack/east/frame_000.png",
           "assets/pixellab/hero/attack/east/frame_001.png",
@@ -4632,9 +4749,53 @@ window.EMBERCRAFT_ASSETS = {
           "y": 36
         },
         "ranged_socket": {
-          "x": 28,
-          "y": 37
+          "x": 27,
+          "y": 35
         },
+        "ranged": [
+          "assets/pixellab/hero/ranged/west/frame_000.png",
+          "assets/pixellab/hero/ranged/west/frame_001.png",
+          "assets/pixellab/hero/ranged/west/frame_002.png",
+          "assets/pixellab/hero/ranged/west/frame_003.png",
+          "assets/pixellab/hero/ranged/west/frame_004.png"
+        ],
+        "ranged_sockets": [
+          {
+            "x": 29,
+            "y": 41,
+            "angle_deg": -202,
+            "behind": false,
+            "flip_y": true
+          },
+          {
+            "x": 27,
+            "y": 38,
+            "angle_deg": -190,
+            "behind": false,
+            "flip_y": true
+          },
+          {
+            "x": 27,
+            "y": 36,
+            "angle_deg": -183,
+            "behind": false,
+            "flip_y": true
+          },
+          {
+            "x": 27,
+            "y": 35,
+            "angle_deg": -180,
+            "behind": false,
+            "flip_y": true
+          },
+          {
+            "x": 27,
+            "y": 34,
+            "angle_deg": -177,
+            "behind": false,
+            "flip_y": true
+          }
+        ],
         "attack": [
           "assets/pixellab/hero/attack/west/frame_000.png",
           "assets/pixellab/hero/attack/west/frame_001.png",
@@ -4769,6 +4930,28 @@ window.EMBERCRAFT_ASSETS = {
           }
         ]
       },
+      "idle_ranged": {
+        "fps": 4,
+        "loop": true,
+        "frames": [
+          {
+            "col": 28,
+            "frame_index": 3
+          },
+          {
+            "col": 28,
+            "frame_index": 3
+          },
+          {
+            "col": 29,
+            "frame_index": 4
+          },
+          {
+            "col": 29,
+            "frame_index": 4
+          }
+        ]
+      },
       "walk": {
         "fps": 10,
         "loop": true,
@@ -4867,41 +5050,35 @@ window.EMBERCRAFT_ASSETS = {
         ]
       },
       "attack_ranged": {
-        "fps": 12,
+        "fps": 15,
         "loop": true,
         "frames": [
           {
-            "col": 0,
-            "hand_dx": -2,
-            "hand_dy": -1,
-            "recoil_px": -6,
-            "angle_offset_deg": -14,
-            "body_lunge_px": -3,
-            "muzzle_flash": true
+            "col": 25,
+            "frame_index": 0
           },
           {
-            "col": 0,
-            "hand_dx": -1,
-            "hand_dy": 0,
-            "recoil_px": -3,
-            "angle_offset_deg": -7,
+            "col": 26,
+            "frame_index": 1
+          },
+          {
+            "col": 27,
+            "frame_index": 2
+          },
+          {
+            "col": 28,
+            "frame_index": 3,
+            "emit_vfx": true,
+            "recoil_px": -4,
+            "angle_offset_deg": -8,
+            "body_lunge_px": -2
+          },
+          {
+            "col": 29,
+            "frame_index": 4,
+            "recoil_px": -2,
+            "angle_offset_deg": -3,
             "body_lunge_px": -1
-          },
-          {
-            "col": 0,
-            "hand_dx": 0,
-            "hand_dy": 0,
-            "recoil_px": -1,
-            "angle_offset_deg": -2,
-            "body_lunge_px": 0
-          },
-          {
-            "col": 0,
-            "hand_dx": 0,
-            "hand_dy": 0,
-            "recoil_px": 0,
-            "angle_offset_deg": 0,
-            "body_lunge_px": 0
           }
         ]
       },
@@ -4935,11 +5112,11 @@ window.EMBERCRAFT_ASSETS = {
         "lunge_px": 4.0
       },
       "ranged": {
-        "duration_ms": 250,
-        "kick_ratio": 0.22,
-        "recoil_px": -6.0,
-        "kick_deg": -14,
-        "lunge_px": -2.5
+        "duration_ms": 340,
+        "kick_ratio": 0.25,
+        "recoil_px": -4.5,
+        "kick_deg": -10,
+        "lunge_px": -2.0
       }
     },
     "weapons": {
@@ -5151,19 +5328,18 @@ window.EMBERCRAFT_ASSETS = {
       "rings": 3,
       "nodes": 64,
       "directions": 4,
-      "hero_frames": 79,
-      "atlas_cells": 100,
-      "animation_states": 5,
+      "hero_frames": 99,
+      "atlas_cells": 120,
+      "animation_states": 6,
       "weapons": 3
     },
     "source_sha256": {
       "scene_spec.json": "7dab0caefd94159914ebefa87ac36bb49e8385ef93fa1d31b34c2e2d7fd7a0e6",
-      "character_rig.json": "6ad18cc18b2babd9ccb5f0b8488b81b2050aa7145d72809d9e5f376a122942f5"
+      "character_rig.json": "08b6cfc1def29a2552b88ffadf40542b192e03b7c00c538e6923d6db344ec4bd"
     },
     "asset_sha256": {
       "enemies.png": "8ad42424b3a14733cddb5734b562da2b244cee9b0e30256d8018c55c3d6f5794",
-      "hero_ranged_spritesheet.png": "3f1a73e1595ff5b90ebee272c2fa0f39fe0a6ae4a703d654d558eacdd8c5d3f6",
-      "hero_spritesheet.png": "e895e84dd00b71896e86acefb50703e7f97edfb54c0f23d6877825e0e908f50a",
+      "hero_spritesheet.png": "7db89dc01e614292f9b00d234ed72faea277e03b5cd637238086d829733b31a2",
       "icons.png": "a3439b70eb45f907637f06f13dd5d6ac2aa07e6d71e54c3fd2c54752949234b1",
       "projectiles.png": "2a03e4808485361d0b250e07dc6c8ca3cbe581dc483df57c2088142c8e460053",
       "props.png": "5daf10d56d20804842167989916a487bd96287ac071b0b396b293e6bf595673c",

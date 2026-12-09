@@ -335,8 +335,8 @@
 
       <div class="controls">
         <button class="btn active-emerald" data-weapon="broad_blade">Lv.1 铁血大刀（耗耐久）</button>
-        <button class="btn" data-weapon="crossbow">Lv.2 猎魔连弩（双手持握）</button>
-        <button class="btn" data-weapon="sun_cannon">Lv.3 炎阳三连炮（胸前握持）</button>
+        <button class="btn" data-weapon="crossbow">Lv.2 猎魔连弩（实拍端持）</button>
+        <button class="btn" data-weapon="sun_cannon">Lv.3 炎阳三连炮（实拍端持）</button>
         <button class="btn" data-weapon="axe">🪓 模拟砍树（自动切斧）</button>
         <button class="btn" data-weapon="pickaxe">⛏️ 模拟挖矿（自动切镐）</button>
       </div>
@@ -401,7 +401,6 @@
         "tileset.png",
         "props.png",
         "hero_spritesheet.png",
-        "hero_ranged_spritesheet.png",
         "enemies.png",
         "vfx_slash.png",
         "projectiles.png",
@@ -428,8 +427,7 @@
       const descMap = {
         "tileset.png": "4 种 16×16 像素地面瓦片（草地/野花/营地暖土/迷雾草）",
         "props.png": "15 格 64×64 统一分辨率道具图集（实拍8帧篝火燃烧动画 + 松树/石矿/富铁矿/工作台 + 围墙/箭塔/火盆）",
-        "hero_spritesheet.png": "PixelLab V3 四向主角全动作图集（4行×25列 · 68×68/帧 · idle 8帧 + walk 8帧 + 空手挥砍 9帧）",
-        "hero_ranged_spritesheet.png": "PixelLab 四向端枪身体图集（已收起垂落双臂，供连弩/三连炮胸前双手端持）",
+        "hero_spritesheet.png": "PixelLab V3 四向主角全动作图集（4行×30列 · 68×68/帧 · idle 8帧 + walk 8帧 + 空手挥砍 9帧 + 端弩瞄射 5帧）",
         "enemies.png": "3 种黑夜怪物2帧动画（史莱姆/突袭影狼/夜魔Boss）",
         "vfx_slash.png": "Lv.1 大刀 3 帧白刃月牙剑气特效（32×32/帧）",
         "projectiles.png": "飞行弹药图集（16×16/帧 · 1:1像素对齐 · 青光弩箭 / 炎阳火弹 / 箭塔木箭）",
@@ -444,8 +442,8 @@
       const grid = document.getElementById("sheets-grid");
       imgNames.forEach((name) => {
         const hash = (manifest.asset_sha256 && manifest.asset_sha256[name]) || "";
-        const isSmall = !["hero_spritesheet.png", "hero_ranged_spritesheet.png", "props.png"].includes(name);
-        const imgClass = ["hero_spritesheet.png", "hero_ranged_spritesheet.png", "props.png"].includes(name) ? "hero-sheet" : (isSmall ? "small-sheet" : "");
+        const isSmall = !["hero_spritesheet.png", "props.png"].includes(name);
+        const imgClass = ["hero_spritesheet.png", "props.png"].includes(name) ? "hero-sheet" : (isSmall ? "small-sheet" : "");
         const div = document.createElement("div");
         div.className = "sheet-item";
         div.innerHTML = `
@@ -684,49 +682,6 @@
         return { x: sockX + dx * c - dy * s, y: sockY + dx * s + dy * c };
       }
 
-      function drawPixelArm(sx, sy, hx, hy, hasBandage) {
-        const Z = HERO_ZOOM;
-        const gx0 = Math.round(sx / Z);
-        const gy0 = Math.round(sy / Z);
-        const gx1 = Math.round(hx / Z);
-        const gy1 = Math.round(hy / Z);
-        const pts = [];
-        let cx = gx0;
-        let cy = gy0;
-        const dx = Math.abs(gx1 - gx0);
-        const dy = Math.abs(gy1 - gy0);
-        const stepX = gx0 < gx1 ? 1 : -1;
-        const stepY = gy0 < gy1 ? 1 : -1;
-        let err = dx - dy;
-        for (let guard = 0; guard < 64; guard++) {
-          pts.push({ x: cx, y: cy });
-          if (cx === gx1 && cy === gy1) break;
-          const e2 = 2 * err;
-          if (e2 > -dy) { err -= dy; cx += stepX; }
-          if (e2 < dx) { err += dx; cy += stepY; }
-        }
-        // Pass 1: Crisp 1px dark outline around entire pixel arm
-        rctx.fillStyle = "#1c1412";
-        pts.forEach((p) => {
-          rctx.fillRect((p.x - 1) * Z, (p.y - 1) * Z, 3 * Z, 3 * Z);
-        });
-        // Pass 2: Sleeve + forearm bandage + skin fist at exact 1:1 hero pixel grid
-        const n = Math.max(1, pts.length - 1);
-        pts.forEach((p, idx) => {
-          const t = idx / n;
-          if (t < 0.52) {
-            rctx.fillStyle = "#8c7a5c";
-          } else if (t < 0.84) {
-            rctx.fillStyle = hasBandage ? "#e2e8f0" : "#78674c";
-          } else {
-            rctx.fillStyle = "#eab38f";
-          }
-          rctx.fillRect(p.x * Z, p.y * Z, Z, Z);
-        });
-        rctx.fillStyle = "#eab38f";
-        rctx.fillRect((gx1 - 0.5) * Z, (gy1 - 0.5) * Z, 1.5 * Z, 1.5 * Z);
-      }
-
       function getMuzzleWorld(socketX, socketY, facingLeft, wRot, weapon) {
         const piv = weapon.compiled_pivot || weapon.pivot;
         const muz = weapon.compiled_muzzle || weapon.muzzle;
@@ -752,9 +707,18 @@
 
         const dirSpec = rig.hero_sources[curDir];
         const atkAsock = (dirSpec.attack_sockets && dirSpec.attack_sockets[7]) || dirSpec.hand_socket;
+        const rngAsock = (dirSpec.ranged_sockets && dirSpec.ranged_sockets[3]) || dirSpec.ranged_socket || dirSpec.hand_socket;
+        const rangedKick = weapon.mode === "melee" ? null : evalAttackMotion(weapon, 0.14);
         const peakFrame = weapon.mode === "melee"
           ? { col: 22, sxOverride: atkAsock.x, syOverride: atkAsock.y }
-          : evalAttackMotion(weapon, 0.14);
+          : {
+              col: 28,
+              sxOverride: rngAsock.x,
+              syOverride: rngAsock.y,
+              recoil_px: rangedKick.recoil_px,
+              angle_offset_deg: rangedKick.angle_offset_deg,
+              body_lunge_px: rangedKick.body_lunge_px
+            };
         const sock = computeSocket(peakFrame, dirSpec, curDir, weapon);
         const dirAim = curDir === "west" ? Math.PI : (curDir === "east" ? 0 : (curDir === "north" ? -Math.PI / 2 : Math.PI / 2));
 
@@ -853,6 +817,10 @@
       document.querySelectorAll("[data-dir]").forEach((btn) => {
         btn.addEventListener("click", () => {
           curDir = btn.dataset.dir;
+          if (curDir === "west") aimAngle = Math.PI;
+          else if (curDir === "east") aimAngle = 0;
+          else if (curDir === "north") aimAngle = -Math.PI / 2;
+          else aimAngle = 0.08;
           syncDirButtons();
         });
       });
@@ -1055,12 +1023,16 @@
         const fw = rig.frame_width;
         const fh = rig.frame_height;
         const weapon = getActiveToolOrWeapon(curWeapon);
+        const isRangedWeapon = weapon.mode !== "melee";
         const attackStateName = getAttackStateName(weapon);
         const activeAttack = nowMs < attackAnimUntil;
         const previewAttack = !activeAttack && !inp.moving && curState === "attack";
-        const effectiveState = activeAttack
+        const rawState = activeAttack
           ? attackStateName
           : (inp.moving ? "walk" : (previewAttack ? attackStateName : curState));
+        const effectiveState = (rawState === "idle" && isRangedWeapon && rig.states.idle_ranged)
+          ? "idle_ranged"
+          : rawState;
         const st = rig.states[effectiveState];
         const dirSpec = rig.hero_sources[curDir];
 
@@ -1068,31 +1040,58 @@
         let frameSpec;
         let isRealMeleeSwing = false;
         let meleeSocketOverride = null;
+        let isRealRangedPose = false;
+        let rangedSocketOverride = null;
 
-        function evalRealMeleeFrame(uRaw) {
+        function evalRealSocketSequence(uRaw, sockets, frames) {
           const u = Math.max(0, Math.min(0.999, uRaw));
-          const asocks = dirSpec.attack_sockets;
-          if (!asocks || !asocks.length) {
-            return { idx: 0, frame: st.frames[0], socket: null };
+          if (!sockets || !sockets.length) {
+            return { idx: 0, frame: frames[0], socket: null };
           }
-          const idx = Math.min(asocks.length - 1, Math.floor(u * asocks.length));
-          const posF = u * (asocks.length - 1);
+          const idx = Math.min(sockets.length - 1, Math.floor(u * sockets.length));
+          const posF = u * (sockets.length - 1);
           const i0 = Math.floor(posF);
-          const i1 = Math.min(asocks.length - 1, i0 + 1);
+          const i1 = Math.min(sockets.length - 1, i0 + 1);
           const frac = posF - i0;
-          const s0 = asocks[i0];
-          const s1 = asocks[i1];
+          const s0 = sockets[i0];
+          const s1 = sockets[i1];
           return {
             idx,
             frame: {
-              col: st.frames[idx].col,
+              col: frames[idx].col,
               sxOverride: lerp(s0.x, s1.x, frac),
               syOverride: lerp(s0.y, s1.y, frac)
             },
             socket: {
               angleDeg: lerp(s0.angle_deg, s1.angle_deg, frac),
-              behind: asocks[idx].behind,
-              flipY: Boolean(asocks[idx].flip_y)
+              behind: sockets[idx].behind,
+              flipY: Boolean(sockets[idx].flip_y)
+            }
+          };
+        }
+
+        function evalRealRangedShot(uRaw) {
+          const rsocks = dirSpec.ranged_sockets;
+          const rframes = st.frames;
+          const seq = [2, 3, 4, 3];
+          const u = Math.max(0, Math.min(0.999, uRaw));
+          const seqPos = Math.floor(u * seq.length);
+          const rIdx = seq[Math.min(seq.length - 1, seqPos)];
+          const rSock = (rsocks && rsocks[rIdx]) || { x: dirSpec.ranged_socket.x, y: dirSpec.ranged_socket.y, angle_deg: 0, behind: dirSpec.weapon_behind_hero };
+          const motion = evalAttackMotion(weapon, uRaw);
+          return {
+            idx: rIdx,
+            frame: {
+              col: rframes[rIdx] ? rframes[rIdx].col : (25 + rIdx),
+              sxOverride: rSock.x,
+              syOverride: rSock.y,
+              recoil_px: motion.recoil_px,
+              angle_offset_deg: motion.angle_offset_deg,
+              body_lunge_px: motion.body_lunge_px
+            },
+            socket: {
+              behind: Boolean(rSock.behind),
+              flipY: Math.cos(aimAngle) < 0
             }
           };
         }
@@ -1101,11 +1100,17 @@
           const curve = getAttackCurve(weapon);
           const u = (nowMs - attackStartMs) / curve.duration_ms;
           if (weapon.mode === "melee" && dirSpec.attack_sockets) {
-            const m = evalRealMeleeFrame(u);
+            const m = evalRealSocketSequence(u, dirSpec.attack_sockets, st.frames);
             frameIdx = m.idx;
             frameSpec = m.frame;
             meleeSocketOverride = m.socket;
             isRealMeleeSwing = true;
+          } else if (isRangedWeapon && dirSpec.ranged_sockets) {
+            const r = evalRealRangedShot(u);
+            frameIdx = r.idx;
+            frameSpec = r.frame;
+            rangedSocketOverride = r.socket;
+            isRealRangedPose = true;
           } else {
             frameSpec = evalAttackMotion(weapon, u);
             frameIdx = Math.min(st.frames.length - 1, Math.floor(u * st.frames.length));
@@ -1119,7 +1124,7 @@
           const u = inSwing ? inCycleMs / curve.duration_ms : 0;
           if (weapon.mode === "melee" && dirSpec.attack_sockets) {
             if (inSwing) {
-              const m = evalRealMeleeFrame(u);
+              const m = evalRealSocketSequence(u, dirSpec.attack_sockets, st.frames);
               frameIdx = m.idx;
               frameSpec = m.frame;
               meleeSocketOverride = m.socket;
@@ -1135,6 +1140,35 @@
               const peakSock = computeSocket(frameSpec, dirSpec, curDir, weapon);
               const dirAim = curDir === "west" ? Math.PI : (curDir === "east" ? 0 : (curDir === "north" ? -Math.PI / 2 : Math.PI / 2));
               slashes.push({ x: peakSock.socketX, y: peakSock.socketY, angle: dirAim, born: nowMs, dur: 210 });
+            }
+          } else if (isRangedWeapon && dirSpec.ranged_sockets) {
+            const rsocks = dirSpec.ranged_sockets;
+            const aimU = inSwing ? u : 0.999;
+            const r = evalRealSocketSequence(aimU, rsocks, st.frames);
+            frameIdx = r.idx;
+            const kick = (inSwing && frameIdx >= 3) ? evalAttackMotion(weapon, (u - 0.55) / 0.45) : { recoil_px: 0, angle_offset_deg: 0, body_lunge_px: 0 };
+            frameSpec = {
+              col: r.frame.col,
+              sxOverride: r.frame.sxOverride,
+              syOverride: r.frame.syOverride,
+              recoil_px: kick.recoil_px,
+              angle_offset_deg: kick.angle_offset_deg,
+              body_lunge_px: kick.body_lunge_px
+            };
+            meleeSocketOverride = r.socket;
+            isRealMeleeSwing = true;
+            if (inSwing && frameIdx === 3 && lastLoopCycle !== cycleNum) {
+              lastLoopCycle = cycleNum;
+              const peakSock = computeSocket(frameSpec, dirSpec, curDir, weapon);
+              const rRot = (r.socket.angleDeg * Math.PI) / 180;
+              const muz = getMuzzleWorld(peakSock.socketX, peakSock.socketY, r.socket.flipY, rRot, weapon);
+              muzzleFlashes.push({
+                x: muz.x,
+                y: muz.y,
+                color: weapon.projectile_cell === 0 ? "#67e8f9" : "#fde047",
+                born: nowMs,
+                dur: 110
+              });
             }
           } else {
             frameSpec = evalAttackMotion(weapon, inSwing ? u : 1.0);
@@ -1154,7 +1188,19 @@
           }
         } else {
           frameIdx = Math.floor(tSec * st.fps) % st.frames.length;
-          frameSpec = st.frames[frameIdx];
+          frameSpec = Object.assign({}, st.frames[frameIdx]);
+          if (effectiveState === "idle_ranged" && dirSpec.ranged_sockets && frameSpec.frame_index !== undefined) {
+            const rs = dirSpec.ranged_sockets[frameSpec.frame_index];
+            if (rs) {
+              frameSpec.sxOverride = rs.x;
+              frameSpec.syOverride = rs.y;
+              rangedSocketOverride = {
+                behind: Boolean(rs.behind),
+                flipY: Math.cos(aimAngle) < 0
+              };
+              isRealRangedPose = true;
+            }
+          }
         }
 
         rctx.imageSmoothingEnabled = false;
@@ -1204,17 +1250,17 @@
         const wRot = isRealMeleeSwing
           ? (meleeSocketOverride.angleDeg * Math.PI) / 180
           : aimAngle + offsetRad;
-        const flipWeaponY = isRealMeleeSwing ? meleeSocketOverride.flipY : sock.facingLeft;
-        const weaponBehind = isRealMeleeSwing ? meleeSocketOverride.behind : dirSpec.weapon_behind_hero;
+        const flipWeaponY = isRealMeleeSwing
+          ? meleeSocketOverride.flipY
+          : (isRealRangedPose ? rangedSocketOverride.flipY : sock.facingLeft);
+        const weaponBehind = isRealMeleeSwing
+          ? meleeSocketOverride.behind
+          : (isRealRangedPose ? rangedSocketOverride.behind : dirSpec.weapon_behind_hero);
         const wImg = imgs[weapon.source_file];
         const piv = weapon.compiled_pivot || weapon.pivot;
         const wSz = weapon.compiled_size || weapon.source_size;
         const wSrcX = weapon.isHarvestTool ? (weapon.cell * wSz) : 0;
         const grips = weapon.compiled_grip_hands || [piv];
-        const gripWorlds = grips.map((pt) => gripToWorld(pt, piv, sock.socketX, sock.socketY, wRot, flipWeaponY));
-
-        const useRangedBody = weapon.mode !== "melee";
-        const heroSheetName = useRangedBody ? "hero_ranged_spritesheet.png" : "hero_spritesheet.png";
 
         const drawHero = () => {
           rctx.save();
@@ -1222,7 +1268,7 @@
             rctx.filter = "sepia(1) saturate(6) hue-rotate(-30deg) brightness(1.15)";
           }
           rctx.drawImage(
-            imgs[heroSheetName],
+            imgs["hero_spritesheet.png"],
             frameSpec.col * fw,
             dirSpec.row * fh,
             fw,
@@ -1236,11 +1282,6 @@
         };
 
         const drawWeapon = () => {
-          // Off-hand articulated support arm behind ranged weapon
-          if (!weaponBehind && useRangedBody && gripWorlds.length > 1) {
-            drawPixelArm(sock.shoulderSupport.x, sock.shoulderSupport.y, gripWorlds[1].x, gripWorlds[1].y, false);
-          }
-
           rctx.save();
           rctx.translate(sock.socketX, sock.socketY);
           rctx.rotate(wRot);
@@ -1256,7 +1297,7 @@
             wSz * HERO_ZOOM,
             wSz * HERO_ZOOM
           );
-          if (!useRangedBody && !weaponBehind) {
+          if (weapon.mode === "melee" && !weaponBehind) {
             const gx = Math.round(grips[0].x - piv.x) * HERO_ZOOM;
             const gy = Math.round(grips[0].y - piv.y) * HERO_ZOOM;
             rctx.fillStyle = "#1c1412";
@@ -1266,11 +1307,6 @@
             rctx.fillRect(gx - HERO_ZOOM, gy - HERO_ZOOM, 2 * HERO_ZOOM, HERO_ZOOM);
           }
           rctx.restore();
-
-          // Primary articulated pixel arm (with white cloth forearm bandage) ONLY for ranged chest aiming
-          if (!weaponBehind && useRangedBody) {
-            drawPixelArm(sock.shoulderPrimary.x, sock.shoulderPrimary.y, gripWorlds[0].x, gripWorlds[0].y, true);
-          }
         };
 
         if (weaponBehind) {
