@@ -4930,28 +4930,6 @@ window.EMBERCRAFT_ASSETS = {
           }
         ]
       },
-      "idle_ranged": {
-        "fps": 4,
-        "loop": true,
-        "frames": [
-          {
-            "col": 28,
-            "frame_index": 3
-          },
-          {
-            "col": 28,
-            "frame_index": 3
-          },
-          {
-            "col": 29,
-            "frame_index": 4
-          },
-          {
-            "col": 29,
-            "frame_index": 4
-          }
-        ]
-      },
       "walk": {
         "fps": 10,
         "loop": true,
@@ -5007,7 +4985,7 @@ window.EMBERCRAFT_ASSETS = {
         ]
       },
       "attack": {
-        "fps": 22,
+        "fps": 19,
         "loop": true,
         "frames": [
           {
@@ -5046,11 +5024,15 @@ window.EMBERCRAFT_ASSETS = {
           {
             "col": 24,
             "frame_index": 8
+          },
+          {
+            "col": 16,
+            "frame_index": 0
           }
         ]
       },
       "attack_ranged": {
-        "fps": 15,
+        "fps": 16,
         "loop": true,
         "frames": [
           {
@@ -5069,16 +5051,35 @@ window.EMBERCRAFT_ASSETS = {
             "col": 28,
             "frame_index": 3,
             "emit_vfx": true,
-            "recoil_px": -4,
-            "angle_offset_deg": -8,
-            "body_lunge_px": -2
+            "recoil_px": -3.5,
+            "angle_offset_deg": -7,
+            "body_lunge_px": -1.5
           },
           {
             "col": 29,
             "frame_index": 4,
-            "recoil_px": -2,
+            "recoil_px": -4.5,
+            "angle_offset_deg": -10,
+            "body_lunge_px": -2.0
+          },
+          {
+            "col": 28,
+            "frame_index": 3,
+            "recoil_px": -1.5,
             "angle_offset_deg": -3,
-            "body_lunge_px": -1
+            "body_lunge_px": -0.5
+          },
+          {
+            "col": 27,
+            "frame_index": 2
+          },
+          {
+            "col": 26,
+            "frame_index": 1
+          },
+          {
+            "col": 25,
+            "frame_index": 0
           }
         ]
       },
@@ -5104,7 +5105,7 @@ window.EMBERCRAFT_ASSETS = {
     },
     "attack_curves": {
       "melee": {
-        "duration_ms": 410,
+        "duration_ms": 520,
         "windup_ratio": 0.26,
         "slash_ratio": 0.64,
         "start_deg": -96,
@@ -5112,8 +5113,8 @@ window.EMBERCRAFT_ASSETS = {
         "lunge_px": 4.0
       },
       "ranged": {
-        "duration_ms": 340,
-        "kick_ratio": 0.25,
+        "duration_ms": 560,
+        "kick_ratio": 0.42,
         "recoil_px": -4.5,
         "kick_deg": -10,
         "lunge_px": -2.0
@@ -5330,12 +5331,12 @@ window.EMBERCRAFT_ASSETS = {
       "directions": 4,
       "hero_frames": 99,
       "atlas_cells": 120,
-      "animation_states": 6,
+      "animation_states": 5,
       "weapons": 3
     },
     "source_sha256": {
       "scene_spec.json": "7dab0caefd94159914ebefa87ac36bb49e8385ef93fa1d31b34c2e2d7fd7a0e6",
-      "character_rig.json": "08b6cfc1def29a2552b88ffadf40542b192e03b7c00c538e6923d6db344ec4bd"
+      "character_rig.json": "86da6c43320dcd1e0353f0ebbb788934513a154e3247421575d31c3412558754"
     },
     "asset_sha256": {
       "enemies.png": "8ad42424b3a14733cddb5734b562da2b244cee9b0e30256d8018c55c3d6f5794",

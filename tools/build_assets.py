@@ -464,7 +464,7 @@ def validate_rig_spec(spec: dict[str, Any]) -> list[str]:
 
     max_cols = idle_slots + max_walk + max_attack + max_ranged
     states = spec.get("states", {})
-    for req in ("idle", "idle_ranged", "walk", "attack", "attack_ranged", "hurt"):
+    for req in ("idle", "walk", "attack", "attack_ranged", "hurt"):
         if req not in states:
             errs.append(f"character_rig.states missing required state '{req}'")
 

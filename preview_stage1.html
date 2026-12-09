@@ -327,9 +327,9 @@
       </div>
 
       <div class="controls">
-        <button class="btn active" data-state="idle">idle（待机呼吸8帧）</button>
+        <button class="btn active" data-state="idle">idle（空闲待机）</button>
         <button class="btn" data-state="walk">walk（跑动8帧）</button>
-        <button class="btn" data-state="attack">attack（挥砍/射击）</button>
+        <button class="btn" data-state="attack">attack（前摇→攻击→收招循环）</button>
         <button class="btn" data-state="hurt">hurt（受击）</button>
       </div>
 
@@ -511,6 +511,7 @@
       const floatTexts = [];
       let attackStartMs = 0;
       let attackAnimUntil = 0;
+      let pendingAttack = null;
       let dummyFlashUntil = 0;
       let lastLoopCycle = -1;
       const dummyPos = { x: 354, y: 190, r: 24 };
@@ -639,8 +640,9 @@
         const isRanged = weapon && weapon.mode !== "melee";
         const lunge = (frameSpec.body_lunge_px || 0) * HERO_ZOOM;
         const bobY = (frameSpec.body_bob_y || 0) * HERO_ZOOM;
-        const hx = heroPos.x + Math.cos(aimAngle) * lunge;
-        const hy = heroPos.y + Math.sin(aimAngle) * lunge * 0.45 + bobY;
+        const motionAng = frameSpec.recoilDirAngle !== undefined ? frameSpec.recoilDirAngle : aimAngle;
+        const hx = heroPos.x + Math.cos(motionAng) * lunge;
+        const hy = heroPos.y + Math.sin(motionAng) * lunge * 0.45 + bobY;
         const heroLeft = hx - (fw * HERO_ZOOM) / 2;
         const heroTop = hy - (fh * HERO_ZOOM) / 2;
         const baseSock = isRanged
@@ -667,8 +669,8 @@
           facingLeft,
           sxLocal,
           syLocal,
-          socketX: heroLeft + sxLocal * HERO_ZOOM + Math.cos(aimAngle) * recoil,
-          socketY: heroTop + syLocal * HERO_ZOOM + Math.sin(aimAngle) * recoil,
+          socketX: heroLeft + sxLocal * HERO_ZOOM + Math.cos(motionAng) * recoil,
+          socketY: heroTop + syLocal * HERO_ZOOM + Math.sin(motionAng) * recoil,
           shoulderPrimary: { x: heroLeft + shPrimary.x * HERO_ZOOM, y: heroTop + shPrimary.y * HERO_ZOOM },
           shoulderSupport: { x: heroLeft + shSupport.x * HERO_ZOOM, y: heroTop + shSupport.y * HERO_ZOOM }
         };
@@ -695,43 +697,17 @@
         };
       }
 
-      function triggerPreviewAttack() {
-        const now = performance.now();
-        const weapon = getActiveToolOrWeapon(curWeapon);
-        if (!weapon.isHarvestTool && resourceState[curWeapon] <= 0) {
-          return;
-        }
-        const curve = getAttackCurve(weapon);
-        attackStartMs = now;
-        attackAnimUntil = now + curve.duration_ms;
-
-        const dirSpec = rig.hero_sources[curDir];
-        const atkAsock = (dirSpec.attack_sockets && dirSpec.attack_sockets[7]) || dirSpec.hand_socket;
-        const rngAsock = (dirSpec.ranged_sockets && dirSpec.ranged_sockets[3]) || dirSpec.ranged_socket || dirSpec.hand_socket;
-        const rangedKick = weapon.mode === "melee" ? null : evalAttackMotion(weapon, 0.14);
-        const peakFrame = weapon.mode === "melee"
-          ? { col: 22, sxOverride: atkAsock.x, syOverride: atkAsock.y }
-          : {
-              col: 28,
-              sxOverride: rngAsock.x,
-              syOverride: rngAsock.y,
-              recoil_px: rangedKick.recoil_px,
-              angle_offset_deg: rangedKick.angle_offset_deg,
-              body_lunge_px: rangedKick.body_lunge_px
-            };
-        const sock = computeSocket(peakFrame, dirSpec, curDir, weapon);
-        const dirAim = curDir === "west" ? Math.PI : (curDir === "east" ? 0 : (curDir === "north" ? -Math.PI / 2 : Math.PI / 2));
-
+      function executeAttackImpact(weapon, sock, wRot, flipWeaponY, aimAng, dirAim, now) {
         if (weapon.isHarvestTool) {
           slashes.push({
             x: sock.socketX,
             y: sock.socketY,
-            angle: aimAngle,
+            angle: aimAng,
             born: now,
             dur: 190
           });
           floatTexts.push({
-            x: sock.socketX + Math.cos(aimAngle) * 34,
+            x: sock.socketX + Math.cos(aimAng) * 34,
             y: sock.socketY - 26,
             text: curWeapon === "axe" ? "伐木采集 · 不耗大刀耐久" : "挖矿采集 · 不耗大刀耐久",
             color: curWeapon === "axe" ? "#86efac" : "#fcd34d",
@@ -742,7 +718,7 @@
         }
 
         if (weapon.mode === "melee") {
-          const swingAng = Math.abs(Math.cos(aimAngle)) > 0.25 ? aimAngle : dirAim;
+          const swingAng = Math.abs(Math.cos(aimAng)) > 0.25 ? aimAng : dirAim;
           slashes.push({
             x: sock.socketX,
             y: sock.socketY,
@@ -750,8 +726,8 @@
             born: now,
             dur: 220
           });
-          const hitX = sock.socketX + Math.cos(aimAngle) * 46;
-          const hitY = sock.socketY + Math.sin(aimAngle) * 46;
+          const hitX = sock.socketX + Math.cos(aimAng) * 46;
+          const hitY = sock.socketY + Math.sin(aimAng) * 46;
           const hitDummy =
             Math.hypot(dummyPos.x - hitX, dummyPos.y - hitY) <= 58 ||
             Math.hypot(dummyPos.x - heroPos.x, dummyPos.y - heroPos.y) <= 52;
@@ -762,7 +738,7 @@
             floatTexts.push({ x: dummyPos.x, y: dummyPos.y - 28, text: "-1 耐久（命中）", color: "#fb923c", born: now, dur: 900 });
           } else {
             floatTexts.push({
-              x: sock.socketX + Math.cos(aimAngle) * 34,
+              x: sock.socketX + Math.cos(aimAng) * 34,
               y: sock.socketY - 26,
               text: "空挥 · 不耗耐久",
               color: "#94a3b8",
@@ -771,8 +747,8 @@
             });
           }
         } else {
-          resourceState[curWeapon] -= 1;
-          const muzzle = getMuzzleWorld(sock.socketX, sock.socketY, sock.facingLeft, aimAngle, weapon);
+          resourceState[curWeapon] = Math.max(0, resourceState[curWeapon] - 1);
+          const muzzle = getMuzzleWorld(sock.socketX, sock.socketY, flipWeaponY, wRot, weapon);
           muzzleFlashes.push({
             x: muzzle.x,
             y: muzzle.y,
@@ -790,7 +766,7 @@
           });
           const spreads = weapon.mode === "spread" ? [-0.22, 0, 0.22] : [0];
           spreads.forEach((dAng) => {
-            const a = aimAngle + dAng;
+            const a = aimAng + dAng;
             projectiles.push({
               x: muzzle.x,
               y: muzzle.y,
@@ -804,6 +780,47 @@
             });
           });
         }
+      }
+
+      function spawnPreviewRangedBurst(weapon, sock, wRot, flipWeaponY, fireAng, nowMs) {
+        const muzzle = getMuzzleWorld(sock.socketX, sock.socketY, flipWeaponY, wRot, weapon);
+        muzzleFlashes.push({
+          x: muzzle.x,
+          y: muzzle.y,
+          color: weapon.projectile_cell === 0 ? "#67e8f9" : "#fde047",
+          born: nowMs,
+          dur: 110
+        });
+        const spreads = weapon.mode === "spread" ? [-0.18, 0, 0.18] : [0];
+        spreads.forEach((dAng) => {
+          const a = fireAng + dAng;
+          projectiles.push({
+            x: muzzle.x,
+            y: muzzle.y,
+            vx: Math.cos(a) * 420,
+            vy: Math.sin(a) * 420,
+            angle: a,
+            cell: weapon.projectile_cell,
+            impactCell: weapon.impact_cell,
+            trailColor: weapon.projectile_cell === 0 ? "#38bdf8" : "#fb923c",
+            trail: []
+          });
+        });
+      }
+
+      function triggerPreviewAttack() {
+        const now = performance.now();
+        if (now < attackAnimUntil && pendingAttack && !pendingAttack.fired) {
+          return;
+        }
+        const weapon = getActiveToolOrWeapon(curWeapon);
+        if (!weapon.isHarvestTool && resourceState[curWeapon] <= 0) {
+          return;
+        }
+        const curve = getAttackCurve(weapon);
+        attackStartMs = now;
+        attackAnimUntil = now + curve.duration_ms;
+        pendingAttack = { weaponId: curWeapon, aimAngle, fired: false };
       }
 
       document.getElementById("btn-fire").addEventListener("click", triggerPreviewAttack);
@@ -835,6 +852,8 @@
       document.querySelectorAll("[data-weapon]").forEach((btn) => {
         btn.addEventListener("click", () => {
           curWeapon = btn.dataset.weapon;
+          pendingAttack = null;
+          attackAnimUntil = 0;
           document.querySelectorAll("[data-weapon]").forEach((b) => b.classList.toggle("active-emerald", b === btn));
         });
       });
@@ -1026,72 +1045,57 @@
         const isRangedWeapon = weapon.mode !== "melee";
         const attackStateName = getAttackStateName(weapon);
         const activeAttack = nowMs < attackAnimUntil;
+        if (!activeAttack && pendingAttack) {
+          pendingAttack = null;
+        }
         const previewAttack = !activeAttack && !inp.moving && curState === "attack";
-        const rawState = activeAttack
+        const effectiveState = activeAttack
           ? attackStateName
           : (inp.moving ? "walk" : (previewAttack ? attackStateName : curState));
-        const effectiveState = (rawState === "idle" && isRangedWeapon && rig.states.idle_ranged)
-          ? "idle_ranged"
-          : rawState;
         const st = rig.states[effectiveState];
         const dirSpec = rig.hero_sources[curDir];
 
         let frameIdx = 0;
         let frameSpec;
-        let isRealMeleeSwing = false;
-        let meleeSocketOverride = null;
-        let isRealRangedPose = false;
-        let rangedSocketOverride = null;
+        let useTrackSocket = false;
+        let trackSocket = null;
+        let trackTrigger = null;
 
-        function evalRealSocketSequence(uRaw, sockets, frames) {
-          const u = Math.max(0, Math.min(0.999, uRaw));
-          if (!sockets || !sockets.length) {
-            return { idx: 0, frame: frames[0], socket: null };
+        function evalSocketTrack(uRaw, sockets, frames) {
+          const u = Math.max(0, Math.min(0.9999, uRaw));
+          if (!sockets || !sockets.length || !frames || !frames.length) {
+            return { stepIdx: 0, frameIndex: 0, emitVfx: false, frame: frames[0], socket: null };
           }
-          const idx = Math.min(sockets.length - 1, Math.floor(u * sockets.length));
-          const posF = u * (sockets.length - 1);
-          const i0 = Math.floor(posF);
-          const i1 = Math.min(sockets.length - 1, i0 + 1);
-          const frac = posF - i0;
-          const s0 = sockets[i0];
-          const s1 = sockets[i1];
+          const stepIdx = Math.min(frames.length - 1, Math.floor(u * frames.length));
+          const posF = u * (frames.length - 1);
+          const k0 = Math.floor(posF);
+          const k1 = Math.min(frames.length - 1, k0 + 1);
+          const frac = posF - k0;
+          const f0 = frames[k0];
+          const f1 = frames[k1];
+          const fi0 = f0.frame_index !== undefined ? f0.frame_index : k0;
+          const fi1 = f1.frame_index !== undefined ? f1.frame_index : k1;
+          const s0 = sockets[Math.min(sockets.length - 1, fi0)];
+          const s1 = sockets[Math.min(sockets.length - 1, fi1)];
+          const stepFrame = frames[stepIdx];
+          const curFi = stepFrame.frame_index !== undefined ? stepFrame.frame_index : stepIdx;
+          const curSock = sockets[Math.min(sockets.length - 1, curFi)];
           return {
-            idx,
+            stepIdx,
+            frameIndex: curFi,
+            emitVfx: Boolean(stepFrame.emit_vfx),
             frame: {
-              col: frames[idx].col,
+              col: stepFrame.col,
               sxOverride: lerp(s0.x, s1.x, frac),
-              syOverride: lerp(s0.y, s1.y, frac)
+              syOverride: lerp(s0.y, s1.y, frac),
+              recoil_px: lerp(f0.recoil_px || 0, f1.recoil_px || 0, frac),
+              angle_offset_deg: lerp(f0.angle_offset_deg || 0, f1.angle_offset_deg || 0, frac),
+              body_lunge_px: lerp(f0.body_lunge_px || 0, f1.body_lunge_px || 0, frac)
             },
             socket: {
               angleDeg: lerp(s0.angle_deg, s1.angle_deg, frac),
-              behind: sockets[idx].behind,
-              flipY: Boolean(sockets[idx].flip_y)
-            }
-          };
-        }
-
-        function evalRealRangedShot(uRaw) {
-          const rsocks = dirSpec.ranged_sockets;
-          const rframes = st.frames;
-          const seq = [2, 3, 4, 3];
-          const u = Math.max(0, Math.min(0.999, uRaw));
-          const seqPos = Math.floor(u * seq.length);
-          const rIdx = seq[Math.min(seq.length - 1, seqPos)];
-          const rSock = (rsocks && rsocks[rIdx]) || { x: dirSpec.ranged_socket.x, y: dirSpec.ranged_socket.y, angle_deg: 0, behind: dirSpec.weapon_behind_hero };
-          const motion = evalAttackMotion(weapon, uRaw);
-          return {
-            idx: rIdx,
-            frame: {
-              col: rframes[rIdx] ? rframes[rIdx].col : (25 + rIdx),
-              sxOverride: rSock.x,
-              syOverride: rSock.y,
-              recoil_px: motion.recoil_px,
-              angle_offset_deg: motion.angle_offset_deg,
-              body_lunge_px: motion.body_lunge_px
-            },
-            socket: {
-              behind: Boolean(rSock.behind),
-              flipY: Math.cos(aimAngle) < 0
+              behind: Boolean(curSock.behind),
+              flipY: Boolean(curSock.flip_y)
             }
           };
         }
@@ -1100,106 +1104,92 @@
           const curve = getAttackCurve(weapon);
           const u = (nowMs - attackStartMs) / curve.duration_ms;
           if (weapon.mode === "melee" && dirSpec.attack_sockets) {
-            const m = evalRealSocketSequence(u, dirSpec.attack_sockets, st.frames);
-            frameIdx = m.idx;
+            const m = evalSocketTrack(u, dirSpec.attack_sockets, st.frames);
+            frameIdx = m.stepIdx;
             frameSpec = m.frame;
-            meleeSocketOverride = m.socket;
-            isRealMeleeSwing = true;
+            trackSocket = m.socket;
+            useTrackSocket = true;
+            if (m.emitVfx && pendingAttack && !pendingAttack.fired) {
+              trackTrigger = { kind: "impact", aimAng: pendingAttack.aimAngle };
+            }
           } else if (isRangedWeapon && dirSpec.ranged_sockets) {
-            const r = evalRealRangedShot(u);
-            frameIdx = r.idx;
+            const r = evalSocketTrack(u, dirSpec.ranged_sockets, st.frames);
+            frameIdx = r.stepIdx;
             frameSpec = r.frame;
-            rangedSocketOverride = r.socket;
-            isRealRangedPose = true;
+            const targetAim = pendingAttack ? pendingAttack.aimAngle : aimAngle;
+            frameSpec.recoilDirAngle = targetAim;
+            const facingLeft = Math.cos(targetAim) < 0;
+            const aimWeight = [0, 0.35, 0.75, 1.0, 1.0][r.frameIndex] ?? 1.0;
+            const lowReadyAngle = targetAim + (facingLeft ? -22 : 22) * (Math.PI / 180);
+            const aimRad = lerp(lowReadyAngle, targetAim, aimWeight);
+            const rotRad = aimRad + ((frameSpec.angle_offset_deg || 0) * Math.PI / 180) * (facingLeft ? -1 : 1);
+            trackSocket = {
+              angleDeg: (rotRad * 180) / Math.PI,
+              behind: curDir === "north" ? true : r.socket.behind,
+              flipY: facingLeft
+            };
+            useTrackSocket = true;
+            if (r.emitVfx && pendingAttack && !pendingAttack.fired) {
+              trackTrigger = { kind: "impact", aimAng: targetAim };
+            }
           } else {
             frameSpec = evalAttackMotion(weapon, u);
             frameIdx = Math.min(st.frames.length - 1, Math.floor(u * st.frames.length));
           }
         } else if (previewAttack) {
           const curve = getAttackCurve(weapon);
-          const cycleDur = curve.duration_ms + 220;
+          const cycleDur = curve.duration_ms;
           const cycleNum = Math.floor(nowMs / cycleDur);
-          const inCycleMs = nowMs % cycleDur;
-          const inSwing = inCycleMs < curve.duration_ms;
-          const u = inSwing ? inCycleMs / curve.duration_ms : 0;
+          const u = (nowMs % cycleDur) / cycleDur;
           if (weapon.mode === "melee" && dirSpec.attack_sockets) {
-            if (inSwing) {
-              const m = evalRealSocketSequence(u, dirSpec.attack_sockets, st.frames);
-              frameIdx = m.idx;
-              frameSpec = m.frame;
-              meleeSocketOverride = m.socket;
-              isRealMeleeSwing = true;
-            } else {
-              frameIdx = 0;
-              frameSpec = { col: st.frames[0].col, sxOverride: dirSpec.attack_sockets[0].x, syOverride: dirSpec.attack_sockets[0].y };
-              meleeSocketOverride = { angleDeg: dirSpec.attack_sockets[0].angle_deg, behind: dirSpec.attack_sockets[0].behind, flipY: Boolean(dirSpec.attack_sockets[0].flip_y) };
-              isRealMeleeSwing = true;
-            }
-            if (inSwing && frameIdx === 6 && lastLoopCycle !== cycleNum) {
+            const m = evalSocketTrack(u, dirSpec.attack_sockets, st.frames);
+            frameIdx = m.stepIdx;
+            frameSpec = m.frame;
+            trackSocket = m.socket;
+            useTrackSocket = true;
+            if (m.emitVfx && lastLoopCycle !== cycleNum) {
               lastLoopCycle = cycleNum;
-              const peakSock = computeSocket(frameSpec, dirSpec, curDir, weapon);
-              const dirAim = curDir === "west" ? Math.PI : (curDir === "east" ? 0 : (curDir === "north" ? -Math.PI / 2 : Math.PI / 2));
-              slashes.push({ x: peakSock.socketX, y: peakSock.socketY, angle: dirAim, born: nowMs, dur: 210 });
+              trackTrigger = { kind: "preview_melee" };
             }
           } else if (isRangedWeapon && dirSpec.ranged_sockets) {
-            const rsocks = dirSpec.ranged_sockets;
-            const aimU = inSwing ? u : 0.999;
-            const r = evalRealSocketSequence(aimU, rsocks, st.frames);
-            frameIdx = r.idx;
-            const kick = (inSwing && frameIdx >= 3) ? evalAttackMotion(weapon, (u - 0.55) / 0.45) : { recoil_px: 0, angle_offset_deg: 0, body_lunge_px: 0 };
-            frameSpec = {
-              col: r.frame.col,
-              sxOverride: r.frame.sxOverride,
-              syOverride: r.frame.syOverride,
-              recoil_px: kick.recoil_px,
-              angle_offset_deg: kick.angle_offset_deg,
-              body_lunge_px: kick.body_lunge_px
+            const r = evalSocketTrack(u, dirSpec.ranged_sockets, st.frames);
+            frameIdx = r.stepIdx;
+            frameSpec = r.frame;
+            const facingLeft = curDir === "west" || Boolean(r.socket.flipY);
+            const fireAng = (r.socket.angleDeg * Math.PI) / 180;
+            frameSpec.recoilDirAngle = fireAng;
+            const offsetDeg = (frameSpec.angle_offset_deg || 0) * (facingLeft ? -1 : 1);
+            trackSocket = {
+              angleDeg: r.socket.angleDeg + offsetDeg,
+              behind: r.socket.behind,
+              flipY: facingLeft
             };
-            meleeSocketOverride = r.socket;
-            isRealMeleeSwing = true;
-            if (inSwing && frameIdx === 3 && lastLoopCycle !== cycleNum) {
+            useTrackSocket = true;
+            if (r.emitVfx && lastLoopCycle !== cycleNum) {
               lastLoopCycle = cycleNum;
-              const peakSock = computeSocket(frameSpec, dirSpec, curDir, weapon);
-              const rRot = (r.socket.angleDeg * Math.PI) / 180;
-              const muz = getMuzzleWorld(peakSock.socketX, peakSock.socketY, r.socket.flipY, rRot, weapon);
-              muzzleFlashes.push({
-                x: muz.x,
-                y: muz.y,
-                color: weapon.projectile_cell === 0 ? "#67e8f9" : "#fde047",
-                born: nowMs,
-                dur: 110
-              });
+              trackTrigger = { kind: "preview_ranged", fireAng };
             }
           } else {
-            frameSpec = evalAttackMotion(weapon, inSwing ? u : 1.0);
-            frameIdx = inSwing ? Math.min(st.frames.length - 1, Math.floor(u * st.frames.length)) : 0;
-            if (inSwing && u >= 0.04 && lastLoopCycle !== cycleNum) {
-              lastLoopCycle = cycleNum;
-              const peakSock = computeSocket(frameSpec, dirSpec, curDir, weapon);
-              const muz = getMuzzleWorld(peakSock.socketX, peakSock.socketY, peakSock.facingLeft, aimAngle, weapon);
-              muzzleFlashes.push({
-                x: muz.x,
-                y: muz.y,
-                color: weapon.projectile_cell === 0 ? "#67e8f9" : "#fde047",
-                born: nowMs,
-                dur: 110
-              });
-            }
+            frameSpec = evalAttackMotion(weapon, u);
+            frameIdx = Math.min(st.frames.length - 1, Math.floor(u * st.frames.length));
           }
         } else {
           frameIdx = Math.floor(tSec * st.fps) % st.frames.length;
           frameSpec = Object.assign({}, st.frames[frameIdx]);
-          if (effectiveState === "idle_ranged" && dirSpec.ranged_sockets && frameSpec.frame_index !== undefined) {
-            const rs = dirSpec.ranged_sockets[frameSpec.frame_index];
-            if (rs) {
-              frameSpec.sxOverride = rs.x;
-              frameSpec.syOverride = rs.y;
-              rangedSocketOverride = {
-                behind: Boolean(rs.behind),
-                flipY: Math.cos(aimAngle) < 0
-              };
-              isRealRangedPose = true;
-            }
+          if (effectiveState === "idle" && isRangedWeapon && dirSpec.ranged_sockets && dirSpec.ranged_sockets.length) {
+            const baseRs = dirSpec.ranged_sockets[0];
+            const facingLeft = curDir === "west" || (curDir === "south" && Math.cos(aimAngle) < 0);
+            frameSpec.sxOverride = (curDir === "south" && facingLeft) ? 31 : baseRs.x;
+            frameSpec.syOverride = baseRs.y + (frameSpec.hand_dy || 0);
+            const relaxedDeg = curDir === "west"
+              ? baseRs.angle_deg
+              : (curDir === "north" ? baseRs.angle_deg : (facingLeft ? 180 - baseRs.angle_deg : baseRs.angle_deg));
+            trackSocket = {
+              angleDeg: relaxedDeg,
+              behind: Boolean(baseRs.behind),
+              flipY: facingLeft
+            };
+            useTrackSocket = true;
           }
         }
 
@@ -1247,15 +1237,27 @@
 
         const sock = computeSocket(frameSpec, dirSpec, curDir, weapon);
         const offsetRad = ((frameSpec.angle_offset_deg || 0) * Math.PI) / 180 * (sock.facingLeft ? -1 : 1);
-        const wRot = isRealMeleeSwing
-          ? (meleeSocketOverride.angleDeg * Math.PI) / 180
+        const wRot = useTrackSocket
+          ? (trackSocket.angleDeg * Math.PI) / 180
           : aimAngle + offsetRad;
-        const flipWeaponY = isRealMeleeSwing
-          ? meleeSocketOverride.flipY
-          : (isRealRangedPose ? rangedSocketOverride.flipY : sock.facingLeft);
-        const weaponBehind = isRealMeleeSwing
-          ? meleeSocketOverride.behind
-          : (isRealRangedPose ? rangedSocketOverride.behind : dirSpec.weapon_behind_hero);
+        const flipWeaponY = useTrackSocket
+          ? trackSocket.flipY
+          : sock.facingLeft;
+        const weaponBehind = useTrackSocket
+          ? trackSocket.behind
+          : dirSpec.weapon_behind_hero;
+
+        if (trackTrigger) {
+          const dirAim = curDir === "west" ? Math.PI : (curDir === "east" ? 0 : (curDir === "north" ? -Math.PI / 2 : Math.PI / 2));
+          if (trackTrigger.kind === "impact" && pendingAttack && !pendingAttack.fired) {
+            pendingAttack.fired = true;
+            executeAttackImpact(weapon, sock, wRot, flipWeaponY, trackTrigger.aimAng, dirAim, nowMs);
+          } else if (trackTrigger.kind === "preview_melee") {
+            slashes.push({ x: sock.socketX, y: sock.socketY, angle: dirAim, born: nowMs, dur: 210 });
+          } else if (trackTrigger.kind === "preview_ranged") {
+            spawnPreviewRangedBurst(weapon, sock, wRot, flipWeaponY, trackTrigger.fireAng, nowMs);
+          }
+        }
         const wImg = imgs[weapon.source_file];
         const piv = weapon.compiled_pivot || weapon.pivot;
         const wSz = weapon.compiled_size || weapon.source_size;

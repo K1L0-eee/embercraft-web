@@ -6,12 +6,12 @@
     "directions": 4,
     "hero_frames": 99,
     "atlas_cells": 120,
-    "animation_states": 6,
+    "animation_states": 5,
     "weapons": 3
   },
   "source_sha256": {
     "scene_spec.json": "7dab0caefd94159914ebefa87ac36bb49e8385ef93fa1d31b34c2e2d7fd7a0e6",
-    "character_rig.json": "08b6cfc1def29a2552b88ffadf40542b192e03b7c00c538e6923d6db344ec4bd"
+    "character_rig.json": "86da6c43320dcd1e0353f0ebbb788934513a154e3247421575d31c3412558754"
   },
   "asset_sha256": {
     "enemies.png": "8ad42424b3a14733cddb5734b562da2b244cee9b0e30256d8018c55c3d6f5794",
