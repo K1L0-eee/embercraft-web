@@ -1,0 +1,79 @@
+{
+  "group_id": "aa4e0dc7-707c-4a87-aafa-ede11814df8f",
+  "states": [
+    {
+      "character": {
+        "id": "31869681-fef6-4436-b1f8-5a2e0c153984",
+        "name": "Idle",
+        "prompt": "A resilient, calm, and battle-hardened time-traveling survivor navigating a dark ancient mountain forest. Personality: gritty, alert, determined, and pragmatic under pressure\u2014never panicked, moving with decisive, grounded combat weight. Outfit: a weathered terracotta-orange hooded cloak draped over shoulders with flowing cape edges, a dusty beige-olive adventurer tunic underneath, a dark brown leather belt with small survival pouches, dark charcoal trousers, and sturdy dark brown leather boots. Key details: subtle white cloth bandages wrapped around the right forearm and across the forehead under messy dark hair, focused eyes with a resolute expression. Low top-down 2D retro pixel art style, crisp 1px dark outlines, high-contrast silhouette, matching the exact pixel resolution and proportions of the uploaded reference image.",
+        "size": {
+          "width": 48,
+          "height": 48
+        },
+        "template_id": "mannequin",
+        "directions": 4,
+        "view": "low top-down",
+        "created_at": "2026-12-08T21:39:51.458183+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "west": "Idle/rotations/west.png",
+          "east": "Idle/rotations/east.png",
+          "north": "Idle/rotations/north.png"
+        },
+        "animations": {
+          "Empty-handed_melee_weapon_swing_animation_matching": {
+            "west": [
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/west/frame_000.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/west/frame_001.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/west/frame_002.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/west/frame_003.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/west/frame_004.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/west/frame_005.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/west/frame_006.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/west/frame_007.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/west/frame_008.png"
+            ],
+            "north": [
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/north/frame_000.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/north/frame_001.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/north/frame_002.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/north/frame_003.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/north/frame_004.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/north/frame_005.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/north/frame_006.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/north/frame_007.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/north/frame_008.png"
+            ],
+            "south": [
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/south/frame_000.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/south/frame_001.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/south/frame_002.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/south/frame_003.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/south/frame_004.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/south/frame_005.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/south/frame_006.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/south/frame_007.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/south/frame_008.png"
+            ],
+            "east": [
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/east/frame_000.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/east/frame_001.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/east/frame_002.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/east/frame_003.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/east/frame_004.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/east/frame_005.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/east/frame_006.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/east/frame_007.png",
+              "Idle/animations/Empty-handed_melee_weapon_swing_animation_matching/east/frame_008.png"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-12-09T09:23:27.982662"
+}

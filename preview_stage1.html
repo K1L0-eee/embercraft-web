@@ -428,7 +428,7 @@
       const descMap = {
         "tileset.png": "4 种 16×16 像素地面瓦片（草地/野花/营地暖土/迷雾草）",
         "props.png": "15 格 64×64 统一分辨率道具图集（实拍8帧篝火燃烧动画 + 松树/石矿/富铁矿/工作台 + 围墙/箭塔/火盆）",
-        "hero_spritesheet.png": "PixelLab V3 四向主角图集（4行×16列 · 68×68/帧 · idle 8帧 + walk 8帧）",
+        "hero_spritesheet.png": "PixelLab V3 四向主角全动作图集（4行×25列 · 68×68/帧 · idle 8帧 + walk 8帧 + 空手挥砍 9帧）",
         "hero_ranged_spritesheet.png": "PixelLab 四向端枪身体图集（已收起垂落双臂，供连弩/三连炮胸前双手端持）",
         "enemies.png": "3 种黑夜怪物2帧动画（史莱姆/突袭影狼/夜魔Boss）",
         "vfx_slash.png": "Lv.1 大刀 3 帧白刃月牙剑气特效（32×32/帧）",
@@ -655,8 +655,8 @@
         const dxOff = (frameSpec.hand_dx || 0) * (facingLeft ? -1 : 1);
         const dyOff = frameSpec.hand_dy || 0;
         const recoil = (frameSpec.recoil_px || 0) * (weapon ? (weapon.recoil_mult || 1) : 1) * HERO_ZOOM;
-        const sxLocal = baseSock.x + dxOff;
-        const syLocal = baseSock.y + dyOff;
+        const sxLocal = frameSpec.sxOverride !== undefined ? frameSpec.sxOverride : (baseSock.x + dxOff);
+        const syLocal = frameSpec.syOverride !== undefined ? frameSpec.syOverride : (baseSock.y + dyOff);
         const shPrimary = (facing === "south" && facingLeft && dirSpec.shoulder_socket_left)
           ? dirSpec.shoulder_socket_left
           : (dirSpec.shoulder_socket || baseSock);
@@ -751,8 +751,12 @@
         attackAnimUntil = now + curve.duration_ms;
 
         const dirSpec = rig.hero_sources[curDir];
-        const peakFrame = evalAttackMotion(weapon, weapon.mode === "melee" ? 0.42 : 0.14);
+        const atkAsock = (dirSpec.attack_sockets && dirSpec.attack_sockets[7]) || dirSpec.hand_socket;
+        const peakFrame = weapon.mode === "melee"
+          ? { col: 22, sxOverride: atkAsock.x, syOverride: atkAsock.y }
+          : evalAttackMotion(weapon, 0.14);
         const sock = computeSocket(peakFrame, dirSpec, curDir, weapon);
+        const dirAim = curDir === "west" ? Math.PI : (curDir === "east" ? 0 : (curDir === "north" ? -Math.PI / 2 : Math.PI / 2));
 
         if (weapon.isHarvestTool) {
           slashes.push({
@@ -774,10 +778,11 @@
         }
 
         if (weapon.mode === "melee") {
+          const swingAng = Math.abs(Math.cos(aimAngle)) > 0.25 ? aimAngle : dirAim;
           slashes.push({
             x: sock.socketX,
             y: sock.socketY,
-            angle: aimAngle,
+            angle: swingAng,
             born: now,
             dur: 220
           });
@@ -1061,28 +1066,82 @@
 
         let frameIdx = 0;
         let frameSpec;
+        let isRealMeleeSwing = false;
+        let meleeSocketOverride = null;
+
+        function evalRealMeleeFrame(uRaw) {
+          const u = Math.max(0, Math.min(0.999, uRaw));
+          const asocks = dirSpec.attack_sockets;
+          if (!asocks || !asocks.length) {
+            return { idx: 0, frame: st.frames[0], socket: null };
+          }
+          const idx = Math.min(asocks.length - 1, Math.floor(u * asocks.length));
+          const posF = u * (asocks.length - 1);
+          const i0 = Math.floor(posF);
+          const i1 = Math.min(asocks.length - 1, i0 + 1);
+          const frac = posF - i0;
+          const s0 = asocks[i0];
+          const s1 = asocks[i1];
+          return {
+            idx,
+            frame: {
+              col: st.frames[idx].col,
+              sxOverride: lerp(s0.x, s1.x, frac),
+              syOverride: lerp(s0.y, s1.y, frac)
+            },
+            socket: {
+              angleDeg: lerp(s0.angle_deg, s1.angle_deg, frac),
+              behind: asocks[idx].behind,
+              flipY: Boolean(asocks[idx].flip_y)
+            }
+          };
+        }
+
         if (activeAttack) {
           const curve = getAttackCurve(weapon);
           const u = (nowMs - attackStartMs) / curve.duration_ms;
-          frameSpec = evalAttackMotion(weapon, u);
-          frameIdx = Math.min(st.frames.length - 1, Math.floor(u * st.frames.length));
+          if (weapon.mode === "melee" && dirSpec.attack_sockets) {
+            const m = evalRealMeleeFrame(u);
+            frameIdx = m.idx;
+            frameSpec = m.frame;
+            meleeSocketOverride = m.socket;
+            isRealMeleeSwing = true;
+          } else {
+            frameSpec = evalAttackMotion(weapon, u);
+            frameIdx = Math.min(st.frames.length - 1, Math.floor(u * st.frames.length));
+          }
         } else if (previewAttack) {
           const curve = getAttackCurve(weapon);
-          const cycleDur = curve.duration_ms + 240;
+          const cycleDur = curve.duration_ms + 220;
           const cycleNum = Math.floor(nowMs / cycleDur);
           const inCycleMs = nowMs % cycleDur;
           const inSwing = inCycleMs < curve.duration_ms;
-          const u = inSwing ? inCycleMs / curve.duration_ms : 1.0;
-          frameSpec = evalAttackMotion(weapon, u);
-          frameIdx = inSwing ? Math.min(st.frames.length - 1, Math.floor(u * st.frames.length)) : 0;
-
-          const triggerThreshold = weapon.mode === "melee" ? curve.windup_ratio + 0.04 : 0.04;
-          if (inSwing && u >= triggerThreshold && lastLoopCycle !== cycleNum) {
-            lastLoopCycle = cycleNum;
-            const peakSock = computeSocket(frameSpec, dirSpec, curDir, weapon);
-            if (weapon.mode === "melee") {
-              slashes.push({ x: peakSock.socketX, y: peakSock.socketY, angle: aimAngle, born: nowMs, dur: 200 });
+          const u = inSwing ? inCycleMs / curve.duration_ms : 0;
+          if (weapon.mode === "melee" && dirSpec.attack_sockets) {
+            if (inSwing) {
+              const m = evalRealMeleeFrame(u);
+              frameIdx = m.idx;
+              frameSpec = m.frame;
+              meleeSocketOverride = m.socket;
+              isRealMeleeSwing = true;
             } else {
+              frameIdx = 0;
+              frameSpec = { col: st.frames[0].col, sxOverride: dirSpec.attack_sockets[0].x, syOverride: dirSpec.attack_sockets[0].y };
+              meleeSocketOverride = { angleDeg: dirSpec.attack_sockets[0].angle_deg, behind: dirSpec.attack_sockets[0].behind, flipY: Boolean(dirSpec.attack_sockets[0].flip_y) };
+              isRealMeleeSwing = true;
+            }
+            if (inSwing && frameIdx === 6 && lastLoopCycle !== cycleNum) {
+              lastLoopCycle = cycleNum;
+              const peakSock = computeSocket(frameSpec, dirSpec, curDir, weapon);
+              const dirAim = curDir === "west" ? Math.PI : (curDir === "east" ? 0 : (curDir === "north" ? -Math.PI / 2 : Math.PI / 2));
+              slashes.push({ x: peakSock.socketX, y: peakSock.socketY, angle: dirAim, born: nowMs, dur: 210 });
+            }
+          } else {
+            frameSpec = evalAttackMotion(weapon, inSwing ? u : 1.0);
+            frameIdx = inSwing ? Math.min(st.frames.length - 1, Math.floor(u * st.frames.length)) : 0;
+            if (inSwing && u >= 0.04 && lastLoopCycle !== cycleNum) {
+              lastLoopCycle = cycleNum;
+              const peakSock = computeSocket(frameSpec, dirSpec, curDir, weapon);
               const muz = getMuzzleWorld(peakSock.socketX, peakSock.socketY, peakSock.facingLeft, aimAngle, weapon);
               muzzleFlashes.push({
                 x: muz.x,
@@ -1142,15 +1201,19 @@
 
         const sock = computeSocket(frameSpec, dirSpec, curDir, weapon);
         const offsetRad = ((frameSpec.angle_offset_deg || 0) * Math.PI) / 180 * (sock.facingLeft ? -1 : 1);
-        const wRot = aimAngle + offsetRad;
+        const wRot = isRealMeleeSwing
+          ? (meleeSocketOverride.angleDeg * Math.PI) / 180
+          : aimAngle + offsetRad;
+        const flipWeaponY = isRealMeleeSwing ? meleeSocketOverride.flipY : sock.facingLeft;
+        const weaponBehind = isRealMeleeSwing ? meleeSocketOverride.behind : dirSpec.weapon_behind_hero;
         const wImg = imgs[weapon.source_file];
         const piv = weapon.compiled_pivot || weapon.pivot;
         const wSz = weapon.compiled_size || weapon.source_size;
         const wSrcX = weapon.isHarvestTool ? (weapon.cell * wSz) : 0;
         const grips = weapon.compiled_grip_hands || [piv];
-        const gripWorlds = grips.map((pt) => gripToWorld(pt, piv, sock.socketX, sock.socketY, wRot, sock.facingLeft));
+        const gripWorlds = grips.map((pt) => gripToWorld(pt, piv, sock.socketX, sock.socketY, wRot, flipWeaponY));
 
-        const useRangedBody = (weapon.mode !== "melee") || activeAttack || previewAttack;
+        const useRangedBody = weapon.mode !== "melee";
         const heroSheetName = useRangedBody ? "hero_ranged_spritesheet.png" : "hero_spritesheet.png";
 
         const drawHero = () => {
@@ -1174,14 +1237,14 @@
 
         const drawWeapon = () => {
           // Off-hand articulated support arm behind ranged weapon
-          if (!dirSpec.weapon_behind_hero && useRangedBody && gripWorlds.length > 1) {
+          if (!weaponBehind && useRangedBody && gripWorlds.length > 1) {
             drawPixelArm(sock.shoulderSupport.x, sock.shoulderSupport.y, gripWorlds[1].x, gripWorlds[1].y, false);
           }
 
           rctx.save();
           rctx.translate(sock.socketX, sock.socketY);
           rctx.rotate(wRot);
-          if (sock.facingLeft) rctx.scale(1, -1);
+          if (flipWeaponY) rctx.scale(1, -1);
           rctx.drawImage(
             wImg,
             wSrcX,
@@ -1193,7 +1256,7 @@
             wSz * HERO_ZOOM,
             wSz * HERO_ZOOM
           );
-          if (!useRangedBody) {
+          if (!useRangedBody && !weaponBehind) {
             const gx = Math.round(grips[0].x - piv.x) * HERO_ZOOM;
             const gy = Math.round(grips[0].y - piv.y) * HERO_ZOOM;
             rctx.fillStyle = "#1c1412";
@@ -1204,13 +1267,13 @@
           }
           rctx.restore();
 
-          // Primary articulated pixel arm (with white cloth forearm bandage) reaching handle grip
-          if (!dirSpec.weapon_behind_hero && useRangedBody) {
+          // Primary articulated pixel arm (with white cloth forearm bandage) ONLY for ranged chest aiming
+          if (!weaponBehind && useRangedBody) {
             drawPixelArm(sock.shoulderPrimary.x, sock.shoulderPrimary.y, gripWorlds[0].x, gripWorlds[0].y, true);
           }
         };
 
-        if (dirSpec.weapon_behind_hero) {
+        if (weaponBehind) {
           drawWeapon();
           drawHero();
         } else {
@@ -1332,7 +1395,7 @@
         }
 
         document.getElementById("stat-frame").textContent = `${curDir} · ${effectiveState} #${frameIdx + 1}/${st.frames.length}`;
-        document.getElementById("stat-socket").textContent = `(${sock.sxLocal},${sock.syLocal}) · ${dirSpec.weapon_behind_hero ? "Z:人物后" : "Z:人物前"}`;
+        document.getElementById("stat-socket").textContent = `(${Math.round(sock.sxLocal)},${Math.round(sock.syLocal)}) · ${weaponBehind ? "Z:人物后" : "Z:人物前"}`;
         document.getElementById("stat-resource").textContent = weapon.isHarvestTool
           ? "自动工具 · 0 耐久消耗"
           : (weapon.consume_type === "durability"

@@ -4353,6 +4353,73 @@ window.EMBERCRAFT_ASSETS = {
           "x": 33,
           "y": 37
         },
+        "attack": [
+          "assets/pixellab/hero/attack/south/frame_000.png",
+          "assets/pixellab/hero/attack/south/frame_001.png",
+          "assets/pixellab/hero/attack/south/frame_002.png",
+          "assets/pixellab/hero/attack/south/frame_003.png",
+          "assets/pixellab/hero/attack/south/frame_004.png",
+          "assets/pixellab/hero/attack/south/frame_005.png",
+          "assets/pixellab/hero/attack/south/frame_006.png",
+          "assets/pixellab/hero/attack/south/frame_007.png",
+          "assets/pixellab/hero/attack/south/frame_008.png"
+        ],
+        "attack_sockets": [
+          {
+            "x": 42,
+            "y": 41,
+            "angle_deg": 15,
+            "behind": false
+          },
+          {
+            "x": 44,
+            "y": 39,
+            "angle_deg": -18,
+            "behind": false
+          },
+          {
+            "x": 46,
+            "y": 39,
+            "angle_deg": -52,
+            "behind": false
+          },
+          {
+            "x": 48,
+            "y": 38,
+            "angle_deg": -78,
+            "behind": false
+          },
+          {
+            "x": 45,
+            "y": 37,
+            "angle_deg": -22,
+            "behind": false
+          },
+          {
+            "x": 42,
+            "y": 37,
+            "angle_deg": 24,
+            "behind": false
+          },
+          {
+            "x": 44,
+            "y": 35,
+            "angle_deg": 8,
+            "behind": false
+          },
+          {
+            "x": 42,
+            "y": 37,
+            "angle_deg": 35,
+            "behind": false
+          },
+          {
+            "x": 47,
+            "y": 39,
+            "angle_deg": 45,
+            "behind": false
+          }
+        ],
         "weapon_behind_hero": false
       },
       "north": {
@@ -4380,6 +4447,73 @@ window.EMBERCRAFT_ASSETS = {
           "x": 44,
           "y": 35
         },
+        "attack": [
+          "assets/pixellab/hero/attack/north/frame_000.png",
+          "assets/pixellab/hero/attack/north/frame_001.png",
+          "assets/pixellab/hero/attack/north/frame_002.png",
+          "assets/pixellab/hero/attack/north/frame_003.png",
+          "assets/pixellab/hero/attack/north/frame_004.png",
+          "assets/pixellab/hero/attack/north/frame_005.png",
+          "assets/pixellab/hero/attack/north/frame_006.png",
+          "assets/pixellab/hero/attack/north/frame_007.png",
+          "assets/pixellab/hero/attack/north/frame_008.png"
+        ],
+        "attack_sockets": [
+          {
+            "x": 44,
+            "y": 40,
+            "angle_deg": -15,
+            "behind": true
+          },
+          {
+            "x": 44,
+            "y": 39,
+            "angle_deg": -35,
+            "behind": true
+          },
+          {
+            "x": 45,
+            "y": 38,
+            "angle_deg": -55,
+            "behind": true
+          },
+          {
+            "x": 47,
+            "y": 40,
+            "angle_deg": -25,
+            "behind": false
+          },
+          {
+            "x": 47,
+            "y": 37,
+            "angle_deg": -60,
+            "behind": false
+          },
+          {
+            "x": 49,
+            "y": 35,
+            "angle_deg": -105,
+            "behind": false
+          },
+          {
+            "x": 54,
+            "y": 34,
+            "angle_deg": -50,
+            "behind": false
+          },
+          {
+            "x": 52,
+            "y": 37,
+            "angle_deg": -5,
+            "behind": false
+          },
+          {
+            "x": 46,
+            "y": 39,
+            "angle_deg": 25,
+            "behind": true
+          }
+        ],
         "weapon_behind_hero": true
       },
       "east": {
@@ -4407,6 +4541,73 @@ window.EMBERCRAFT_ASSETS = {
           "x": 40,
           "y": 37
         },
+        "attack": [
+          "assets/pixellab/hero/attack/east/frame_000.png",
+          "assets/pixellab/hero/attack/east/frame_001.png",
+          "assets/pixellab/hero/attack/east/frame_002.png",
+          "assets/pixellab/hero/attack/east/frame_003.png",
+          "assets/pixellab/hero/attack/east/frame_004.png",
+          "assets/pixellab/hero/attack/east/frame_005.png",
+          "assets/pixellab/hero/attack/east/frame_006.png",
+          "assets/pixellab/hero/attack/east/frame_007.png",
+          "assets/pixellab/hero/attack/east/frame_008.png"
+        ],
+        "attack_sockets": [
+          {
+            "x": 36,
+            "y": 41,
+            "angle_deg": 10,
+            "behind": false
+          },
+          {
+            "x": 36,
+            "y": 40,
+            "angle_deg": -25,
+            "behind": false
+          },
+          {
+            "x": 38,
+            "y": 36,
+            "angle_deg": -65,
+            "behind": false
+          },
+          {
+            "x": 36,
+            "y": 34,
+            "angle_deg": -102,
+            "behind": false
+          },
+          {
+            "x": 34,
+            "y": 34,
+            "angle_deg": -128,
+            "behind": false
+          },
+          {
+            "x": 33,
+            "y": 34,
+            "angle_deg": -145,
+            "behind": false
+          },
+          {
+            "x": 42,
+            "y": 34,
+            "angle_deg": -52,
+            "behind": false
+          },
+          {
+            "x": 54,
+            "y": 30,
+            "angle_deg": 12,
+            "behind": false
+          },
+          {
+            "x": 49,
+            "y": 34,
+            "angle_deg": 42,
+            "behind": false
+          }
+        ],
         "weapon_behind_hero": false
       },
       "west": {
@@ -4434,6 +4635,82 @@ window.EMBERCRAFT_ASSETS = {
           "x": 28,
           "y": 37
         },
+        "attack": [
+          "assets/pixellab/hero/attack/west/frame_000.png",
+          "assets/pixellab/hero/attack/west/frame_001.png",
+          "assets/pixellab/hero/attack/west/frame_002.png",
+          "assets/pixellab/hero/attack/west/frame_003.png",
+          "assets/pixellab/hero/attack/west/frame_004.png",
+          "assets/pixellab/hero/attack/west/frame_005.png",
+          "assets/pixellab/hero/attack/west/frame_006.png",
+          "assets/pixellab/hero/attack/west/frame_007.png",
+          "assets/pixellab/hero/attack/west/frame_008.png"
+        ],
+        "attack_sockets": [
+          {
+            "x": 31,
+            "y": 41,
+            "angle_deg": -190,
+            "behind": false,
+            "flip_y": true
+          },
+          {
+            "x": 31,
+            "y": 40,
+            "angle_deg": -155,
+            "behind": false,
+            "flip_y": true
+          },
+          {
+            "x": 29,
+            "y": 36,
+            "angle_deg": -115,
+            "behind": false,
+            "flip_y": true
+          },
+          {
+            "x": 31,
+            "y": 34,
+            "angle_deg": -78,
+            "behind": false,
+            "flip_y": true
+          },
+          {
+            "x": 33,
+            "y": 34,
+            "angle_deg": -52,
+            "behind": false,
+            "flip_y": true
+          },
+          {
+            "x": 34,
+            "y": 34,
+            "angle_deg": -35,
+            "behind": false,
+            "flip_y": true
+          },
+          {
+            "x": 25,
+            "y": 34,
+            "angle_deg": -128,
+            "behind": false,
+            "flip_y": true
+          },
+          {
+            "x": 13,
+            "y": 30,
+            "angle_deg": -192,
+            "behind": false,
+            "flip_y": true
+          },
+          {
+            "x": 18,
+            "y": 34,
+            "angle_deg": -222,
+            "behind": false,
+            "flip_y": true
+          }
+        ],
         "weapon_behind_hero": false
       }
     },
@@ -4547,37 +4824,45 @@ window.EMBERCRAFT_ASSETS = {
         ]
       },
       "attack": {
-        "fps": 12,
+        "fps": 22,
         "loop": true,
         "frames": [
           {
-            "col": 0,
-            "hand_dx": -2,
-            "hand_dy": -2,
-            "angle_offset_deg": -96,
-            "body_lunge_px": -1
+            "col": 16,
+            "frame_index": 0
           },
           {
-            "col": 0,
-            "hand_dx": 4,
-            "hand_dy": -1,
-            "angle_offset_deg": 18,
-            "body_lunge_px": 4,
+            "col": 17,
+            "frame_index": 1
+          },
+          {
+            "col": 18,
+            "frame_index": 2
+          },
+          {
+            "col": 19,
+            "frame_index": 3
+          },
+          {
+            "col": 20,
+            "frame_index": 4
+          },
+          {
+            "col": 21,
+            "frame_index": 5
+          },
+          {
+            "col": 22,
+            "frame_index": 6,
             "emit_vfx": true
           },
           {
-            "col": 0,
-            "hand_dx": 3,
-            "hand_dy": 2,
-            "angle_offset_deg": 76,
-            "body_lunge_px": 3
+            "col": 23,
+            "frame_index": 7
           },
           {
-            "col": 0,
-            "hand_dx": 1,
-            "hand_dy": 0,
-            "angle_offset_deg": 20,
-            "body_lunge_px": 1
+            "col": 24,
+            "frame_index": 8
           }
         ]
       },
@@ -4642,7 +4927,7 @@ window.EMBERCRAFT_ASSETS = {
     },
     "attack_curves": {
       "melee": {
-        "duration_ms": 300,
+        "duration_ms": 410,
         "windup_ratio": 0.26,
         "slash_ratio": 0.64,
         "start_deg": -96,
@@ -4866,19 +5151,19 @@ window.EMBERCRAFT_ASSETS = {
       "rings": 3,
       "nodes": 64,
       "directions": 4,
-      "hero_frames": 43,
-      "atlas_cells": 64,
+      "hero_frames": 79,
+      "atlas_cells": 100,
       "animation_states": 5,
       "weapons": 3
     },
     "source_sha256": {
       "scene_spec.json": "7dab0caefd94159914ebefa87ac36bb49e8385ef93fa1d31b34c2e2d7fd7a0e6",
-      "character_rig.json": "ae554ce929d84a484a359a9f34ed6df0ecc6dc392b14fb9eddfacad2bb357de7"
+      "character_rig.json": "6ad18cc18b2babd9ccb5f0b8488b81b2050aa7145d72809d9e5f376a122942f5"
     },
     "asset_sha256": {
       "enemies.png": "8ad42424b3a14733cddb5734b562da2b244cee9b0e30256d8018c55c3d6f5794",
-      "hero_ranged_spritesheet.png": "607effae21c2421e591d37c0368cbd812fd4ea8cfc4afb03b45acef0dbf9257b",
-      "hero_spritesheet.png": "19c99b1f84818fe4523adc32565213573588a10bed0541208ed8dec0cb09ed4a",
+      "hero_ranged_spritesheet.png": "3f1a73e1595ff5b90ebee272c2fa0f39fe0a6ae4a703d654d558eacdd8c5d3f6",
+      "hero_spritesheet.png": "e895e84dd00b71896e86acefb50703e7f97edfb54c0f23d6877825e0e908f50a",
       "icons.png": "a3439b70eb45f907637f06f13dd5d6ac2aa07e6d71e54c3fd2c54752949234b1",
       "projectiles.png": "2a03e4808485361d0b250e07dc6c8ca3cbe581dc483df57c2088142c8e460053",
       "props.png": "5daf10d56d20804842167989916a487bd96287ac071b0b396b293e6bf595673c",

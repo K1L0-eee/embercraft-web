@@ -387,6 +387,7 @@ def validate_rig_spec(spec: dict[str, Any]) -> list[str]:
     seen_rows: set[int] = set()
     idle_slots = 1
     max_walk = 0
+    max_attack = 0
     for d in expected_dirs:
         if d not in hero_sources:
             errs.append(f"character_rig.hero_sources missing direction '{d}'")
@@ -424,6 +425,20 @@ def validate_rig_spec(spec: dict[str, Any]) -> list[str]:
                 if not w_rel or not (ROOT / w_rel).is_file():
                     errs.append(f"character_rig.hero_sources.{d}.walk[{idx}] missing on disk: {w_rel}")
 
+        atk_list = ds.get("attack", [])
+        if atk_list:
+            max_attack = max(max_attack, len(atk_list))
+            for idx, a_rel in enumerate(atk_list):
+                if not a_rel or not (ROOT / a_rel).is_file():
+                    errs.append(f"character_rig.hero_sources.{d}.attack[{idx}] missing on disk: {a_rel}")
+            asocks = ds.get("attack_sockets", [])
+            if len(asocks) != len(atk_list):
+                errs.append(f"character_rig.hero_sources.{d}.attack_sockets len={len(asocks)} != attack len={len(atk_list)}")
+            for idx, sk in enumerate(asocks):
+                ax, ay = sk.get("x", -1), sk.get("y", -1)
+                if not (isinstance(ax, int) and isinstance(ay, int) and 0 <= ax <= fw and 0 <= ay <= fh):
+                    errs.append(f"character_rig.hero_sources.{d}.attack_sockets[{idx}]=({ax},{ay}) out of bounds {fw}x{fh}")
+
         for sock_key in ("hand_socket", "hand_socket_left", "shoulder_socket", "shoulder_socket_left", "ranged_socket", "ranged_socket_left"):
             if sock_key.endswith("_left") and sock_key not in ds:
                 continue
@@ -432,7 +447,7 @@ def validate_rig_spec(spec: dict[str, Any]) -> list[str]:
             if not (isinstance(sx, int) and isinstance(sy, int) and 0 <= sx <= fw and 0 <= sy <= fh):
                 errs.append(f"character_rig.hero_sources.{d}.{sock_key}=({sx},{sy}) out of bounds {fw}x{fh}")
 
-    max_cols = idle_slots + max_walk
+    max_cols = idle_slots + max_walk + max_attack
     states = spec.get("states", {})
     for req in ("idle", "walk", "attack", "attack_ranged", "hurt"):
         if req not in states:
@@ -734,13 +749,14 @@ def build_props(scene_spec: dict[str, Any]) -> PixelCanvas:
 
 
 def build_hero_spritesheet(rig: dict[str, Any]) -> PixelCanvas:
-    """Pack PixelLab 4-direction idle strips/poses (cols 0..7) + 8-frame walk (cols 8..15) into a normalized atlas."""
+    """Pack PixelLab 4-direction idle (0..7), walk (8..15), and empty-hand melee swing (16..24)."""
     fw, fh = rig["frame_width"], rig["frame_height"]
     dirs = rig["directions"]
     hero_sources = rig["hero_sources"]
     idle_slots = max(hero_sources[d].get("idle_sheet", {}).get("frames", 1) for d in dirs)
     max_walk = max(len(hero_sources[d]["walk"]) for d in dirs)
-    sheet = PixelCanvas(fw * (idle_slots + max_walk), fh * len(dirs))
+    max_attack = max(len(hero_sources[d].get("attack", [])) for d in dirs)
+    sheet = PixelCanvas(fw * (idle_slots + max_walk + max_attack), fh * len(dirs))
 
     for d in dirs:
         dspec = hero_sources[d]
@@ -770,13 +786,24 @@ def build_hero_spritesheet(rig: dict[str, Any]) -> PixelCanvas:
                 col_idx * fw + (fw - w_img.width) // 2,
                 row * fh + (fh - w_img.height) // 2,
             )
+
+        for idx, atk_rel in enumerate(dspec.get("attack", [])):
+            col_idx = idle_slots + max_walk + idx
+            a_img = decode_png_to_canvas(ROOT / atk_rel)
+            sheet.blit(
+                a_img,
+                col_idx * fw + (fw - a_img.width) // 2,
+                row * fh + (fh - a_img.height) // 2,
+            )
     return sheet
 
 
 def build_hero_ranged_spritesheet(hero_atlas: PixelCanvas, rig: dict[str, Any]) -> PixelCanvas:
-    """Create a tucked-arm hero torso atlas by erasing dangling hands/bandages for 2-hand chest aiming."""
+    """Create a tucked-arm hero torso atlas by erasing dangling hands/bandages in idle/walk cols 0..15."""
     fw, fh = rig["frame_width"], rig["frame_height"]
-    cols = hero_atlas.width // fw
+    idle_slots = max(rig["hero_sources"][d].get("idle_sheet", {}).get("frames", 1) for d in rig["directions"])
+    max_walk = max(len(rig["hero_sources"][d]["walk"]) for d in rig["directions"])
+    cols = idle_slots + max_walk
     out = PixelCanvas(hero_atlas.width, hero_atlas.height)
     out.buf[:] = hero_atlas.buf
 
@@ -1184,11 +1211,12 @@ def build_all() -> int:
     hero_sources = rig_spec["hero_sources"]
     idle_slots = max(hero_sources[d].get("idle_sheet", {}).get("frames", 1) for d in dirs)
     max_walk = max(len(hero_sources[d]["walk"]) for d in dirs)
+    max_attack = max(len(hero_sources[d].get("attack", [])) for d in dirs)
     hero_frames = sum(
-        hero_sources[d].get("idle_sheet", {}).get("frames", 1) + len(hero_sources[d]["walk"])
+        hero_sources[d].get("idle_sheet", {}).get("frames", 1) + len(hero_sources[d]["walk"]) + len(hero_sources[d].get("attack", []))
         for d in dirs
     )
-    atlas_cells = len(dirs) * (idle_slots + max_walk)
+    atlas_cells = len(dirs) * (idle_slots + max_walk + max_attack)
     manifest = {
         "schema_version": 3,
         "counts": {

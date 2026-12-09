@@ -4,19 +4,19 @@
     "rings": 3,
     "nodes": 64,
     "directions": 4,
-    "hero_frames": 43,
-    "atlas_cells": 64,
+    "hero_frames": 79,
+    "atlas_cells": 100,
     "animation_states": 5,
     "weapons": 3
   },
   "source_sha256": {
     "scene_spec.json": "7dab0caefd94159914ebefa87ac36bb49e8385ef93fa1d31b34c2e2d7fd7a0e6",
-    "character_rig.json": "ae554ce929d84a484a359a9f34ed6df0ecc6dc392b14fb9eddfacad2bb357de7"
+    "character_rig.json": "6ad18cc18b2babd9ccb5f0b8488b81b2050aa7145d72809d9e5f376a122942f5"
   },
   "asset_sha256": {
     "enemies.png": "8ad42424b3a14733cddb5734b562da2b244cee9b0e30256d8018c55c3d6f5794",
-    "hero_ranged_spritesheet.png": "607effae21c2421e591d37c0368cbd812fd4ea8cfc4afb03b45acef0dbf9257b",
-    "hero_spritesheet.png": "19c99b1f84818fe4523adc32565213573588a10bed0541208ed8dec0cb09ed4a",
+    "hero_ranged_spritesheet.png": "3f1a73e1595ff5b90ebee272c2fa0f39fe0a6ae4a703d654d558eacdd8c5d3f6",
+    "hero_spritesheet.png": "e895e84dd00b71896e86acefb50703e7f97edfb54c0f23d6877825e0e908f50a",
     "icons.png": "a3439b70eb45f907637f06f13dd5d6ac2aa07e6d71e54c3fd2c54752949234b1",
     "projectiles.png": "2a03e4808485361d0b250e07dc6c8ca3cbe581dc483df57c2088142c8e460053",
     "props.png": "5daf10d56d20804842167989916a487bd96287ac071b0b396b293e6bf595673c",
