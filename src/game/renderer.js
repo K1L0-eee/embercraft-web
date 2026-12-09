@@ -9,6 +9,7 @@
   "use strict";
 
   const ZOOM = 2; // 1024x600 canvas -> 512x300 crisp world pixels at 1:1 sprite density
+  const HERO_SCALE = 0.75; // Slightly smaller hero & held weapon relative to trees/world
 
   const ASSET_FILES = [
     "tileset.png",
@@ -406,6 +407,10 @@
         ctx.restore();
       };
 
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.scale(HERO_SCALE, HERO_SCALE);
+      ctx.translate(-p.x, -p.y);
       if (weaponBehind) {
         drawWeapon();
         drawHero();
@@ -413,6 +418,7 @@
         drawHero();
         drawWeapon();
       }
+      ctx.restore();
     }
 
     function drawMiniMap(state) {
@@ -746,7 +752,7 @@
         ctx.save();
         ctx.translate(sl.x, sl.y);
         ctx.rotate(sl.angle);
-        ctx.drawImage(imgs["vfx_slash.png"], fIdx * 32, 0, 32, 32, -8, -16, 32, 32);
+        ctx.drawImage(imgs["vfx_slash.png"], fIdx * 32, 0, 32, 32, -6, -13, 26, 26);
         ctx.restore();
       }
       for (let i = 0; i < fx.muzzleFlashes.length; i++) {

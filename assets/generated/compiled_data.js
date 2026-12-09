@@ -5335,7 +5335,7 @@ window.EMBERCRAFT_ASSETS = {
       "weapons": 3
     },
     "source_sha256": {
-      "scene_spec.json": "7dab0caefd94159914ebefa87ac36bb49e8385ef93fa1d31b34c2e2d7fd7a0e6",
+      "scene_spec.json": "e8e21e5adca2bc3f3cc9114435bdd6fc54a2f380e20e88fff138d93cbdd507ff",
       "character_rig.json": "86da6c43320dcd1e0353f0ebbb788934513a154e3247421575d31c3412558754"
     },
     "asset_sha256": {
@@ -5343,7 +5343,7 @@ window.EMBERCRAFT_ASSETS = {
       "hero_spritesheet.png": "7db89dc01e614292f9b00d234ed72faea277e03b5cd637238086d829733b31a2",
       "icons.png": "a3439b70eb45f907637f06f13dd5d6ac2aa07e6d71e54c3fd2c54752949234b1",
       "projectiles.png": "2b7d616e39ba5d77e17403bc34ef2c80d55d8581d29accf4ce26addd23b69548",
-      "props.png": "5daf10d56d20804842167989916a487bd96287ac071b0b396b293e6bf595673c",
+      "props.png": "bfa83423b7258acb5da9c94390714e4f039493f6529e29f20b2ad03c18d49133",
       "tileset.png": "a30e0c92917f30e8e13ee9485d152b240910cfb2c2b344d6ab6c011a0c6a8687",
       "tools_harvest.png": "f44d4d791f8781974e5a1580a1dd3d2dd6ba55faa28a145ea39a5162aa53173f",
       "vfx_hit.png": "9c33db9a7a55a53e431c95bd479744b04fed5b0772e00001375b99c0494144be",
