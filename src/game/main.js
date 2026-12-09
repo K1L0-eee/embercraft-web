@@ -78,6 +78,7 @@
   function initGame() {
     if (booted) return;
     booted = true;
+    fitCanvas();
     renderer = EC.Renderer.createRenderer(canvas, assets.scene, assets.rig, imgs, Engine, Constants);
     newRun(false);
 
@@ -491,10 +492,27 @@
     syncAudioControls();
   }
 
+  function fitCanvas() {
+    const wrap = canvas.parentElement;
+    if (!wrap) return;
+    const availW = Math.max(320, wrap.clientWidth - 4);
+    const availH = Math.max(200, wrap.clientHeight - 4);
+    const ratio = canvas.width / canvas.height;
+    let w = availW;
+    let h = w / ratio;
+    if (h > availH) {
+      h = availH;
+      w = h * ratio;
+    }
+    canvas.style.width = `${Math.floor(w)}px`;
+    canvas.style.height = `${Math.floor(h)}px`;
+  }
+
   function syncFullscreenBtn() {
     const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
     const btn = document.getElementById("btn-fullscreen");
     if (btn) btn.textContent = fsEl ? "🗗 退出全屏 [F]" : "⛶ 全屏 [F]";
+    fitCanvas();
   }
 
   function toggleFullscreen() {
@@ -509,8 +527,10 @@
     }
   }
 
+  window.addEventListener("resize", fitCanvas);
   document.addEventListener("fullscreenchange", syncFullscreenBtn);
   document.addEventListener("webkitfullscreenchange", syncFullscreenBtn);
+  fitCanvas();
 
   /* HUD & Modal Button Wiring */
   document.getElementById("btn-start").addEventListener("click", () => {
