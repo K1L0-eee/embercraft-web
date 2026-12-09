@@ -872,8 +872,14 @@
     if (typeof inp.aimAngle === "number" && Number.isFinite(inp.aimAngle)) {
       p.aimAngle = inp.aimAngle;
     }
-    const mx = inp.moveX || 0;
-    const my = inp.moveY || 0;
+    // Start attack/harvest BEFORE movement so the hero is rooted on the very same tick
+    if (inp.attackPressed) {
+      startAttackOrHarvest(state, p.aimAngle);
+    }
+    // Rooted while an attack/harvest action plays (windup -> strike -> recovery): no move-while-attacking
+    const rooted = Boolean(p.action);
+    const mx = rooted ? 0 : (inp.moveX || 0);
+    const my = rooted ? 0 : (inp.moveY || 0);
     const mag = Math.hypot(mx, my);
     if (mag > 0.01) {
       const nx = mx / mag;
@@ -899,10 +905,7 @@
       p.vy = 0;
     }
 
-    // 3. Player attack / Plan B auto-switch harvest
-    if (inp.attackPressed) {
-      startAttackOrHarvest(state, p.aimAngle);
-    }
+    // 3. Advance active attack / Plan B auto-switch harvest action
     if (p.action) {
       p.action.elapsed += dt;
       if (!p.action.fired && p.action.elapsed / p.action.durationSec >= p.action.fireRatio) {
