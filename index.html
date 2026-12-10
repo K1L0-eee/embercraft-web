@@ -292,11 +292,11 @@
       width: 100%;
       max-height: 92%;
       overflow-y: auto;
-      background: rgba(15, 23, 42, 0.97);
-      border: 1px solid #475569;
-      border-radius: 16px;
+      background: linear-gradient(180deg, #131c31 0%, #0b1220 100%);
+      border: 3px solid #475569;
+      box-shadow: inset 0 0 0 2px #020617, 0 20px 50px rgba(0, 0, 0, 0.85);
+      border-radius: 12px;
       padding: 16px 20px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
       text-align: left;
     }
 
@@ -307,48 +307,148 @@
       justify-content: space-between;
       gap: 8px;
       padding-bottom: 10px;
-      margin-bottom: 12px;
-      border-bottom: 1px solid var(--border);
+      margin-bottom: 10px;
+      border-bottom: 2px solid #1e293b;
     }
 
-    .modal-head h2 { margin: 0; font-size: 18px; font-weight: 900; color: #fff; }
+    .modal-head h2 { margin: 0; font-size: 18px; font-weight: 900; color: #fff; display: flex; align-items: center; gap: 8px; }
+    .modal-subhint { font-size: 11.5px; color: #94a3b8; font-weight: 600; }
+
+    .px-sprite {
+      display: inline-block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      background-repeat: no-repeat;
+      flex-shrink: 0;
+    }
+
+    .px-icon {
+      width: 18px;
+      height: 18px;
+      background-image: url("assets/generated/icons.png");
+      background-size: 700% 100%;
+    }
+
+    .px-icon.sm { width: 16px; height: 16px; }
+    .px-icon.lg { width: 28px; height: 28px; }
+
+    .px-prop {
+      width: 38px;
+      height: 38px;
+      background-image: url("assets/generated/props.png");
+      background-size: 1500% 100%;
+    }
+
+    .px-weapon {
+      width: 34px;
+      height: 34px;
+      background-size: contain;
+      background-position: center;
+    }
+
+    .craft-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .craft-tab {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: #020617;
+      border: 2px solid #334155;
+      border-radius: 9px;
+      padding: 8px 10px;
+      color: #94a3b8;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.12s ease;
+    }
+
+    .craft-tab:hover { border-color: #64748b; color: #e2e8f0; }
+    .craft-tab.active {
+      background: linear-gradient(180deg, #ea580c 0%, #c2410c 100%);
+      border-color: #fdba74;
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(234, 88, 12, 0.35);
+    }
+
     .station-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; font-size: 12px; }
-    .st-badge { padding: 3px 9px; border-radius: 999px; border: 1px solid #334155; background: #020617; color: #94a3b8; font-weight: 700; }
+    .st-badge { padding: 3px 9px; border-radius: 999px; border: 1px solid #334155; background: #020617; color: #94a3b8; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; }
     .st-badge.ok { border-color: #10b981; color: #6ee7b7; background: rgba(16, 185, 129, 0.14); }
     .st-badge.warn { border-color: #f59e0b; color: #fde68a; background: rgba(245, 158, 11, 0.14); }
 
-    .craft-section-title {
-      font-size: 12.5px;
-      font-weight: 800;
-      color: #fdba74;
-      margin: 10px 0 6px;
-    }
-
     .craft-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
-      gap: 8px;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 640px) {
+      .craft-grid { grid-template-columns: 1fr; }
     }
 
     .craft-card {
       background: #020617;
-      border: 1px solid #334155;
+      border: 2px solid #334155;
       border-radius: 10px;
-      padding: 9px 11px;
+      padding: 10px 12px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 6px;
+      gap: 8px;
     }
 
-    .craft-card.ready { border-color: #475569; }
+    .craft-card.ready { border-color: #475569; box-shadow: inset 0 0 0 1px rgba(251, 146, 60, 0.16); }
+    .craft-card-head { display: flex; align-items: flex-start; gap: 10px; }
+    .craft-preview-box {
+      width: 46px;
+      height: 46px;
+      border-radius: 8px;
+      background: radial-gradient(circle, #1e293b 0%, #0b1220 100%);
+      border: 2px solid #334155;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .craft-info { flex: 1; min-width: 0; }
     .craft-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    .craft-name { font-size: 13px; font-weight: 800; color: #f8fafc; }
-    .craft-cost { font-size: 11.5px; color: #fde047; font-weight: 700; white-space: nowrap; }
-    .craft-desc { font-size: 11.5px; color: #94a3b8; line-height: 1.35; }
-    .craft-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px; }
+    .craft-name { font-size: 13.5px; font-weight: 800; color: #f8fafc; }
+    .craft-owned { font-size: 11px; font-weight: 800; color: #34d399; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.4); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+    .craft-desc { font-size: 11.5px; color: #94a3b8; line-height: 1.35; margin-top: 3px; }
+
+    .craft-cost-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      background: #0b1220;
+      border: 1px solid #1e293b;
+      border-radius: 7px;
+      padding: 5px 8px;
+    }
+    .cost-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #fde047;
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+    .cost-chip.lacking { color: #f87171; }
+    .cost-chip.lacking .px-sprite { opacity: 0.48; filter: grayscale(0.4); }
+
+    .craft-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     .craft-tag { font-size: 11px; color: #cbd5e1; }
-    .craft-btns { display: flex; gap: 5px; }
+    .craft-btns { display: flex; gap: 6px; }
     .mini-btn {
       border: 1px solid #475569;
       background: #1e293b;
@@ -452,16 +552,33 @@
       <div class="overlay hidden" id="overlay-craft">
         <div class="modal-wide">
           <div class="modal-head">
-            <h2>🛠️ 工坊制作台（[E] / [ESC] 关闭）</h2>
+            <h2>
+              <span>🛠️ 工坊制作台</span>
+              <span class="modal-subhint">[← / → / Tab] 翻页 · [E / ESC] 关闭</span>
+            </h2>
             <div class="hud-group">
-              <div class="hud-pill">🪵 木材 <span id="craft-wood">0</span></div>
-              <div class="hud-pill">🪨 石块 <span id="craft-stone">0</span></div>
-              <div class="hud-pill">⛓️ 铁矿 <span id="craft-iron">0</span></div>
+              <div class="hud-pill" title="木材"><span class="px-sprite px-icon" style="background-position: 0% 0%;"></span><span id="craft-wood">0</span></div>
+              <div class="hud-pill" title="石块"><span class="px-sprite px-icon" style="background-position: 16.6667% 0%;"></span><span id="craft-stone">0</span></div>
+              <div class="hud-pill" title="铁矿"><span class="px-sprite px-icon" style="background-position: 33.3333% 0%;"></span><span id="craft-iron">0</span></div>
               <button class="act-btn" id="btn-close-craft">关闭 [ESC]</button>
             </div>
           </div>
+          <div class="craft-tabs" id="craft-tabs">
+            <button class="craft-tab active" data-craft-tab="build">
+              <span class="px-sprite px-icon" style="background-position: 0% 0%;"></span>
+              <span>建筑与设施</span>
+            </button>
+            <button class="craft-tab" data-craft-tab="weapon">
+              <span class="px-sprite px-weapon" style="width:20px;height:20px;background-image:url('assets/generated/weapon_crossbow.png');"></span>
+              <span>武器打造</span>
+            </button>
+            <button class="craft-tab" data-craft-tab="supply">
+              <span class="px-sprite px-icon" style="background-position: 50% 0%;"></span>
+              <span>弹药修理与疗伤</span>
+            </button>
+          </div>
           <div class="station-row" id="craft-stations"></div>
-          <div id="craft-sections"></div>
+          <div class="craft-grid" id="craft-sections"></div>
         </div>
       </div>
 

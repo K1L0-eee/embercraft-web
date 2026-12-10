@@ -23,6 +23,7 @@
     buildKind: null,
     paused: false,
     craftOpen: false,
+    craftTab: "build",
     cursorScreen: { x: canvas.width * 0.6, y: canvas.height * 0.5 },
     cursorWorld: { x: 480, y: 480 },
     keys: new Set(),
@@ -227,74 +228,110 @@
     }
   }
 
+  const CRAFT_TABS = ["build", "weapon", "supply"];
+
+  function spritePos(idx, total) {
+    if (total <= 1) return "0% 0%";
+    return `${((idx / (total - 1)) * 100).toFixed(4)}% 0%`;
+  }
+
+  function renderRecipePreviewHtml(id) {
+    const propMap = { workbench: 11, wall: 12, turret: 13, brazier: 14 };
+    if (propMap[id] !== undefined) {
+      return `<span class="px-sprite px-prop" style="background-position:${spritePos(propMap[id], 15)};"></span>`;
+    }
+    const weaponImgMap = {
+      crossbow: "assets/generated/weapon_crossbow.png",
+      sun_cannon: "assets/generated/weapon_sun_cannon.png"
+    };
+    if (weaponImgMap[id]) {
+      return `<span class="px-sprite px-weapon" style="background-image:url('${weaponImgMap[id]}');"></span>`;
+    }
+    const iconMap = { ammo_bolt: 3, ammo_ember: 4, heal: 5, repair_blade: 6 };
+    const iconCell = iconMap[id] !== undefined ? iconMap[id] : 0;
+    return `<span class="px-sprite px-icon lg" style="background-position:${spritePos(iconCell, 7)};"></span>`;
+  }
+
+  function renderCostRowHtml(cost, inventory) {
+    const mats = [
+      { key: "wood", cell: 0, label: "木材" },
+      { key: "stone", cell: 1, label: "石块" },
+      { key: "iron", cell: 2, label: "铁矿" }
+    ];
+    let html = "";
+    for (let i = 0; i < mats.length; i++) {
+      const m = mats[i];
+      const need = cost[m.key] || 0;
+      if (need <= 0) continue;
+      const lack = (inventory[m.key] || 0) < need;
+      html += `<span class="cost-chip${lack ? " lacking" : ""}" title="${m.label} 需 ${need} / 现有 ${inventory[m.key] || 0}">
+        <span class="px-sprite px-icon sm" style="background-position:${spritePos(m.cell, 7)};"></span>
+        <span>×${need}</span>
+      </span>`;
+    }
+    return html;
+  }
+
   function renderCraftModal() {
     if (!state) return;
     document.getElementById("craft-wood").textContent = state.inventory.wood;
     document.getElementById("craft-stone").textContent = state.inventory.stone;
     document.getElementById("craft-iron").textContent = state.inventory.iron;
 
+    document.querySelectorAll("[data-craft-tab]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.craftTab === ui.craftTab);
+    });
+
     const hasBench = Engine.getWorkbenches(state).length > 0;
     const nearBench = Engine.isNearWorkbench(state);
     const nearCamp = Engine.isNearCampfire(state);
     const stationsEl = document.getElementById("craft-stations");
     stationsEl.innerHTML = `
-      <span class="st-badge ok">✋ 徒手制作：随时可用</span>
-      <span class="st-badge ${nearBench ? "ok" : "warn"}">🔨 工作台：${nearBench ? "已靠近，可打造高阶配方" : (hasBench ? "请走近工作台" : "需先制作并按 [1] 放置工作台")}</span>
-      <span class="st-badge ${nearCamp ? "ok" : "warn"}">🔥 篝火：${nearCamp ? "已靠近，可疗伤" : "请走近篝火"}</span>
+      <span class="st-badge ok">✋ 徒手：随时可造</span>
+      <span class="st-badge ${nearBench ? "ok" : "warn"}">
+        <span class="px-sprite px-icon sm" style="background-position:${spritePos(6, 7)};"></span>
+        工作台：${nearBench ? "已靠近，高阶配方已解锁" : (hasBench ? "请走近工作台" : "需先制作并按 [1] 放置工作台")}
+      </span>
+      <span class="st-badge ${nearCamp ? "ok" : "warn"}">
+        <span class="px-sprite px-icon sm" style="background-position:${spritePos(5, 7)};"></span>
+        篝火：${nearCamp ? "已靠近，可疗伤" : "请走近篝火"}
+      </span>
     `;
 
-    const groups = [
-      { key: "build", title: "🏗️ 建筑与设施（制成后按 1~4 近身放置）" },
-      { key: "weapon", title: "⚔️ 武器打造" },
-      { key: "supply", title: "🎒 弹药、修理与疗伤" }
-    ];
-    const container = document.getElementById("craft-sections");
-    container.innerHTML = "";
+    const grid = document.getElementById("craft-sections");
+    grid.innerHTML = "";
+    const list = Constants.RECIPES.filter((r) => r.category === ui.craftTab);
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      const st = Engine.getRecipeStatus(state, r.id);
+      const stationText = r.station === "workbench" ? "需工作台" : (r.station === "campfire" ? "需篝火" : "徒手");
 
-    for (let gi = 0; gi < groups.length; gi++) {
-      const g = groups[gi];
-      const h = document.createElement("div");
-      h.className = "craft-section-title";
-      h.textContent = g.title;
-      container.appendChild(h);
-
-      const grid = document.createElement("div");
-      grid.className = "craft-grid";
-      const list = Constants.RECIPES.filter((r) => r.category === g.key);
-      for (let i = 0; i < list.length; i++) {
-        const r = list[i];
-        const st = Engine.getRecipeStatus(state, r.id);
-        const costParts = [];
-        if (r.cost.wood) costParts.push(`${r.cost.wood}木`);
-        if (r.cost.stone) costParts.push(`${r.cost.stone}石`);
-        if (r.cost.iron) costParts.push(`${r.cost.iron}铁`);
-        const stationText = r.station === "workbench" ? "需工作台" : (r.station === "campfire" ? "需篝火" : "徒手");
-        const bagText = r.type === "placeable" ? ` · 背包 ×${st.owned}` : "";
-
-        const card = document.createElement("div");
-        card.className = `craft-card${st.canCraft ? " ready" : ""}`;
-        card.innerHTML = `
-          <div>
+      const card = document.createElement("div");
+      card.className = `craft-card${st.canCraft ? " ready" : ""}`;
+      card.innerHTML = `
+        <div class="craft-card-head">
+          <div class="craft-preview-box">${renderRecipePreviewHtml(r.id)}</div>
+          <div class="craft-info">
             <div class="craft-card-top">
               <span class="craft-name">${r.name}</span>
-              <span class="craft-cost">${costParts.join(" ")}</span>
+              ${r.type === "placeable" ? `<span class="craft-owned">背包 ×${st.owned}</span>` : ""}
             </div>
             <div class="craft-desc">${r.desc}</div>
           </div>
-          <div class="craft-foot">
-            <span class="craft-tag">${stationText}${bagText}</span>
-            <div class="craft-btns">
-              ${r.type === "placeable" && st.owned > 0 ? `<button class="mini-btn place" data-place-id="${r.id}">去放置</button>` : ""}
-              <button class="mini-btn primary" data-craft-id="${r.id}" ${st.canCraft ? "" : "disabled"}>${st.canCraft ? "制作" : st.label}</button>
-            </div>
+        </div>
+        <div class="craft-cost-row">${renderCostRowHtml(r.cost, state.inventory)}</div>
+        <div class="craft-foot">
+          <span class="craft-tag">${stationText}</span>
+          <div class="craft-btns">
+            ${r.type === "placeable" && st.owned > 0 ? `<button class="mini-btn place" data-place-id="${r.id}">去放置</button>` : ""}
+            <button class="mini-btn primary" data-craft-id="${r.id}" ${st.canCraft ? "" : "disabled"}>${st.canCraft ? "制作" : st.label}</button>
           </div>
-        `;
-        grid.appendChild(card);
-      }
-      container.appendChild(grid);
+        </div>
+      `;
+      grid.appendChild(card);
     }
 
-    container.querySelectorAll("[data-craft-id]").forEach((btn) => {
+    grid.querySelectorAll("[data-craft-id]").forEach((btn) => {
       btn.addEventListener("click", () => {
         AudioMgr.unlock();
         Engine.craftRecipe(state, btn.dataset.craftId);
@@ -305,7 +342,7 @@
       });
     });
 
-    container.querySelectorAll("[data-place-id]").forEach((btn) => {
+    grid.querySelectorAll("[data-place-id]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const kind = btn.dataset.placeId;
         setCraftOpen(false);
@@ -475,6 +512,14 @@
       toggleFullscreen();
       return;
     }
+    if (ui.craftOpen && (k === "arrowleft" || k === "arrowright" || k === "tab")) {
+      e.preventDefault();
+      const idx = CRAFT_TABS.indexOf(ui.craftTab);
+      const step = k === "arrowleft" ? -1 : 1;
+      ui.craftTab = CRAFT_TABS[(idx + step + CRAFT_TABS.length) % CRAFT_TABS.length];
+      renderCraftModal();
+      return;
+    }
     if (ui.paused || ui.craftOpen) return;
 
     ui.keys.add(k);
@@ -570,6 +615,13 @@
     setCraftOpen(!ui.craftOpen);
   });
   document.getElementById("btn-close-craft").addEventListener("click", () => setCraftOpen(false));
+  document.querySelectorAll("[data-craft-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      AudioMgr.unlock();
+      ui.craftTab = btn.dataset.craftTab;
+      renderCraftModal();
+    });
+  });
 
   document.getElementById("opt-volume").addEventListener("input", (e) => {
     AudioMgr.unlock();
