@@ -29,6 +29,7 @@
     ENEMIES,
     BUFFS,
     NPC_INTRO,
+    GACHA,
     getWavePlan,
     ACHIEVEMENTS
   } = Constants;
@@ -568,6 +569,7 @@
         talkedDay3: false
       },
       dialogue: { active: false, id: null, index: 0, lines: [] },
+      gacha: { pity: 0, pending: null },
       stats: {
         kills: 0,
         harvested: 0,
@@ -663,10 +665,19 @@
 
   function endDialogue(state) {
     if (!state.dialogue || !state.dialogue.active) return false;
+    const scriptId = state.dialogue.id;
     state.dialogue.active = false;
-    state.npc.leaving = true;
-    state.npc.fade = 1;
-    state.events.push({ type: "dialogue_end", scriptId: state.dialogue.id });
+    if (scriptId === "day3") {
+      // 第三天这位不走了：留在营地当抽卡台
+      state.npc.visible = true;
+      state.npc.leaving = false;
+      state.npc.fade = 1;
+      state.npc.gachaUnlocked = true;
+    } else {
+      state.npc.leaving = true;
+      state.npc.fade = 1;
+    }
+    state.events.push({ type: "dialogue_end", scriptId });
     return true;
   }
 
@@ -687,6 +698,144 @@
   function skipDialogue(state) {
     if (!isDialogueActive(state)) return false;
     return endDialogue(state);
+  }
+
+  /* ==================== Gacha (SYS-005) ==================== */
+
+  /** NPC 交互半径：走近才能右键抽卡 */
+  function isNearNpc(state) {
+    if (!state.npc || !state.npc.visible) return false;
+    const p = state.player;
+    return Math.hypot(p.x - state.npc.x, p.y - state.npc.y) <= 70;
+  }
+
+  function getGachaStatus(state) {
+    const unlocked = Boolean(state.npc && state.npc.gachaUnlocked);
+    const gold = state.inventory.gold || 0;
+    const busy = Boolean(state.gacha.pending);
+    return {
+      unlocked,
+      gold,
+      cost: GACHA.cost,
+      canDraw: unlocked && !busy && gold >= GACHA.cost,
+      reason: !unlocked ? "locked" : (busy ? "busy" : (gold < GACHA.cost ? "no_gold" : null))
+    };
+  }
+
+  function rollGachaKind(state) {
+    let total = 0;
+    for (let i = 0; i < GACHA.weights.length; i++) total += GACHA.weights[i].weight;
+    let r = state._rng.next() * total;
+    for (let i = 0; i < GACHA.weights.length; i++) {
+      r -= GACHA.weights[i].weight;
+      if (r <= 0) return GACHA.weights[i].kind;
+    }
+    return "buff";
+  }
+
+  function makeBuffCard(state, kind) {
+    const wantBuff = kind === "buff";
+    const ids = Object.keys(BUFFS).filter((id) => (BUFFS[id].kind === "buff") === wantBuff);
+    const id = ids[Math.floor(state._rng.next() * ids.length)] || ids[0];
+    const def = BUFFS[id];
+    return { type: kind, buffId: id, name: def.name, desc: def.desc };
+  }
+
+  function makeSupplyCard(state) {
+    const list = GACHA.supplies;
+    const s = list[Math.floor(state._rng.next() * list.length)] || list[0];
+    return {
+      type: "supply",
+      supplyId: s.id,
+      resource: s.resource || null,
+      ammoKey: s.ammoKey || null,
+      amount: s.amount,
+      name: s.label,
+      desc: "直接进背包"
+    };
+  }
+
+  function makeWeaponCard(state) {
+    const locked = GACHA.weapons.filter((id) => state.player.unlockedWeapons.indexOf(id) === -1);
+    if (!locked.length) {
+      const card = makeSupplyCard(state);
+      card.desc = "武器已全部解锁，折算成补给";
+      return card;
+    }
+    const id = locked[Math.floor(state._rng.next() * locked.length)] || locked[0];
+    const w = WEAPONS[id];
+    return { type: "weapon", weaponId: id, name: `${w.name} · 空投`, desc: "立刻解锁并装备" };
+  }
+
+  function rollGachaCard(state) {
+    let kind = rollGachaKind(state);
+    // 保底：连续 4 张没出增益，第 5 张强制增益
+    if (state.gacha.pity >= GACHA.pity - 1) kind = "buff";
+    const card = kind === "supply"
+      ? makeSupplyCard(state)
+      : (kind === "weapon" ? makeWeaponCard(state) : makeBuffCard(state, kind));
+    state.gacha.pity = card.type === "buff" ? 0 : state.gacha.pity + 1;
+    return card;
+  }
+
+  /** 发三张盖牌（内容已按种子决定，UI 先不显示） */
+  function startGacha(state) {
+    const st = getGachaStatus(state);
+    if (!st.canDraw) {
+      const msg = st.reason === "locked"
+        ? "抽卡还没解锁：守过前两夜，第三天 NPC 会带着它回来"
+        : (st.reason === "no_gold" ? `金币不足（一次 ${GACHA.cost}）` : "先把这次翻开的卡处理掉");
+      emitError(state, st.reason || "gacha_locked", msg);
+      return { ok: false, reason: st.reason };
+    }
+    state.inventory.gold -= GACHA.cost;
+    const cards = [];
+    for (let i = 0; i < GACHA.cards; i++) cards.push(rollGachaCard(state));
+    state.gacha.pending = cards;
+    state.events.push({ type: "gacha_deal", count: cards.length, cost: GACHA.cost });
+    return { ok: true, cards };
+  }
+
+  function applyGachaCard(state, card) {
+    const p = state.player;
+    if (card.type === "buff" || card.type === "nerf") {
+      addBuff(state, card.buffId);
+      return;
+    }
+    if (card.type === "supply") {
+      if (card.ammoKey) {
+        p.ammo[card.ammoKey] = (p.ammo[card.ammoKey] || 0) + card.amount;
+      } else if (card.resource) {
+        state.inventory[card.resource] = (state.inventory[card.resource] || 0) + card.amount;
+      }
+      return;
+    }
+    if (card.type === "weapon") {
+      const w = WEAPONS[card.weaponId];
+      if (!w) return;
+      if (p.unlockedWeapons.indexOf(w.id) === -1) p.unlockedWeapons.push(w.id);
+      if (!p.weaponLevels) p.weaponLevels = {};
+      p.weaponLevels[w.id] = p.weaponLevels[w.id] || 1;
+      if (w.consumeType === "durability") p.durability[w.id] = getMaxDurability(state, w.id);
+      if (w.consumeType === "ammo") p.ammo[w.ammoKey] = (p.ammo[w.ammoKey] || 0) + (w.unlockAmmo || 16);
+      selectWeapon(state, w.id);
+    }
+  }
+
+  function pickGachaCard(state, index) {
+    const pending = state.gacha.pending;
+    if (!pending) return { ok: false, reason: "no_pending" };
+    const card = pending[index];
+    if (!card) return { ok: false, reason: "invalid_index" };
+    applyGachaCard(state, card);
+    state.gacha.pending = null;
+    state.events.push({
+      type: "gacha_result",
+      kind: card.type,
+      name: card.name,
+      desc: card.desc
+    });
+    return { ok: true, card };
   }
 
   function getWorkbenches(state) {
@@ -1430,6 +1579,11 @@
       state.npc.introDone = true;
       startDialogue(state, "day1");
     }
+    // SYS-005: 第三天 NPC 带着抽卡回来
+    if (!state.npc.day3Done && state.day >= 3 && state.phase === "day") {
+      state.npc.day3Done = true;
+      startDialogue(state, "day3");
+    }
 
     // Dialogue freezes the world (time keeps breathing for animations, nothing else moves)
     if (isDialogueActive(state)) {
@@ -1801,6 +1955,10 @@
     skipDialogue,
     isDialogueActive,
     getDialogueLine,
+    isNearNpc,
+    getGachaStatus,
+    startGacha,
+    pickGachaCard,
     craftRecipe,
     canPlaceBuilding,
     placeBuilding,

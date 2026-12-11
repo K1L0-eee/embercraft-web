@@ -25,6 +25,9 @@
     craftOpen: false,
     anvilOpen: false,
     invOpen: false,
+    gachaOpen: false,
+    gachaPicked: -1,
+    gachaLast: null,
     craftTab: "build",
     cursorScreen: { x: canvas.width * 0.6, y: canvas.height * 0.5 },
     cursorWorld: { x: 480, y: 480 },
@@ -53,6 +56,9 @@
     ui.craftOpen = false;
     ui.anvilOpen = false;
     ui.invOpen = false;
+    ui.gachaOpen = false;
+    ui.gachaPicked = -1;
+    ui.gachaLast = null;
     ui.cheatOpen = false;
     ui.godMode = false;
     ui.queuedAttack = false;
@@ -63,6 +69,7 @@
     document.getElementById("overlay-craft").classList.add("hidden");
     document.getElementById("overlay-anvil").classList.add("hidden");
     document.getElementById("overlay-inventory").classList.add("hidden");
+    document.getElementById("overlay-gacha").classList.add("hidden");
     document.getElementById("cheat-console").classList.add("hidden");
     document.getElementById("dialogue-banner").classList.add("hidden");
     ui.dlgKey = "";
@@ -107,7 +114,7 @@
       const dt = Math.min((nowMs - lastMs) / 1000, 0.05);
       lastMs = nowMs;
 
-      if (state.status === "playing" && !ui.paused && !ui.craftOpen && !ui.anvilOpen && !ui.cheatOpen && !ui.invOpen) {
+      if (state.status === "playing" && !ui.paused && !ui.craftOpen && !ui.anvilOpen && !ui.cheatOpen && !ui.invOpen && !ui.gachaOpen) {
         let moveX = 0;
         let moveY = 0;
         if (ui.keys.has("w") || ui.keys.has("arrowup")) moveY -= 1;
@@ -638,7 +645,7 @@
   }
 
   function toggleBuild(kind) {
-    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.invOpen) return;
+    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.invOpen || ui.gachaOpen) return;
     AudioMgr.unlock();
     if (ui.buildKind === kind) {
       ui.buildKind = null;
@@ -1015,6 +1022,107 @@
       : "左键 / 空格 继续 · 长按 C 跳过";
   }
 
+  /* ==================== GACHA PANEL (SYS-005) ==================== */
+
+  const GACHA_KIND_LABEL = { buff: "增益", nerf: "减益", supply: "补给", weapon: "武器" };
+
+  function setGachaOpen(open) {
+    if (!state || state.status !== "playing") return;
+    ui.gachaOpen = Boolean(open);
+    if (ui.gachaOpen) {
+      ui.paused = false;
+      ui.craftOpen = false;
+      ui.anvilOpen = false;
+      ui.invOpen = false;
+      ui.buildKind = null;
+      clearTransientInputs();
+      document.getElementById("overlay-pause").classList.add("hidden");
+      document.getElementById("overlay-craft").classList.add("hidden");
+      document.getElementById("overlay-anvil").classList.add("hidden");
+      document.getElementById("overlay-inventory").classList.add("hidden");
+      renderGacha();
+    }
+    document.getElementById("overlay-gacha").classList.toggle("hidden", !ui.gachaOpen);
+  }
+
+  function renderGacha() {
+    if (!state) return;
+    const status = Engine.getGachaStatus(state);
+    document.getElementById("gacha-gold").textContent = String(status.gold);
+    const grid = document.getElementById("gacha-cards");
+    const logEl = document.getElementById("gacha-log");
+    const drawBtn = document.getElementById("btn-draw-gacha");
+    grid.innerHTML = "";
+
+    const cards = state.gacha.pending || ui.gachaLast;
+
+    if (!cards) {
+      for (let i = 0; i < 3; i++) {
+        const slot = document.createElement("div");
+        slot.className = "gcard";
+        slot.style.opacity = "0.22";
+        slot.innerHTML = `<div class="gcard-inner"><div class="gface gback">🎲</div></div>`;
+        grid.appendChild(slot);
+      }
+      logEl.className = "gacha-log";
+      logEl.textContent = !status.unlocked
+        ? "抽卡尚未解锁：守过前两夜，第三天 NPC 会回来"
+        : (status.gold < status.cost
+          ? `金币不足（需要 ${status.cost}，现有 ${status.gold}）`
+          : "三张盖牌，挑一张翻开");
+      drawBtn.textContent = `开始抽卡（${status.cost} 金币）`;
+      drawBtn.disabled = !status.canDraw;
+      return;
+    }
+
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i];
+      const picked = ui.gachaPicked;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "gcard";
+      if (picked === i) btn.classList.add("flipped", card.type);
+      else if (picked >= 0) btn.classList.add("dim", card.type);
+      btn.innerHTML = `
+        <div class="gcard-inner">
+          <div class="gface gback">🎲</div>
+          <div class="gface gfront">
+            <span class="gkind ${card.type}">${GACHA_KIND_LABEL[card.type] || ""}</span>
+            <span class="gname">${card.name}</span>
+            <span class="gdesc">${card.desc}</span>
+          </div>
+        </div>`;
+      if (picked < 0) {
+        btn.addEventListener("click", () => {
+          AudioMgr.unlock();
+          ui.gachaLast = state.gacha.pending ? state.gacha.pending.slice() : null;
+          Engine.pickGachaCard(state, i);
+          ui.gachaPicked = i;
+          handleEngineEvents(state.events);
+          state.events = [];
+          renderGacha();
+          syncHud();
+        });
+      } else {
+        btn.disabled = true;
+      }
+      grid.appendChild(btn);
+    }
+
+    if (ui.gachaPicked < 0) {
+      logEl.className = "gacha-log";
+      logEl.textContent = "挑一张翻开";
+      drawBtn.disabled = true;
+      drawBtn.textContent = "请先选一张";
+    } else {
+      const card = cards[ui.gachaPicked];
+      logEl.className = `gacha-log ${card.type}`;
+      logEl.textContent = `拿到「${card.name}」—— ${card.desc}`;
+      drawBtn.disabled = !Engine.getGachaStatus(state).canDraw;
+      drawBtn.textContent = "再抽一次";
+    }
+  }
+
   /* ==================== INPUT LISTENERS ==================== */
 
   function updateCursor(e) {
@@ -1031,12 +1139,17 @@
   canvas.addEventListener("mousedown", (e) => {
     AudioMgr.unlock();
     updateCursor(e);
-    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.cheatOpen || ui.invOpen) return;
+    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.cheatOpen || ui.invOpen || ui.gachaOpen) return;
     if (Engine.isDialogueActive(state)) {
       if (e.button === 0) advanceDialogue();
       return;
     }
     if (e.button === 2) {
+      // 靠近第三天的 NPC 时，右键优先打开抽卡，否则仍是取消放置
+      if (state.npc && state.npc.gachaUnlocked && Engine.isNearNpc(state)) {
+        setGachaOpen(true);
+        return;
+      }
       ui.buildKind = null;
       return;
     }
@@ -1060,7 +1173,7 @@
   });
 
   canvas.addEventListener("wheel", (e) => {
-    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.cheatOpen || ui.invOpen) return;
+    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.cheatOpen || ui.invOpen || ui.gachaOpen) return;
     e.preventDefault();
     ui.queuedCycle = e.deltaY > 0 ? 1 : -1;
   }, { passive: false });
@@ -1107,6 +1220,8 @@
     if (k === "escape") {
       if (ui.buildKind) {
         ui.buildKind = null;
+      } else if (ui.gachaOpen) {
+        setGachaOpen(false);
       } else if (ui.invOpen) {
         setInvOpen(false);
       } else if (ui.anvilOpen) {
@@ -1139,20 +1254,12 @@
       toggleFullscreen();
       return;
     }
-    // DEV-ONLY debug key: P = grant a random buff/debuff, Shift+P = clear all.
-    // Remove this whole block once the gacha (SYS-005) is wired up.
-    if (k === "p") {
-      if (e.shiftKey) {
-        Engine.clearBuffs(state);
-      } else {
-        const ids = Object.keys(Constants.BUFFS);
-        const id = ids[Math.floor(Math.random() * ids.length)];
-        Engine.addBuff(state, id);
+    // 抽卡的兜底入口：走到 NPC 旁边忘了右键时，按 T 也能开
+    if (k === "t") {
+      if (state.npc && state.npc.gachaUnlocked && Engine.isNearNpc(state)) {
+        setGachaOpen(true);
+        return;
       }
-      handleEngineEvents(state.events);
-      state.events = [];
-      syncHud();
-      return;
     }
     if (ui.craftOpen && (k === "arrowleft" || k === "arrowright" || k === "tab")) {
       e.preventDefault();
@@ -1162,7 +1269,7 @@
       renderCraftModal();
       return;
     }
-    if (ui.paused || ui.craftOpen || ui.anvilOpen || ui.invOpen) return;
+    if (ui.paused || ui.craftOpen || ui.anvilOpen || ui.invOpen || ui.gachaOpen) return;
 
     ui.keys.add(k);
     if (k === "1") toggleBuild("workbench");
@@ -1279,6 +1386,19 @@
     setInvOpen(!ui.invOpen);
   });
   document.getElementById("btn-close-inv").addEventListener("click", () => setInvOpen(false));
+  document.getElementById("btn-close-gacha").addEventListener("click", () => setGachaOpen(false));
+  document.getElementById("btn-draw-gacha").addEventListener("click", () => {
+    AudioMgr.unlock();
+    const res = Engine.startGacha(state);
+    handleEngineEvents(state.events);
+    state.events = [];
+    if (res.ok) {
+      ui.gachaPicked = -1;
+      ui.gachaLast = null;
+    }
+    renderGacha();
+    syncHud();
+  });
   document.querySelectorAll("[data-craft-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       AudioMgr.unlock();

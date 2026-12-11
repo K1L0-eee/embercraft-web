@@ -591,6 +591,103 @@
     .dlg-text { margin-top: 6px; font-size: 15px; line-height: 1.6; color: #f1f5f9; min-height: 24px; }
     .dlg-hint { margin-top: 8px; font-size: 10.5px; color: #64748b; text-align: right; }
 
+    /* Gacha panel (SYS-005) */
+    .gacha-modal { max-width: 476px; width: 100%; text-align: center; }
+
+    .gacha-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+      border-bottom: 2px solid #1e293b;
+    }
+    .gacha-head h2 { margin: 0; font-size: 17px; font-weight: 900; }
+
+    .gacha-cards {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      min-height: 152px;
+      padding: 4px 0 8px;
+    }
+
+    .gcard {
+      width: 108px;
+      height: 144px;
+      border: none;
+      background: none;
+      padding: 0;
+      cursor: pointer;
+      perspective: 700px;
+    }
+    .gcard:disabled { cursor: default; }
+
+    .gcard-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.36s cubic-bezier(0.3, 1.3, 0.5, 1);
+    }
+
+    .gcard.flipped .gcard-inner { transform: rotateY(180deg); }
+    .gcard.dim { opacity: 0.3; filter: grayscale(0.7); }
+    .gcard.dim .gcard-inner { transform: rotateY(180deg) scale(0.92); }
+
+    .gface {
+      position: absolute;
+      inset: 0;
+      border-radius: 10px;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      overflow: hidden;
+    }
+
+    .gback {
+      background: repeating-linear-gradient(45deg, #1e293b 0 6px, #16203a 6px 12px);
+      border: 2px solid #475569;
+      box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.7);
+      font-size: 28px;
+    }
+
+    .gcard:not(.flipped):hover .gback { border-color: #fdba74; }
+
+    .gfront {
+      transform: rotateY(180deg);
+      background: linear-gradient(180deg, #0b1220, #020617);
+      border: 2px solid #334155;
+      padding: 8px 6px;
+      justify-content: flex-start;
+      gap: 5px;
+    }
+    .gcard.buff .gfront { border-color: #34d399; box-shadow: 0 0 14px rgba(52, 211, 153, 0.28); }
+    .gcard.nerf .gfront { border-color: #f87171; box-shadow: 0 0 14px rgba(248, 113, 113, 0.28); }
+    .gcard.supply .gfront { border-color: #60a5fa; box-shadow: 0 0 14px rgba(96, 165, 250, 0.24); }
+    .gcard.weapon .gfront { border-color: #fbbf24; box-shadow: 0 0 14px rgba(251, 191, 36, 0.28); }
+
+    .gkind { font-size: 9px; font-weight: 800; padding: 1px 5px; border-radius: 4px; background: rgba(2, 6, 23, 0.85); }
+    .gkind.buff { color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.5); }
+    .gkind.nerf { color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.5); }
+    .gkind.supply { color: #93c5fd; border: 1px solid rgba(96, 165, 250, 0.5); }
+    .gkind.weapon { color: #fde047; border: 1px solid rgba(251, 191, 36, 0.55); }
+    .gname { font-size: 12px; font-weight: 800; color: #f8fafc; line-height: 1.25; text-align: center; }
+    .gdesc { font-size: 10px; color: #94a3b8; line-height: 1.35; text-align: center; padding: 0 2px; }
+
+    .gacha-log { font-size: 11.5px; color: #94a3b8; min-height: 18px; margin: 4px 0 10px; }
+    .gacha-log.buff { color: #6ee7b7; font-weight: 700; }
+    .gacha-log.nerf { color: #fca5a5; font-weight: 700; }
+    .gacha-log.weapon { color: #fde047; font-weight: 700; }
+    .gacha-log.supply { color: #93c5fd; font-weight: 700; }
+
+    .gacha-foot { display: flex; justify-content: center; gap: 10px; }
+
     /* Active buff / debuff chips (top-left of the stage) */
     .buff-bar {
       position: absolute;
@@ -937,7 +1034,7 @@
             <div><b>[B] 物品栏</b>：查看背包 · 切换手持武器</div>
             <div><b>长按 C</b>：跳过 NPC 对话</div>
             <div><b>[Q] 靠近铁砧</b>：升级 · 弹药 · 修理</div>
-            <div><b>[P] 调试</b>：随机获得一个 buff（开发期，Shift+P 清空）</div>
+            <div><b>右键 / [T] 靠近守夜人</b>：抽卡（第三天解锁）</div>
             <div><b>[~] 作弊控制台</b>：输入代码补材料 / 解锁武器（开发期）</div>
             <div><b>ESC</b>：取消放置 / 暂停与选项</div>
           </div>
@@ -1008,6 +1105,22 @@
               <div class="inv-col-title">设施道具（点击进入放置）</div>
               <div class="inv-grid" id="inv-items"></div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- GACHA PANEL ([右键] near the Day-3 NPC) -->
+      <div class="overlay hidden" id="overlay-gacha">
+        <div class="modal gacha-modal">
+          <div class="gacha-head">
+            <h2>🎲 抽卡</h2>
+            <div class="hud-pill" title="金币">🪙 <span id="gacha-gold">0</span></div>
+          </div>
+          <div class="gacha-cards" id="gacha-cards"></div>
+          <div class="gacha-log" id="gacha-log">三张盖牌，挑一张翻开 · 一次 10 金币</div>
+          <div class="gacha-foot">
+            <button class="btn-secondary" id="btn-close-gacha">关闭 [ESC]</button>
+            <button class="btn-primary" id="btn-draw-gacha">开始抽卡（10 金币）</button>
           </div>
         </div>
       </div>

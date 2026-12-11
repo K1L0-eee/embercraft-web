@@ -391,6 +391,31 @@
     ]
   };
 
+  /**
+   * 抽卡（SYS-005）。三张盖牌选一张，花金币立刻生效。
+   * 权重、保底、池子都在这里改，内核只负责按种子随机与结算。
+   */
+  const GACHA = {
+    cost: 10,
+    cards: 3,
+    pity: 5, // 连续 4 张没出增益 → 第 5 张强制增益
+    weights: [
+      { kind: "buff", weight: 50 },
+      { kind: "supply", weight: 25 },
+      { kind: "weapon", weight: 10 },
+      { kind: "nerf", weight: 15 }
+    ],
+    supplies: [
+      { id: "supply_wood", label: "木材 ×20", resource: "wood", amount: 20 },
+      { id: "supply_stone", label: "石块 ×12", resource: "stone", amount: 12 },
+      { id: "supply_iron", label: "铁矿 ×6", resource: "iron", amount: 6 },
+      { id: "supply_bolt", label: "雷光弩箭 ×12", ammoKey: "bolt", amount: 12 },
+      { id: "supply_ember", label: "炎阳火弹 ×10", ammoKey: "ember_shell", amount: 10 }
+    ],
+    weapons: ["broad_blade", "crossbow", "sun_cannon"],
+    weaponRefundGold: 10
+  };
+
   const ACHIEVEMENTS = {
     first_harvest: { id: "first_harvest", title: "林间初伐", desc: "首次砍伐树木或开采矿石获取建材" },
     first_build: { id: "first_build", title: "营地雏形", desc: "在安全区内建起第一座防御建筑" },
@@ -423,6 +448,7 @@
     getWavePlan,
     BUFFS,
     NPC_INTRO,
+    GACHA,
     ACHIEVEMENTS
   };
 });
