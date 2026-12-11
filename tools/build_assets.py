@@ -920,11 +920,35 @@ def build_enemies() -> PixelCanvas:
     sheet = PixelCanvas(cs * 5, cs * 4)
 
     # Row 0: Night Slime / Row 1: Shadow Wolf — 5-frame strips from art (24x24 each, A/B/A/B/A)
-    for row_idx, fname in ((0, "slime.png"), (1, "wolf.png")):
+    # (row, file, scale_x, scale_y) —— 统一按 5 帧联合包围盒缩放，保住帧间高度差
+    # 史莱姆：整体缩小 + 横向多收一点 → 更圆；影狼：整体缩小 + 横向收窄 → 更瘦
+    enemy_art = (
+        (0, "slime.png", 0.55, 0.72),
+        (1, "wolf.png", 0.58, 0.75),
+    )
+    for row_idx, fname, sx, sy in enemy_art:
         p_strip = ROOT / "assets" / "pixellab" / "enemies" / fname
         frames = slice_horizontal_strip(decode_png_to_canvas(p_strip), 5, p_strip)
+        ux0, uy0, ux1, uy1 = frames[0].width, frames[0].height, -1, -1
+        for fr in frames:
+            for y in range(fr.height):
+                for x in range(fr.width):
+                    if fr.buf[(y * fr.width + x) * 4 + 3] > 16:
+                        if x < ux0: ux0 = x
+                        if y < uy0: uy0 = y
+                        if x > ux1: ux1 = x
+                        if y > uy1: uy1 = y
+        uw, uh = ux1 - ux0 + 1, uy1 - uy0 + 1
+        tw, th = max(1, round(uw * sx)), max(1, round(uh * sy))
         for col, fr in enumerate(frames):
-            sheet.blit(fr, col * cs, cs * row_idx)
+            cropped = PixelCanvas(uw, uh)
+            for y in range(uh):
+                s_off = ((uy0 + y) * fr.width + ux0) * 4
+                d_off = y * uw * 4
+                cropped.buf[d_off : d_off + uw * 4] = fr.buf[s_off : s_off + uw * 4]
+            scaled = downsample_pixel_art(cropped, tw, th)
+            # 水平居中、底部对齐（脚底站在 y 轴上）
+            sheet.blit(scaled, col * cs + (cs - tw) // 2, cs * row_idx + (cs - th))
     # Row 2: Elite Night Boss (2-frame loop tiled across 5 cols)
     for col in range(5):
         c = PixelCanvas(cs, cs)
