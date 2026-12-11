@@ -930,6 +930,19 @@
 
     #quick-tip.show { transform: translate(-50%, 0); opacity: 1; }
 
+    /* ===== 假横屏：竖着拿手机时把整个游戏转 90°，视觉上就是横屏 ===== */
+    body.force-landscape { overflow: hidden; }
+
+    body.force-landscape .shell {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 100vh;
+      height: 100vw;
+      transform: translate(-50%, -50%) rotate(90deg);
+      transform-origin: center center;
+    }
+
     /* Active buff / debuff chips (top-left of the stage) */
     .buff-bar {
       position: absolute;

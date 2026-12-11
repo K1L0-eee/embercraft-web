@@ -1222,6 +1222,7 @@
   function setInputMode(mode, persist) {
     ui.inputMode = mode === "touch" ? "touch" : "pc";
     document.body.classList.toggle("touch-mode", ui.inputMode === "touch");
+    updateOrientation();
     const touchEl = document.getElementById("touch-ui");
     if (touchEl) touchEl.classList.toggle("hidden", ui.inputMode !== "touch");
     document.querySelectorAll("[data-input-mode]").forEach((btn) => {
@@ -1267,14 +1268,16 @@
         dx = (dx / dist) * MAX;
         dy = (dy / dist) * MAX;
       }
-      const len = Math.hypot(dx, dy);
+      // 假横屏时把屏幕位移转回游戏坐标，摇杆头和输出方向才跟手指一致
+      const local = screenVecToGame(dx, dy);
+      const len = Math.hypot(local.x, local.y);
       const norm = len < DEAD ? 0 : Math.min(1, len / MAX);
-      const nx = len > 0.0001 ? dx / len : 0;
-      const ny = len > 0.0001 ? dy / len : 0;
+      const nx = len > 0.0001 ? local.x / len : 0;
+      const ny = len > 0.0001 ? local.y / len : 0;
       const vec = { x: nx * norm, y: ny * norm };
       if (which === "move") ui.touchMove = vec;
       else ui.touchAim = vec;
-      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      knob.style.transform = `translate(${local.x}px, ${local.y}px)`;
       el.classList.toggle("aiming", which === "aim" && norm > 0.05);
     }
 
@@ -1349,12 +1352,13 @@
         dx = (dx / dist) * MAX;
         dy = (dy / dist) * MAX;
       }
-      const len = Math.hypot(dx, dy);
+      const local = screenVecToGame(dx, dy);
+      const len = Math.hypot(local.x, local.y);
       const norm = len < DEAD ? 0 : Math.min(1, len / MAX);
-      const nx = len > 0.0001 ? dx / len : 0;
-      const ny = len > 0.0001 ? dy / len : 0;
+      const nx = len > 0.0001 ? local.x / len : 0;
+      const ny = len > 0.0001 ? local.y / len : 0;
       ui.touchMove = { x: nx * norm, y: ny * norm };
-      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      knob.style.transform = `translate(${local.x}px, ${local.y}px)`;
     }
 
     function end() {
@@ -1401,6 +1405,39 @@
     zone.addEventListener("pointerup", (e) => { if (e.pointerId === pid) end(); });
     zone.addEventListener("pointercancel", (e) => { if (e.pointerId === pid) end(); });
     window.addEventListener("blur", end);
+  }
+
+  /** 竖屏 + 触屏模式时，用 CSS 把整个游戏转 90°（假横屏），iOS 也能横着玩 */
+  function isFakeLandscape() {
+    return document.body.classList.contains("force-landscape");
+  }
+
+  function updateOrientation() {
+    if (!ui || !ui.inputMode) return;
+    const portrait = window.innerHeight > window.innerWidth;
+    const shouldRotate = ui.inputMode === "touch" && portrait;
+    document.body.classList.toggle("force-landscape", shouldRotate);
+    setTimeout(fitCanvas, 60);
+  }
+
+  /** 假横屏下把手写坐标换算回画布坐标（画面被顺时针转了 90°） */
+  function eventToCanvasPoint(e) {
+    const rect = canvas.getBoundingClientRect();
+    if (isFakeLandscape()) {
+      const nx = (e.clientX - rect.left) / rect.width;
+      const ny = (e.clientY - rect.top) / rect.height;
+      return { x: ny * canvas.width, y: (1 - nx) * canvas.height };
+    }
+    return {
+      x: ((e.clientX - rect.left) * canvas.width) / rect.width,
+      y: ((e.clientY - rect.top) * canvas.height) / rect.height
+    };
+  }
+
+  /** 假横屏下把屏幕方向向量旋转回游戏坐标 */
+  function screenVecToGame(dx, dy) {
+    if (!isFakeLandscape()) return { x: dx, y: dy };
+    return { x: dy, y: -dx };
   }
 
   /* ==================== TOUCH INPUT ==================== */
@@ -1461,9 +1498,9 @@
   /* ==================== INPUT LISTENERS ==================== */
 
   function updateCursor(e) {
-    const rect = canvas.getBoundingClientRect();
-    ui.cursorScreen.x = ((e.clientX - rect.left) * canvas.width) / rect.width;
-    ui.cursorScreen.y = ((e.clientY - rect.top) * canvas.height) / rect.height;
+    const pt = eventToCanvasPoint(e);
+    ui.cursorScreen.x = pt.x;
+    ui.cursorScreen.y = pt.y;
     if (renderer) {
       ui.cursorWorld = renderer.screenToWorld(ui.cursorScreen.x, ui.cursorScreen.y);
     }
@@ -1717,7 +1754,8 @@
       });
   }
 
-  window.addEventListener("resize", fitCanvas);
+  window.addEventListener("resize", () => { updateOrientation(); fitCanvas(); });
+  window.addEventListener("orientationchange", updateOrientation);
   document.addEventListener("fullscreenchange", syncFullscreenBtn);
   document.addEventListener("webkitfullscreenchange", syncFullscreenBtn);
   fitCanvas();
