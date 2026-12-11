@@ -795,6 +795,38 @@
 
     .mode-hint { font-size: 11px; color: #94a3b8; margin: -6px 0 12px; min-height: 15px; }
 
+    /* ===== Touch mode compaction: 小屏不要溢出，保证标题页按钮可点 ===== */
+    body.touch-mode { padding: 2px 4px; }
+    body.touch-mode .shell { gap: 3px; }
+    body.touch-mode .topbar { padding: 4px 6px; gap: 4px; border-radius: 8px; }
+    body.touch-mode .hud-pill,
+    body.touch-mode .hp-wrap { font-size: 10px; padding: 2px 6px; gap: 4px; border-radius: 6px; }
+    body.touch-mode .hp-track { width: 52px; height: 6px; }
+    body.touch-mode .hud-group { gap: 4px; }
+    body.touch-mode .act-btn { font-size: 10px; padding: 3px 6px; }
+    body.touch-mode .actionbar { display: none; }
+    body.touch-mode .weapon-corner { width: 132px; padding: 6px 8px; gap: 4px; right: 10px; bottom: 10px; }
+    body.touch-mode .wc-icon { width: 54px; height: 54px; }
+    body.touch-mode .wc-name { font-size: 11.5px; }
+    body.touch-mode .wc-dmg { font-size: 11px; }
+    body.touch-mode .wc-value { font-size: 10.5px; }
+    body.touch-mode .wc-track { height: 7px; }
+
+    body.touch-mode .overlay { padding: 6px; align-items: flex-start; overflow-y: auto; }
+    body.touch-mode .modal { margin: 4px 0 12px; padding: 14px 16px; max-width: 100%; }
+    body.touch-mode .modal h1 { font-size: 19px; margin-bottom: 6px; }
+    body.touch-mode .modal p { font-size: 12px; margin-bottom: 10px; }
+    body.touch-mode .btn-primary { padding: 10px 20px; font-size: 14.5px; }
+    body.touch-mode .modal-wide { max-height: 88vh; overflow-y: auto; }
+    body.touch-mode .buff-bar { top: 4px; left: 4px; gap: 3px; max-width: 52%; }
+    body.touch-mode .buff-chip { font-size: 9.5px; padding: 2px 6px; }
+
+    /* 标题页操作说明：PC 显示键鼠版，触屏显示摇杆版 */
+    .cheat-grid.touch-help { display: none; }
+    body.touch-mode .cheat-grid.desktop-help { display: none; }
+    body.touch-mode .cheat-grid.touch-help { display: grid; }
+    body.touch-mode .mode-hint { margin: 0 0 10px; }
+
     /* Active buff / debuff chips (top-left of the stage) */
     .buff-bar {
       position: absolute;
@@ -1145,7 +1177,15 @@
           <h1>🔥 夜火工坊 EmberCraft</h1>
           <p>白天砍树挖矿筑墙立塔 · 黑夜守住篝火，撑过五夜暗夜来袭</p>
           <p style="color:#fdba74;">开局空手：先砍树挖矿造工作台，在背包工作台里打出铁血大刀再迎战</p>
-          <div class="cheat-grid">
+          <div class="cheat-grid touch-help">
+            <div><b>左摇杆</b>：移动</div>
+            <div><b>右摇杆</b>：拖动瞄准，自动开火</div>
+            <div><b>E 按钮</b>：靠近工作台 / 铁砧 / 守夜人交互</div>
+            <div><b>B 按钮</b>：背包 · 切换武器</div>
+            <div><b>换 / 夜 / II</b>：切武器 / 提前入夜 / 暂停</div>
+            <div><b>点地图</b>：放置建筑 · 推进对话</div>
+          </div>
+          <div class="cheat-grid desktop-help">
             <div><b>WASD / 方向键</b>：四向移动</div>
             <div><b>左键 / 空格</b>：智能采伐 · 攻击</div>
             <div><b>[E] 交互</b>：靠近工作台 / 铁砧 / 守夜人才有用</div>

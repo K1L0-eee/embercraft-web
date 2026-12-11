@@ -1213,6 +1213,7 @@
 
   function setInputMode(mode, persist) {
     ui.inputMode = mode === "touch" ? "touch" : "pc";
+    document.body.classList.toggle("touch-mode", ui.inputMode === "touch");
     const touchEl = document.getElementById("touch-ui");
     if (touchEl) touchEl.classList.toggle("hidden", ui.inputMode !== "touch");
     document.querySelectorAll("[data-input-mode]").forEach((btn) => {
