@@ -223,7 +223,7 @@
       hotkey: "3",
       cost: { wood: 5, stone: 4, iron: 3 },
       maxHp: 90,
-      radius: 15,
+      radius: 13,
       solid: true,
       range: 215,
       damage: 20,
