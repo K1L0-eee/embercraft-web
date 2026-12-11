@@ -846,6 +846,68 @@
 
     body.touch-mode .touch-zone { pointer-events: auto; }
 
+    /* ===== 触屏模式：所有面板紧凑化，尽量一屏放下（横屏手机） ===== */
+    body.touch-mode .modal-wide { padding: 8px 10px; max-height: calc(100vh - 10px); }
+    body.touch-mode .modal-head { padding-bottom: 6px; margin-bottom: 6px; }
+    body.touch-mode .modal-head h2 { font-size: 14px; gap: 6px; }
+    body.touch-mode .modal-subhint { font-size: 10px; }
+    body.touch-mode .craft-tabs { gap: 5px; margin-bottom: 6px; }
+    body.touch-mode .craft-tab { padding: 5px 6px; font-size: 11px; gap: 5px; }
+    body.touch-mode .craft-tab .px-sprite { width: 16px; height: 16px; }
+    body.touch-mode .station-row { font-size: 10.5px; gap: 4px; margin-bottom: 6px; }
+    body.touch-mode .st-badge { padding: 2px 6px; font-size: 10px; gap: 4px; }
+    body.touch-mode .craft-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; }
+    body.touch-mode .craft-tile { padding: 7px 6px 6px; gap: 4px; border-radius: 9px; }
+    body.touch-mode .tile-icon { width: 54px; height: 54px; border-radius: 8px; }
+    body.touch-mode .tile-icon .px-sprite { width: 40px; height: 40px; }
+    body.touch-mode .tile-name { font-size: 11px; }
+    body.touch-mode .tile-cost .cost-chip { font-size: 10px; gap: 3px; }
+    body.touch-mode .tile-cost .cost-chip .px-sprite { width: 12px; height: 12px; }
+    body.touch-mode .tile-btn { padding: 4px 5px; font-size: 11px; }
+    body.touch-mode .tile-foot { gap: 4px; }
+
+    body.touch-mode .upg-list { gap: 6px; }
+    body.touch-mode .upg-row { padding: 6px 8px; gap: 8px; }
+    body.touch-mode .upg-icon { width: 40px; height: 40px; }
+    body.touch-mode .upg-icon .px-sprite { width: 32px; height: 32px; }
+    body.touch-mode .upg-title { font-size: 11.5px; }
+    body.touch-mode .upg-lv { font-size: 9.5px; padding: 0 4px; }
+    body.touch-mode .upg-nums { font-size: 10px; line-height: 1.45; }
+    body.touch-mode .upg-side { width: 96px; gap: 4px; }
+    body.touch-mode .upg-side .tile-btn { width: 96px; padding: 4px 3px; font-size: 10.5px; }
+
+    body.touch-mode .inv-wrap { gap: 8px; }
+    body.touch-mode .inv-hand { width: 124px; }
+    body.touch-mode .inv-col-title { font-size: 10px; margin-bottom: 5px; }
+    body.touch-mode .inv-grid { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
+    body.touch-mode .inv-cell { padding: 6px 4px 5px; gap: 2px; border-radius: 8px; }
+    body.touch-mode .inv-cell .px-sprite { width: 32px; height: 32px; }
+    body.touch-mode .inv-cell .cell-name { font-size: 10px; }
+    body.touch-mode .inv-cell .cell-sub { font-size: 9px; }
+    body.touch-mode .inv-cell .cell-count { font-size: 9px; top: 2px; right: 4px; }
+    body.touch-mode .inv-slot .slot-name { font-size: 12px; }
+    body.touch-mode .inv-slot .slot-lv { font-size: 9.5px; }
+    body.touch-mode .inv-slot .slot-sub { font-size: 9.5px; }
+    body.touch-mode .inv-coin { width: 32px; height: 32px; }
+    body.touch-mode .inv-coin i { width: 20px; height: 20px; }
+
+    body.touch-mode .gacha-cards { min-height: 112px; gap: 8px; padding: 2px 0 4px; }
+    body.touch-mode .gcard { width: 84px; height: 112px; }
+    body.touch-mode .gname { font-size: 10.5px; }
+    body.touch-mode .gdesc { font-size: 9px; }
+    body.touch-mode .gkind { font-size: 8px; }
+    body.touch-mode .gacha-log { font-size: 10px; margin: 2px 0 6px; }
+    body.touch-mode .gacha-head h2 { font-size: 15px; }
+
+    body.touch-mode .ach-list { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 5px; }
+    body.touch-mode .ach-item { padding: 5px 7px; }
+    body.touch-mode .ach-item-title { font-size: 11px; }
+    body.touch-mode .ach-item-desc { font-size: 10px; }
+
+    body.touch-mode .opt-box { padding: 6px 8px; margin-bottom: 8px; }
+    body.touch-mode .vol-row { font-size: 11.5px; }
+    body.touch-mode .vol-row input[type="range"] { width: 110px; }
+
     /* Active buff / debuff chips (top-left of the stage) */
     .buff-bar {
       position: absolute;
