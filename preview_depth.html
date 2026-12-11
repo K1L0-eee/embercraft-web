@@ -93,8 +93,8 @@
       <small>排序 p.y+9 / b.y+3 · 碰撞不变</small>
     </button>
     <button class="mode-btn" data-mode="3">
-      ③ 身体中线 + 椭圆脚印（方案 A2）
-      <small>排序 p.y−锚点高度（可调）· 碰撞：扁椭圆 ry=4</small>
+      ③ 身体中线 + 矩形实体框（方案 A2）
+      <small>排序 p.y−锚点高度（可调）· 碰撞：矩形实体框</small>
     </button>
 
     <div class="row">
@@ -128,15 +128,15 @@
     </div>
     <div class="row" style="display:block;">
       <label for="footprint" style="font-size:11.5px;color:#cbd5e1;">
-        ③ 脚印厚度 ry：<b id="footprint-val">4</b>px
+        ③ 碰撞底边位置：<b id="footprint-val">7</b>px（建筑底边往下）
       </label>
-      <input type="range" id="footprint" min="0" max="12" step="1" value="4" style="width:100%;accent-color:#f97316;margin-top:4px;" />
-      <div style="font-size:10px;color:#64748b;margin-top:2px;">越小＝能往上走越多；0 时大腿关节正好贴到建筑底边</div>
+      <input type="range" id="footprint" min="0" max="16" step="1" value="7" style="width:100%;accent-color:#f97316;margin-top:4px;" />
+      <div style="font-size:10px;color:#64748b;margin-top:2px;">越大＝站得离建筑越远；0 时大腿关节正好贴底边</div>
     </div>
 
     <div class="legend">
       <span><i style="background:#38bdf8"></i>玩家锚点 + 碰撞圈</span><br />
-      <span><i style="background:#f97316"></i>建筑锚点 + 碰撞体（③为扁椭圆）</span><br />
+      <span><i style="background:#f97316"></i>建筑锚点 + 碰撞体（③为矩形实体框）</span><br />
       红线 = 玩家身体真实上下边界　绿线 = 大腿关节<br />
       ③ 模式下：绿线贴到建筑底部，就再也走不上去<br />
       <b>绿色虚线</b> = 该建筑排序在前、但玩家没压在它下面，所以不遮你
@@ -184,8 +184,9 @@
 
   // 建筑碰撞半径与游戏保持一致（BUILDINGS.*.radius）
   const BUILDING_RADIUS = { workbench: 16, anvil: 16, wall: 15, turret: 15, brazier: 13 };
-  // 建筑实体的可视宽度（props 目标尺寸，用来算“玩家是否真的压在它下面”）
+  // 建筑实体的可视宽度 / 高度（props 目标尺寸，用来算碰撞矩形与“是否压在下面”）
   const BUILDING_WIDTH = { workbench: 34, anvil: 34, wall: 36, turret: 34, brazier: 30 };
+  const BUILDING_HEIGHT = { workbench: 30, anvil: 26, wall: 28, turret: 40, brazier: 34 };
   // 道具格（不可穿过，但不参与碰撞判定，和游戏一致）
   const NODE_KINDS = { pine_tree: 8, stone_ore: 9, rich_ore: 10 };
 
@@ -194,7 +195,7 @@
     collide: true,
     xray: false,
     debug: true,
-    footprintRy: 4,
+    footBottom: 7,
     smartOcclusion: true,
     overlapNeed: 0.4,
     bodyOffset: 14,
@@ -273,16 +274,51 @@
   }
 
   // ---------------- 碰撞 ----------------
-  // 方案③：建筑碰撞从「圆」改成「扁椭圆脚印」——横向仍按建筑宽度挡人，
-  // 纵向只留很薄的一层，于是玩家从下方接近时可以一直走到「大腿关节贴住建筑底部」。
+  // 模式①②：圆（与游戏现状一致，圆心在脚点）
+  // 模式③：矩形实体框——横向挡住整个建筑本体，纵向底边可调（默认 +7），
+  //         于是「从下方能走到大腿贴边、从侧面不会被穿过去」两件事同时成立。
   const THIGH_OFFSET = 11; // 大腿关节相对脚点的像素高度（用于调试线与文案）
 
   function buildingCollider(b) {
-    const baseR = BUILDING_RADIUS[b.kind] || 14;
+    const w = BUILDING_WIDTH[b.kind] || 34;
+    const h = BUILDING_HEIGHT[b.kind] || 34;
     if (state.mode === 3) {
-      return { x: b.x, y: b.y + BUILDING_BASE_OFFSET, rx: baseR, ry: state.footprintRy };
+      return {
+        type: "rect",
+        x0: b.x - w / 2,
+        x1: b.x + w / 2,
+        y0: b.y - h,
+        y1: b.y + state.footBottom
+      };
     }
-    return { x: b.x, y: b.y, rx: baseR, ry: baseR };
+    const r = BUILDING_RADIUS[b.kind] || 14;
+    return { type: "circle", x: b.x, y: b.y, r: r };
+  }
+
+  function resolveCircleRect(p, r, rect) {
+    const nx = Math.max(rect.x0, Math.min(rect.x1, p.x));
+    const ny = Math.max(rect.y0, Math.min(rect.y1, p.y));
+    const dx = p.x - nx;
+    const dy = p.y - ny;
+    const d = Math.hypot(dx, dy);
+    if (d >= r) return false;
+    if (d < 0.0001) {
+      // 圆心已经在矩形内部：沿最小穿透方向推出去
+      const left = p.x - rect.x0;
+      const right = rect.x1 - p.x;
+      const top = p.y - rect.y0;
+      const bottom = rect.y1 - p.y;
+      const m = Math.min(left, right, top, bottom);
+      if (m === left) p.x = rect.x0 - r;
+      else if (m === right) p.x = rect.x1 + r;
+      else if (m === top) p.y = rect.y0 - r;
+      else p.y = rect.y1 + r;
+      return true;
+    }
+    const push = r - d + 0.01;
+    p.x += (dx / d) * push;
+    p.y += (dy / d) * push;
+    return true;
   }
 
   function resolveCollisions() {
@@ -290,17 +326,18 @@
     for (let pass = 0; pass < 2; pass++) {
       for (let i = 0; i < state.buildings.length; i++) {
         const c = buildingCollider(state.buildings[i]);
-        const ex = c.rx + PLAYER_RADIUS;
-        const ey = c.ry + PLAYER_RADIUS;
+        if (c.type === "rect") {
+          resolveCircleRect(p, PLAYER_RADIUS, c);
+          continue;
+        }
         const dx = p.x - c.x;
         const dy = p.y - c.y;
-        const nx = dx / ex;
-        const ny = dy / ey;
-        const d = Math.hypot(nx, ny);
-        if (d > 0.0001 && d < 1) {
-          // 把点推到椭圆外沿
-          p.x = c.x + (nx / d) * ex;
-          p.y = c.y + (ny / d) * ey;
+        const dist = Math.hypot(dx, dy) || 1;
+        const minDist = c.r + PLAYER_RADIUS;
+        if (dist < minDist) {
+          const push = (minDist - dist) + 0.01;
+          p.x += (dx / dist) * push;
+          p.y += (dy / dist) * push;
         }
       }
     }
@@ -442,10 +479,10 @@
       ctx.lineWidth = lw;
       ctx.strokeStyle = "rgba(249, 115, 22, 0.75)";
       ctx.beginPath();
-      if (c.ry === c.rx) {
-        ctx.arc(c.x, c.y, c.rx, 0, Math.PI * 2);
+      if (c.type === "rect") {
+        ctx.rect(c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0);
       } else {
-        ctx.ellipse(c.x, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
+        ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
       }
       ctx.stroke();
       ctx.strokeStyle = "#f97316";
@@ -502,7 +539,7 @@
     const labels = {
       1: "① 当前线上算法（排序 p.y / b.y · 碰撞在脚底 r16）",
       2: "② 对齐视觉底座（排序 p.y+9 / b.y+3 · 碰撞不变）",
-      3: "③ 身体中线 + 椭圆脚印（排序 p.y−14 / b.y+3 · 椭圆 rx16 ry4）"
+      3: "③ 身体中线 + 矩形实体框（排序 p.y−锚点高度 · 碰撞为建筑实宽×实高矩形）"
     };
     ctx.save();
     ctx.fillStyle = "rgba(2, 6, 23, 0.8)";
@@ -602,8 +639,8 @@
     document.getElementById("xray").addEventListener("change", (e) => { state.xray = e.target.checked; });
     document.getElementById("debug").addEventListener("change", (e) => { state.debug = e.target.checked; });
     document.getElementById("footprint").addEventListener("input", (e) => {
-      state.footprintRy = Number(e.target.value);
-      document.getElementById("footprint-val").textContent = String(state.footprintRy);
+      state.footBottom = Number(e.target.value);
+      document.getElementById("footprint-val").textContent = String(state.footBottom);
       if (state.collide) resolveCollisions();
     });
     document.getElementById("smart").addEventListener("change", (e) => { state.smartOcclusion = e.target.checked; });
