@@ -741,23 +741,24 @@
     .touch-buttons {
       position: absolute;
       right: calc(24px + env(safe-area-inset-right, 0px));
-      bottom: calc(162px + env(safe-area-inset-bottom, 0px));
+      bottom: calc(152px + env(safe-area-inset-bottom, 0px));
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 7px;
       pointer-events: none;
     }
 
     .tbtn {
-      width: 56px;
-      height: 56px;
+      width: 46px;
+      height: 46px;
       border-radius: 50%;
       border: 2px solid rgba(148, 163, 184, 0.55);
       background: rgba(15, 23, 42, 0.62);
       color: #e2e8f0;
       font-family: inherit;
-      font-size: 12px;
+      font-size: 10.5px;
       font-weight: 800;
+      letter-spacing: 0.2px;
       pointer-events: auto;
       touch-action: manipulation;
       opacity: 0.86;
@@ -1133,10 +1134,10 @@
         <div class="hud-pill">🔥 光圈 <span id="hud-fog">220px</span></div>
       </div>
       <div class="hud-group">
-        <button class="act-btn" id="btn-skip-night" title="提前进入黑夜波次">⏭️ 入夜 [N]</button>
-        <button class="act-btn" id="btn-mute">🔊 音效 [M]</button>
-        <button class="act-btn" id="btn-fullscreen" title="切换全屏游玩">⛶ 全屏 [F]</button>
-        <button class="act-btn" id="btn-pause" title="暂停查看选项与成就">⏸️ 暂停 [ESC]</button>
+        <button class="act-btn" id="btn-skip-night" title="提前进入黑夜波次">⏭️ 入夜</button>
+        <button class="act-btn" id="btn-mute">🔊 音效</button>
+        <button class="act-btn" id="btn-fullscreen" title="切换全屏游玩">⛶ 全屏</button>
+        <button class="act-btn" id="btn-pause" title="暂停查看选项与成就">⏸️ 暂停</button>
         <a class="act-btn" href="preview_stage1.html" target="_blank">🧩 资产台</a>
       </div>
     </div>
@@ -1182,11 +1183,11 @@
         <div class="stick" id="stick-move"><div class="stick-knob" id="stick-move-knob"></div></div>
         <div class="stick right" id="stick-aim"><div class="stick-knob" id="stick-aim-knob"></div></div>
         <div class="touch-buttons">
-          <button class="tbtn" type="button" data-tbtn="interact" title="交互">E</button>
-          <button class="tbtn" type="button" data-tbtn="bag" title="背包">B</button>
-          <button class="tbtn" type="button" data-tbtn="weapon" title="切换武器">换</button>
-          <button class="tbtn" type="button" data-tbtn="night" title="提前入夜">夜</button>
-          <button class="tbtn" type="button" data-tbtn="pause" title="暂停">II</button>
+          <button class="tbtn" type="button" id="tbtn-interact" data-tbtn="interact" title="交互">工作台</button>
+          <button class="tbtn" type="button" data-tbtn="bag" title="背包">背包</button>
+          <button class="tbtn" type="button" data-tbtn="weapon" title="切换武器">武器</button>
+          <button class="tbtn" type="button" data-tbtn="night" title="提前入夜">入夜</button>
+          <button class="tbtn" type="button" data-tbtn="pause" title="暂停">暂停</button>
         </div>
       </div>
 
@@ -1219,7 +1220,7 @@
             <div><b>ESC</b>：取消放置 / 暂停与选项</div>
           </div>
           <div class="mode-hint" id="mode-hint"></div>
-          <button class="btn-primary" id="btn-start">开始守夜（按 Enter）</button>
+          <button class="btn-primary" id="btn-start">开始守夜</button>
         </div>
       </div>
 
@@ -1229,13 +1230,13 @@
           <div class="modal-head">
             <h2>
               <span>🎒 背包工作台</span>
-              <span class="modal-subhint">[← / → / Tab] 翻页 · [E / ESC] 关闭</span>
+              <span class="modal-subhint">左右翻页 · 点按钮制作</span>
             </h2>
             <div class="hud-group">
               <div class="hud-pill" title="木材"><span class="px-sprite px-icon" style="background-position: 0% 0%;"></span><span id="craft-wood">0</span></div>
               <div class="hud-pill" title="石块"><span class="px-sprite px-icon" style="background-position: 16.6667% 0%;"></span><span id="craft-stone">0</span></div>
               <div class="hud-pill" title="铁矿"><span class="px-sprite px-icon" style="background-position: 33.3333% 0%;"></span><span id="craft-iron">0</span></div>
-              <button class="act-btn" id="btn-close-craft">关闭 [ESC]</button>
+              <button class="act-btn" id="btn-close-craft">关闭</button>
             </div>
           </div>
           <div class="craft-tabs" id="craft-tabs">
@@ -1263,14 +1264,14 @@
           <div class="modal-head">
             <h2>
               <span>🎒 物品栏</span>
-              <span class="modal-subhint">[B / ESC] 关闭 · 点武器切换手持</span>
+              <span class="modal-subhint">点武器切换手持</span>
             </h2>
             <div class="hud-group">
               <div class="hud-pill" title="木材"><span class="px-sprite px-icon" style="background-position: 0% 0%;"></span><span id="inv-wood">0</span></div>
               <div class="hud-pill" title="石块"><span class="px-sprite px-icon" style="background-position: 16.6667% 0%;"></span><span id="inv-stone">0</span></div>
               <div class="hud-pill" title="铁矿"><span class="px-sprite px-icon" style="background-position: 33.3333% 0%;"></span><span id="inv-iron">0</span></div>
               <div class="hud-pill" title="金币">🪙 <span id="inv-gold">0</span></div>
-              <button class="act-btn" id="btn-close-inv">关闭 [ESC]</button>
+              <button class="act-btn" id="btn-close-inv">关闭</button>
             </div>
           </div>
           <div class="inv-wrap">
@@ -1295,7 +1296,7 @@
         <div class="modal buff-modal">
           <div class="modal-head">
             <h2>✦ 当前增益 / 减益</h2>
-            <button class="act-btn" id="btn-close-buffs">关闭 [ESC]</button>
+            <button class="act-btn" id="btn-close-buffs">关闭</button>
           </div>
           <div class="buff-list" id="buff-list"></div>
           <div class="buff-empty" id="buff-empty">这一局还没有任何 buff。杀怪攒金币、第二天找守夜人抽卡就能拿到。</div>
@@ -1312,7 +1313,7 @@
           <div class="gacha-cards" id="gacha-cards"></div>
           <div class="gacha-log" id="gacha-log">三张盖牌，挑一张翻开</div>
           <div class="gacha-foot">
-            <button class="btn-secondary" id="btn-close-gacha">关闭 [ESC]</button>
+            <button class="btn-secondary" id="btn-close-gacha">关闭</button>
             <button class="btn-primary" id="btn-draw-gacha">开始抽卡</button>
           </div>
         </div>
@@ -1325,13 +1326,13 @@
             <h2>
               <span class="px-sprite px-icon lg" style="background-position: 100% 0%;"></span>
               <span>⚒ 铁砧</span>
-              <span class="modal-subhint">[ESC] 关闭 · 走远自动关闭</span>
+              <span class="modal-subhint">走远自动关闭</span>
             </h2>
             <div class="hud-group">
               <div class="hud-pill" title="木材"><span class="px-sprite px-icon" style="background-position: 0% 0%;"></span><span id="anvil-wood">0</span></div>
               <div class="hud-pill" title="石块"><span class="px-sprite px-icon" style="background-position: 16.6667% 0%;"></span><span id="anvil-stone">0</span></div>
               <div class="hud-pill" title="铁矿"><span class="px-sprite px-icon" style="background-position: 33.3333% 0%;"></span><span id="anvil-iron">0</span></div>
-              <button class="act-btn" id="btn-close-anvil">关闭 [ESC]</button>
+              <button class="act-btn" id="btn-close-anvil">关闭</button>
             </div>
           </div>
           <div class="station-row" id="anvil-status"></div>
@@ -1348,7 +1349,7 @@
         <div class="modal-wide">
           <div class="modal-head">
             <h2>⏸️ 游戏暂停 · 选项与成就</h2>
-            <button class="act-btn" id="btn-resume-top">继续游戏 [ESC]</button>
+            <button class="act-btn" id="btn-resume-top">继续游戏</button>
           </div>
           <div class="opt-box">
             <div class="vol-row">
@@ -1414,18 +1415,18 @@
     <!-- BOTTOM ACTION BAR -->
     <div class="actionbar">
       <div class="bar-section">
-        <button class="act-btn active" data-wslot="broad_blade">Lv.1 铁血大刀 [Q]</button>
+        <button class="act-btn active" data-wslot="broad_blade">铁血大刀</button>
         <button class="act-btn locked" data-wslot="crossbow">Lv.2 猎魔连弩</button>
         <button class="act-btn locked" data-wslot="sun_cannon">Lv.3 炎阳三连炮</button>
       </div>
       <div class="bar-section">
-        <button class="act-btn craft-highlight" id="btn-open-craft">🎒 [E] 交互</button>
-        <button class="act-btn" id="btn-open-inv">🎒 [B] 物品栏</button>
-        <button class="act-btn" data-build="workbench">[1] 工作台 ×0</button>
-        <button class="act-btn" data-build="wall">[2] 围墙 ×0</button>
-        <button class="act-btn" data-build="turret">[3] 箭塔 ×0</button>
-        <button class="act-btn" data-build="brazier">[4] 火盆 ×0</button>
-        <button class="act-btn" data-build="anvil">[5] 铁砧 ×0</button>
+        <button class="act-btn craft-highlight" id="btn-open-craft">🎒 交互</button>
+        <button class="act-btn" id="btn-open-inv">🎒 物品栏</button>
+        <button class="act-btn" data-build="workbench">工作台 ×0</button>
+        <button class="act-btn" data-build="wall">围墙 ×0</button>
+        <button class="act-btn" data-build="turret">箭塔 ×0</button>
+        <button class="act-btn" data-build="brazier">火盆 ×0</button>
+        <button class="act-btn" data-build="anvil">铁砧 ×0</button>
       </div>
     </div>
   </div>

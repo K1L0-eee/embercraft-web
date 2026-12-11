@@ -435,7 +435,7 @@
 
       let numsHtml;
       if (!info.owned) {
-        numsHtml = `<div class="upg-nums"><span class="dim">先在 [E] 背包工作台解锁，之后可来这里升到 Lv.${info.maxLevel}</span></div>`;
+        numsHtml = `<div class="upg-nums"><span class="dim">先在背包工作台解锁，之后可来这里升到 Lv.${info.maxLevel}</span></div>`;
       } else if (nxt) {
         const rows = [];
         rows.push(`伤害 当前 <b>${cur.damage}</b> → 升级后 <b class="up">${nxt.damage}</b>`);
@@ -496,7 +496,7 @@
   function syncAudioControls() {
     const muted = AudioMgr.isMuted();
     const pct = Math.round(AudioMgr.getVolume() * 100);
-    document.getElementById("btn-mute").textContent = muted ? "🔇 静音 [M]" : "🔊 音效 [M]";
+    document.getElementById("btn-mute").textContent = muted ? "🔇 静音" : "🔊 音效";
     document.getElementById("opt-mute").textContent = muted ? "🔇 已静音（点此开启）" : "🔊 声音开启";
     document.getElementById("opt-volume").value = String(pct);
     document.getElementById("opt-volume-val").textContent = `${pct}%`;
@@ -645,7 +645,7 @@
       <span class="st-badge ok">✋ 徒手：随时可造</span>
       <span class="st-badge ${nearBench ? "ok" : "warn"}">
         <span class="px-sprite px-icon sm" style="background-position:${spritePos(6, 7)};"></span>
-        工作台：${nearBench ? "已靠近，高阶配方已解锁" : (hasBench ? "请走近工作台" : "需先制作并按 [1] 放置工作台")}
+        工作台：${nearBench ? "已靠近，高阶配方已解锁" : (hasBench ? "请走近工作台" : "需先制作并放置工作台")}
       </span>
       <span class="st-badge ${nearCamp ? "ok" : "warn"}">
         <span class="px-sprite px-icon sm" style="background-position:${spritePos(5, 7)};"></span>
@@ -834,6 +834,14 @@
     const skipBtn = document.getElementById("btn-skip-night");
     skipBtn.disabled = state.status !== "playing" || state.phase === "night";
 
+    // 触屏「交互」按钮显示当前能交互的对象名（无目标=工作台）
+    const interactBtn = document.getElementById("tbtn-interact");
+    if (interactBtn && ui.inputMode === "touch") {
+      const interactTarget = Engine.getInteractTarget(state);
+      interactBtn.textContent = interactTarget === "anvil" ? "铁砧"
+        : (interactTarget === "npc" ? "抽卡" : "工作台");
+    }
+
     document.querySelectorAll("[data-wslot]").forEach((btn) => {
       const wid = btn.dataset.wslot;
       const unlocked = p.unlockedWeapons.indexOf(wid) >= 0;
@@ -849,11 +857,11 @@
     });
 
     const labelMap = {
-      workbench: "[1] 工作台",
-      wall: "[2] 围墙",
-      turret: "[3] 箭塔",
-      brazier: "[4] 火盆",
-      anvil: "[5] 铁砧"
+      workbench: "工作台",
+      wall: "围墙",
+      turret: "箭塔",
+      brazier: "火盆",
+      anvil: "铁砧"
     };
     document.querySelectorAll("[data-build]").forEach((btn) => {
       const kind = btn.dataset.build;
@@ -1609,7 +1617,7 @@
         ui.anvilHintCd = 3;
         renderer.consumeEvents([{
           type: "error",
-          message: "靠近铁砧才能用 Q（按 [5] 放置铁砧）",
+          message: "靠近铁砧才能交互",
           x: state.player.x,
           y: state.player.y
         }]);
@@ -1650,7 +1658,7 @@
   function syncFullscreenBtn() {
     const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
     const btn = document.getElementById("btn-fullscreen");
-    if (btn) btn.textContent = fsEl ? "🗗 退出全屏 [F]" : "⛶ 全屏 [F]";
+    if (btn) btn.textContent = fsEl ? "🗗 退出全屏" : "⛶ 全屏";
     fitCanvas();
   }
 
