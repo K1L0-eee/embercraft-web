@@ -530,6 +530,17 @@
 
     .tile-badge.lock { background: rgba(148, 163, 184, 0.12); border-color: #475569; color: #cbd5e1; }
 
+    .anvil-next {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border: 1px dashed #334155;
+      border-radius: 8px;
+      color: #94a3b8;
+      font-size: 11.5px;
+      text-align: center;
+      font-weight: 700;
+    }
+
     .tile-cost .cost-chip {
       display: inline-flex;
       align-items: center;
@@ -632,7 +643,8 @@
             <div><b>左键 / 空格</b>：智能采伐 · 攻击</div>
             <div><b>[E] 打开背包工作台</b>：造工作台/武器/补给</div>
             <div><b>[1] [2] [3] [4]</b>：近身放置携带设施</div>
-            <div><b>[Q] / 滚轮 / [N]</b>：切武器 / 提前入夜</div>
+            <div><b>滚轮 / [N]</b>：切武器 / 提前入夜</div>
+            <div><b>[Q] 靠近铁砧</b>：升级 · 弹药 · 修理</div>
             <div><b>[P] 调试</b>：随机获得一个 buff（开发期，Shift+P 清空）</div>
             <div><b>ESC</b>：取消放置 / 暂停与选项</div>
           </div>
@@ -671,6 +683,28 @@
           </div>
           <div class="station-row" id="craft-stations"></div>
           <div class="craft-grid" id="craft-sections"></div>
+        </div>
+      </div>
+
+      <!-- ANVIL MODAL ([Q] near a placed anvil) -->
+      <div class="overlay hidden" id="overlay-anvil">
+        <div class="modal-wide">
+          <div class="modal-head">
+            <h2>
+              <span class="px-sprite px-icon lg" style="background-position: 100% 0%;"></span>
+              <span>⚒ 铁砧</span>
+              <span class="modal-subhint">[ESC] 关闭 · 走远自动关闭</span>
+            </h2>
+            <div class="hud-group">
+              <div class="hud-pill" title="木材"><span class="px-sprite px-icon" style="background-position: 0% 0%;"></span><span id="anvil-wood">0</span></div>
+              <div class="hud-pill" title="石块"><span class="px-sprite px-icon" style="background-position: 16.6667% 0%;"></span><span id="anvil-stone">0</span></div>
+              <div class="hud-pill" title="铁矿"><span class="px-sprite px-icon" style="background-position: 33.3333% 0%;"></span><span id="anvil-iron">0</span></div>
+              <button class="act-btn" id="btn-close-anvil">关闭 [ESC]</button>
+            </div>
+          </div>
+          <div class="station-row" id="anvil-status"></div>
+          <div class="craft-grid" id="anvil-sections"></div>
+          <div class="anvil-next" id="anvil-next">⚒ 武器升级 Lv.2 / Lv.3 将在下一步接入这里</div>
         </div>
       </div>
 
@@ -746,6 +780,7 @@
         <button class="act-btn" data-build="wall">[2] 围墙 ×0</button>
         <button class="act-btn" data-build="turret">[3] 箭塔 ×0</button>
         <button class="act-btn" data-build="brazier">[4] 火盆 ×0</button>
+        <button class="act-btn" data-build="anvil">[5] 铁砧 ×0</button>
       </div>
     </div>
   </div>

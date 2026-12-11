@@ -674,9 +674,10 @@
         }
       });
 
-      // Buildings (including placed workbenches)
+      // Buildings (including placed workbenches / anvils)
       for (let i = 0; i < state.buildings.length; i++) {
         const b = state.buildings[i];
+        const isAnvil = b.kind === "anvil";
         const cell = b.kind === "workbench"
           ? cells.workbench
           : (b.kind === "wall" ? cells.wall : (b.kind === "turret" ? cells.turret : cells.brazier));
@@ -685,7 +686,13 @@
           draw: () => {
             ctx.save();
             if (b.hitFlash > 0) ctx.filter = "brightness(1.9)";
-            ctx.drawImage(propImg, cell * pcs, 0, pcs, pcs, b.x - pcs / 2, b.y - 61, pcs, pcs);
+            if (isAnvil) {
+              // No anvil prop sprite yet: draw icons.png cell 6 (anvil) at a building-ish size
+              const sz = 40;
+              ctx.drawImage(imgs["icons.png"], 6 * 16, 0, 16, 16, Math.round(b.x - sz / 2), Math.round(b.y - sz + 10), sz, sz);
+            } else {
+              ctx.drawImage(propImg, cell * pcs, 0, pcs, pcs, b.x - pcs / 2, b.y - 61, pcs, pcs);
+            }
             ctx.restore();
             if (b.hp < b.maxHp) {
               ctx.fillStyle = "rgba(2, 6, 23, 0.8)";

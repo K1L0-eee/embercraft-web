@@ -504,6 +504,24 @@
     return false;
   }
 
+  function getAnvils(state) {
+    const list = [];
+    for (let i = 0; i < state.buildings.length; i++) {
+      const b = state.buildings[i];
+      if (b.kind === "anvil" && b.hp > 0) list.push(b);
+    }
+    return list;
+  }
+
+  function isNearAnvil(state) {
+    const p = state.player;
+    const anvils = getAnvils(state);
+    for (let i = 0; i < anvils.length; i++) {
+      if (Math.hypot(p.x - anvils[i].x, p.y - anvils[i].y) <= STATION_RADIUS) return true;
+    }
+    return false;
+  }
+
   function isNearCampfire(state) {
     const p = state.player;
     return Math.hypot(p.x - state.campfire.x, p.y - state.campfire.y) <= STATION_RADIUS;
@@ -588,6 +606,9 @@
     }
     if (r.station === "workbench" && !isNearWorkbench(state)) {
       return res("no_station", getWorkbenches(state).length ? "需靠近工作台" : "需先制作并放置工作台");
+    }
+    if (r.station === "anvil" && !isNearAnvil(state)) {
+      return res("no_station", getAnvils(state).length ? "需靠近铁砧" : "需先制作并放置铁砧");
     }
     if (r.station === "campfire" && !isNearCampfire(state)) {
       return res("no_station", "需靠近篝火");
@@ -1496,7 +1517,9 @@
     isInsideSafeZone,
     clampToSafeZone,
     getWorkbenches,
+    getAnvils,
     isNearWorkbench,
+    isNearAnvil,
     isNearCampfire,
     isNearCampOrWorkbench,
     getNextWeaponUpgrade,

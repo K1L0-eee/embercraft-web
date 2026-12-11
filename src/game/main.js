@@ -23,6 +23,7 @@
     buildKind: null,
     paused: false,
     craftOpen: false,
+    anvilOpen: false,
     craftTab: "build",
     cursorScreen: { x: canvas.width * 0.6, y: canvas.height * 0.5 },
     cursorWorld: { x: 480, y: 480 },
@@ -35,7 +36,8 @@
     queuedSkipNight: false,
     toastQueue: [],
     toastActive: null,
-    toastTimer: 0
+    toastTimer: 0,
+    anvilHintCd: 0
   };
 
   function newRun(startPlaying) {
@@ -43,12 +45,14 @@
     ui.buildKind = null;
     ui.paused = false;
     ui.craftOpen = false;
+    ui.anvilOpen = false;
     ui.queuedAttack = false;
     ui.queuedBuild = null;
     ui.mouseDown = false;
     ui.keys.clear();
     document.getElementById("overlay-title").classList.toggle("hidden", Boolean(startPlaying));
     document.getElementById("overlay-craft").classList.add("hidden");
+    document.getElementById("overlay-anvil").classList.add("hidden");
     document.getElementById("overlay-pause").classList.add("hidden");
     document.getElementById("overlay-victory").classList.add("hidden");
     document.getElementById("overlay-defeat").classList.add("hidden");
@@ -88,7 +92,7 @@
       const dt = Math.min((nowMs - lastMs) / 1000, 0.05);
       lastMs = nowMs;
 
-      if (state.status === "playing" && !ui.paused && !ui.craftOpen) {
+      if (state.status === "playing" && !ui.paused && !ui.craftOpen && !ui.anvilOpen) {
         let moveX = 0;
         let moveY = 0;
         if (ui.keys.has("w") || ui.keys.has("arrowup")) moveY -= 1;
@@ -130,6 +134,9 @@
       }
 
       updateToast(dt);
+      if (ui.anvilHintCd > 0) ui.anvilHintCd = Math.max(0, ui.anvilHintCd - dt);
+      // Walking away from the anvil closes its panel automatically
+      if (ui.anvilOpen && !Engine.isNearAnvil(state)) setAnvilOpen(false);
       renderer.render(state, ui, dt);
       syncHud();
       requestAnimationFrame(frame);
@@ -198,6 +205,45 @@
     document.getElementById("overlay-craft").classList.toggle("hidden", !ui.craftOpen);
   }
 
+  function setAnvilOpen(open) {
+    if (!state || state.status !== "playing") return;
+    ui.anvilOpen = Boolean(open);
+    if (ui.anvilOpen) {
+      ui.paused = false;
+      ui.craftOpen = false;
+      ui.buildKind = null;
+      clearTransientInputs();
+      document.getElementById("overlay-pause").classList.add("hidden");
+      document.getElementById("overlay-craft").classList.add("hidden");
+      renderAnvilModal();
+    }
+    document.getElementById("overlay-anvil").classList.toggle("hidden", !ui.anvilOpen);
+  }
+
+  function renderAnvilModal() {
+    if (!state) return;
+    document.getElementById("anvil-wood").textContent = state.inventory.wood;
+    document.getElementById("anvil-stone").textContent = state.inventory.stone;
+    document.getElementById("anvil-iron").textContent = state.inventory.iron;
+
+    const near = Engine.isNearAnvil(state);
+    document.getElementById("anvil-status").innerHTML = `
+      <span class="st-badge ${near ? "ok" : "warn"}">
+        <span class="px-sprite px-icon sm" style="background-position:${spritePos(6, 7)};"></span>
+        铁砧：${near ? "已靠近" : "请走近铁砧"}
+      </span>
+      <span class="st-badge ok">🔧 修理 · 🏹 弹药 · ⚒ 武器升级（下一步开放）</span>
+    `;
+
+    const grid = document.getElementById("anvil-sections");
+    grid.innerHTML = "";
+    const list = Constants.RECIPES.filter((r) => r.station === "anvil");
+    for (let i = 0; i < list.length; i++) {
+      grid.appendChild(buildRecipeTile(list[i], Engine.getRecipeStatus(state, list[i].id)));
+    }
+    bindRecipeTiles(grid, renderAnvilModal);
+  }
+
   function syncAudioControls() {
     const muted = AudioMgr.isMuted();
     const pct = Math.round(AudioMgr.getVolume() * 100);
@@ -236,6 +282,10 @@
   }
 
   function renderRecipePreviewHtml(id) {
+    if (id === "anvil") {
+      // No anvil prop in props.png yet: use the 16x16 anvil icon from icons.png cell 6
+      return `<span class="px-sprite px-icon lg" style="background-position:${spritePos(6, 7)};"></span>`;
+    }
     const propMap = { workbench: 11, wall: 12, turret: 13, brazier: 14 };
     if (propMap[id] !== undefined) {
       return `<span class="px-sprite px-prop" style="background-position:${spritePos(propMap[id], 15)};"></span>`;
@@ -273,6 +323,61 @@
     return html;
   }
 
+  function stationTextOf(r) {
+    if (r.station === "workbench") return "需工作台";
+    if (r.station === "anvil") return "需铁砧";
+    if (r.station === "campfire") return "需篝火";
+    return "徒手";
+  }
+
+  /** One big-icon tile, shared by the [E] backpack bench and the [Q] anvil panel. */
+  function buildRecipeTile(r, st) {
+    const actionLabel = r.type === "weapon" ? "打造" : "制作";
+    const ownedBadge = r.type === "placeable" && st.owned > 0 ? `<span class="tile-badge">×${st.owned}</span>` : "";
+    const lockBadge = st.reason === "locked" ? `<span class="tile-badge lock">🔒</span>` : "";
+    const placeBtn = r.type === "placeable" && st.owned > 0
+      ? `<button class="tile-btn place" data-place-id="${r.id}">去放置</button>`
+      : "";
+    const tile = document.createElement("div");
+    tile.className = `craft-tile${st.canCraft ? " ready" : " blocked"}`;
+    tile.title = `${r.desc} · ${stationTextOf(r)}`;
+    tile.innerHTML = `
+      ${ownedBadge}${lockBadge}
+      <div class="tile-icon">${renderRecipePreviewHtml(r.id)}</div>
+      <div class="tile-name">${r.name}</div>
+      <div class="tile-cost">${renderCostRowHtml(r.cost, state.inventory)}</div>
+      <div class="tile-foot">
+        ${placeBtn}
+        <button class="tile-btn primary" data-craft-id="${r.id}" ${st.canCraft ? "" : "disabled"}>${st.canCraft ? actionLabel : st.label}</button>
+      </div>
+    `;
+    return tile;
+  }
+
+  /** Wire craft / place buttons inside any recipe grid. */
+  function bindRecipeTiles(grid, rerender) {
+    grid.querySelectorAll("[data-craft-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        AudioMgr.unlock();
+        Engine.craftRecipe(state, btn.dataset.craftId);
+        handleEngineEvents(state.events);
+        state.events = [];
+        rerender();
+        syncHud();
+      });
+    });
+
+    grid.querySelectorAll("[data-place-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const kind = btn.dataset.placeId;
+        setCraftOpen(false);
+        setAnvilOpen(false);
+        ui.buildKind = kind;
+        syncHud();
+      });
+    });
+  }
+
   function renderCraftModal() {
     if (!state) return;
     document.getElementById("craft-wood").textContent = state.inventory.wood;
@@ -301,58 +406,16 @@
 
     const grid = document.getElementById("craft-sections");
     grid.innerHTML = "";
-    const list = Constants.RECIPES.filter((r) => r.category === ui.craftTab);
+    const list = Constants.RECIPES.filter((r) => r.category === ui.craftTab && r.station !== "anvil");
     for (let i = 0; i < list.length; i++) {
-      const r = list[i];
-      const st = Engine.getRecipeStatus(state, r.id);
-      const stationText = r.station === "workbench" ? "需工作台" : (r.station === "campfire" ? "需篝火" : "徒手");
-      const actionLabel = r.type === "weapon" ? "打造" : "制作";
-
-      const ownedBadge = r.type === "placeable" && st.owned > 0 ? `<span class="tile-badge">×${st.owned}</span>` : "";
-      const lockBadge = st.reason === "locked" ? `<span class="tile-badge lock">🔒</span>` : "";
-      const placeBtn = r.type === "placeable" && st.owned > 0
-        ? `<button class="tile-btn place" data-place-id="${r.id}">去放置</button>`
-        : "";
-
-      const tile = document.createElement("div");
-      tile.className = `craft-tile${st.canCraft ? " ready" : " blocked"}`;
-      tile.title = `${r.desc} · ${stationText}`;
-      tile.innerHTML = `
-        ${ownedBadge}${lockBadge}
-        <div class="tile-icon">${renderRecipePreviewHtml(r.id)}</div>
-        <div class="tile-name">${r.name}</div>
-        <div class="tile-cost">${renderCostRowHtml(r.cost, state.inventory)}</div>
-        <div class="tile-foot">
-          ${placeBtn}
-          <button class="tile-btn primary" data-craft-id="${r.id}" ${st.canCraft ? "" : "disabled"}>${st.canCraft ? actionLabel : st.label}</button>
-        </div>
-      `;
-      grid.appendChild(tile);
+      grid.appendChild(buildRecipeTile(list[i], Engine.getRecipeStatus(state, list[i].id)));
     }
 
-    grid.querySelectorAll("[data-craft-id]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        AudioMgr.unlock();
-        Engine.craftRecipe(state, btn.dataset.craftId);
-        handleEngineEvents(state.events);
-        state.events = [];
-        renderCraftModal();
-        syncHud();
-      });
-    });
-
-    grid.querySelectorAll("[data-place-id]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const kind = btn.dataset.placeId;
-        setCraftOpen(false);
-        ui.buildKind = kind;
-        syncHud();
-      });
-    });
+    bindRecipeTiles(grid, renderCraftModal);
   }
 
   function toggleBuild(kind) {
-    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen) return;
+    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen) return;
     AudioMgr.unlock();
     if (ui.buildKind === kind) {
       ui.buildKind = null;
@@ -490,7 +553,8 @@
       workbench: "[1] 工作台",
       wall: "[2] 围墙",
       turret: "[3] 箭塔",
-      brazier: "[4] 火盆"
+      brazier: "[4] 火盆",
+      anvil: "[5] 铁砧"
     };
     document.querySelectorAll("[data-build]").forEach((btn) => {
       const kind = btn.dataset.build;
@@ -564,6 +628,8 @@
     if (k === "escape") {
       if (ui.buildKind) {
         ui.buildKind = null;
+      } else if (ui.anvilOpen) {
+        setAnvilOpen(false);
       } else if (ui.craftOpen) {
         setCraftOpen(false);
       } else {
@@ -572,6 +638,7 @@
       return;
     }
     if (k === "e" && !ui.paused) {
+      if (ui.anvilOpen) setAnvilOpen(false);
       setCraftOpen(!ui.craftOpen);
       return;
     }
@@ -606,14 +673,28 @@
       renderCraftModal();
       return;
     }
-    if (ui.paused || ui.craftOpen) return;
+    if (ui.paused || ui.craftOpen || ui.anvilOpen) return;
 
     ui.keys.add(k);
     if (k === "1") toggleBuild("workbench");
     else if (k === "2") toggleBuild("wall");
     else if (k === "3") toggleBuild("turret");
     else if (k === "4") toggleBuild("brazier");
-    else if (k === "q") ui.queuedCycle = 1;
+    else if (k === "5") toggleBuild("anvil");
+    else if (k === "q") {
+      // Q belongs to the anvil only (weapon switching is wheel / item bar)
+      if (Engine.isNearAnvil(state)) {
+        setAnvilOpen(!ui.anvilOpen);
+      } else if (ui.anvilHintCd <= 0) {
+        ui.anvilHintCd = 3;
+        renderer.consumeEvents([{
+          type: "error",
+          message: "靠近铁砧才能用 Q（按 [5] 放置铁砧）",
+          x: state.player.x,
+          y: state.player.y
+        }]);
+      }
+    }
     else if (k === "n") ui.queuedSkipNight = true;
   });
 
@@ -701,6 +782,7 @@
     setCraftOpen(!ui.craftOpen);
   });
   document.getElementById("btn-close-craft").addEventListener("click", () => setCraftOpen(false));
+  document.getElementById("btn-close-anvil").addEventListener("click", () => setAnvilOpen(false));
   document.querySelectorAll("[data-craft-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       AudioMgr.unlock();
