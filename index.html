@@ -700,6 +700,99 @@
     .buff-empty { font-size: 12px; color: #64748b; text-align: center; padding: 18px 8px; }
     .buff-more { pointer-events: auto; cursor: pointer; font-family: inherit; }
     .buff-more:hover { border-color: #fdba74; }
+    /* Touch controls (mobile mode only) */
+    .touch-ui { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
+    .touch-ui.hidden { display: none; }
+
+    .stick {
+      position: absolute;
+      width: 128px;
+      height: 128px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(15, 23, 42, 0.4) 0%, rgba(2, 6, 23, 0.55) 70%);
+      border: 2px solid rgba(148, 163, 184, 0.45);
+      pointer-events: auto;
+      touch-action: none;
+      left: calc(18px + env(safe-area-inset-left, 0px));
+      bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .stick.right {
+      left: auto;
+      right: calc(18px + env(safe-area-inset-right, 0px));
+    }
+
+    .stick-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 54px;
+      height: 54px;
+      margin: -27px 0 0 -27px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #64748b, #334155 70%);
+      border: 2px solid #94a3b8;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+
+    .stick.aiming .stick-knob { border-color: #fdba74; background: radial-gradient(circle at 35% 30%, #f97316, #9a3412 70%); }
+
+    .touch-buttons {
+      position: absolute;
+      right: calc(24px + env(safe-area-inset-right, 0px));
+      bottom: calc(162px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      pointer-events: none;
+    }
+
+    .tbtn {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      border: 2px solid rgba(148, 163, 184, 0.55);
+      background: rgba(15, 23, 42, 0.62);
+      color: #e2e8f0;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      pointer-events: auto;
+      touch-action: manipulation;
+      opacity: 0.86;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .tbtn:active { background: rgba(234, 88, 12, 0.78); border-color: #fdba74; color: #fff; opacity: 1; }
+
+    /* Input mode picker (title screen / pause panel) */
+    .mode-picker { display: flex; gap: 10px; justify-content: center; margin: 4px 0 14px; }
+
+    .mode-btn {
+      flex: 1;
+      max-width: 190px;
+      padding: 9px 8px;
+      border-radius: 10px;
+      border: 2px solid #334155;
+      background: #020617;
+      color: #94a3b8;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .mode-btn.active {
+      border-color: #f97316;
+      background: linear-gradient(180deg, #ea580c, #c2410c);
+      color: #fff;
+    }
+
+    .mode-btn small { display: block; font-size: 10.5px; font-weight: 600; opacity: 0.85; margin-top: 2px; }
+
     /* Active buff / debuff chips (top-left of the stage) */
     .buff-bar {
       position: absolute;
@@ -1031,6 +1124,19 @@
         <div class="wc-value" id="wc-value">耐久 45/45</div>
       </div>
 
+      <!-- TOUCH CONTROLS (visible only in mobile mode) -->
+      <div class="touch-ui hidden" id="touch-ui">
+        <div class="stick" id="stick-move"><div class="stick-knob" id="stick-move-knob"></div></div>
+        <div class="stick right" id="stick-aim"><div class="stick-knob" id="stick-aim-knob"></div></div>
+        <div class="touch-buttons">
+          <button class="tbtn" type="button" data-tbtn="interact" title="交互">E</button>
+          <button class="tbtn" type="button" data-tbtn="bag" title="背包">B</button>
+          <button class="tbtn" type="button" data-tbtn="weapon" title="切换武器">换</button>
+          <button class="tbtn" type="button" data-tbtn="night" title="提前入夜">夜</button>
+          <button class="tbtn" type="button" data-tbtn="pause" title="暂停">II</button>
+        </div>
+      </div>
+
       <!-- TITLE OVERLAY -->
       <div class="overlay" id="overlay-title">
         <div class="modal">
@@ -1050,6 +1156,11 @@
             <div><b>[E] 靠近守夜人</b>：抽卡（第二天解锁）</div>
             <div><b>[~] 作弊控制台</b>：输入代码补材料 / 解锁武器（开发期）</div>
             <div><b>ESC</b>：取消放置 / 暂停与选项</div>
+          </div>
+          <!-- INPUT MODE PICKER -->
+          <div class="mode-picker" id="title-mode-picker">
+            <button class="mode-btn" type="button" data-input-mode="pc">🖥 PC 键鼠<small>键盘 + 鼠标</small></button>
+            <button class="mode-btn" type="button" data-input-mode="touch">📱 手机触屏<small>双摇杆 + 按钮</small></button>
           </div>
           <button class="btn-primary" id="btn-start">开始守夜（按 Enter）</button>
         </div>
@@ -1191,6 +1302,15 @@
             <div class="bar-section">
               <button class="act-btn" id="opt-mute">🔊 声音开启</button>
               <button class="act-btn" id="opt-test-sfx">🎵 试听音效</button>
+            </div>
+          </div>
+          <div class="opt-box">
+            <div class="vol-row">
+              <span>🕹 操控方式</span>
+              <div class="mode-picker" style="margin:0;">
+                <button class="mode-btn" type="button" data-input-mode="pc">🖥 PC 键鼠</button>
+                <button class="mode-btn" type="button" data-input-mode="touch">📱 手机触屏</button>
+              </div>
             </div>
           </div>
           <div class="craft-section-title" id="pause-ach-summary">🏆 成就解锁进度（0 / 5）</div>

@@ -29,6 +29,11 @@
     buffOpen: false,
     gachaPicked: -1,
     gachaLast: null,
+    inputMode: 'pc',
+    touchMove: { x: 0, y: 0 },
+    touchAim: { x: 0, y: 0 },
+    touchMoveId: null,
+    touchAimId: null,
     craftTab: "build",
     cursorScreen: { x: canvas.width * 0.6, y: canvas.height * 0.5 },
     cursorWorld: { x: 480, y: 480 },
@@ -120,20 +125,31 @@
       if (state.status === "playing" && !ui.paused && !ui.craftOpen && !ui.anvilOpen && !ui.cheatOpen && !ui.invOpen && !ui.gachaOpen && !ui.buffOpen) {
         let moveX = 0;
         let moveY = 0;
-        if (ui.keys.has("w") || ui.keys.has("arrowup")) moveY -= 1;
-        if (ui.keys.has("s") || ui.keys.has("arrowdown")) moveY += 1;
-        if (ui.keys.has("a") || ui.keys.has("arrowleft")) moveX -= 1;
-        if (ui.keys.has("d") || ui.keys.has("arrowright")) moveX += 1;
+        let attackPressed = false;
 
         ui.cursorWorld = renderer.screenToWorld(ui.cursorScreen.x, ui.cursorScreen.y);
-        const aimAngle = Math.atan2(ui.cursorWorld.y - state.player.y, ui.cursorWorld.x - state.player.x);
-        const holdAttack = !ui.buildKind && (ui.mouseDown || ui.keys.has(" "));
+        let aimAngle = Math.atan2(ui.cursorWorld.y - state.player.y, ui.cursorWorld.x - state.player.x);
+
+        if (ui.inputMode === "touch") {
+          // 左摇杆移动，右摇杆瞄准（拖出死区即持续开火）
+          moveX = ui.touchMove.x;
+          moveY = ui.touchMove.y;
+          const aimMag = Math.hypot(ui.touchAim.x, ui.touchAim.y);
+          if (aimMag > 0.15) aimAngle = Math.atan2(ui.touchAim.y, ui.touchAim.x);
+          attackPressed = !ui.buildKind && aimMag > 0.15;
+        } else {
+          if (ui.keys.has("w") || ui.keys.has("arrowup")) moveY -= 1;
+          if (ui.keys.has("s") || ui.keys.has("arrowdown")) moveY += 1;
+          if (ui.keys.has("a") || ui.keys.has("arrowleft")) moveX -= 1;
+          if (ui.keys.has("d") || ui.keys.has("arrowright")) moveX += 1;
+          attackPressed = !ui.buildKind && (ui.mouseDown || ui.keys.has(" "));
+        }
 
         const input = {
           moveX,
           moveY,
           aimAngle,
-          attackPressed: ui.queuedAttack || holdAttack,
+          attackPressed: ui.queuedAttack || attackPressed,
           selectWeapon: ui.queuedWeapon,
           cycleWeapon: ui.queuedCycle,
           buildAction: ui.queuedBuild,
@@ -1165,6 +1181,174 @@
     }
   }
 
+  /* ==================== INPUT MODE (PC / TOUCH) ==================== */
+
+  const INPUT_MODE_KEY = "embercraft_input_mode";
+
+  function loadInputMode() {
+    try {
+      const saved = localStorage.getItem(INPUT_MODE_KEY);
+      if (saved === "touch" || saved === "pc") return saved;
+    } catch (_err) {}
+    const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    return coarse ? "touch" : "pc";
+  }
+
+  function resetStickKnob(knobId) {
+    const knob = document.getElementById(knobId);
+    if (knob) knob.style.transform = "translate(0px, 0px)";
+  }
+
+  function setInputMode(mode, persist) {
+    ui.inputMode = mode === "touch" ? "touch" : "pc";
+    const touchEl = document.getElementById("touch-ui");
+    if (touchEl) touchEl.classList.toggle("hidden", ui.inputMode !== "touch");
+    document.querySelectorAll("[data-input-mode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.inputMode === ui.inputMode);
+    });
+    ui.touchMove = { x: 0, y: 0 };
+    ui.touchAim = { x: 0, y: 0 };
+    ui.touchMoveId = null;
+    ui.touchAimId = null;
+    resetStickKnob("stick-move-knob");
+    resetStickKnob("stick-aim-knob");
+    if (persist) {
+      try { localStorage.setItem(INPUT_MODE_KEY, ui.inputMode); } catch (_err) {}
+    }
+  }
+
+  /** 左摇杆 = 移动，右摇杆 = 瞄准（拖出死区即持续开火） */
+  function bindStick(elId, knobId, which) {
+    const el = document.getElementById(elId);
+    const knob = document.getElementById(knobId);
+    if (!el || !knob) return;
+    const MAX = 56;
+    const DEAD = 12;
+
+    function apply(clientX, clientY) {
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > MAX) {
+        dx = (dx / dist) * MAX;
+        dy = (dy / dist) * MAX;
+      }
+      const len = Math.hypot(dx, dy);
+      const norm = len < DEAD ? 0 : Math.min(1, len / MAX);
+      const nx = len > 0.0001 ? dx / len : 0;
+      const ny = len > 0.0001 ? dy / len : 0;
+      const vec = { x: nx * norm, y: ny * norm };
+      if (which === "move") ui.touchMove = vec;
+      else ui.touchAim = vec;
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      el.classList.toggle("aiming", which === "aim" && norm > 0.05);
+    }
+
+    function release() {
+      if (which === "move") { ui.touchMove = { x: 0, y: 0 }; ui.touchMoveId = null; }
+      else { ui.touchAim = { x: 0, y: 0 }; ui.touchAimId = null; }
+      knob.style.transform = "translate(0px, 0px)";
+      el.classList.remove("aiming");
+    }
+
+    el.addEventListener("pointerdown", (e) => {
+      if (ui.inputMode !== "touch") return;
+      e.preventDefault();
+      try { el.setPointerCapture(e.pointerId); } catch (_err) {}
+      if (which === "move") ui.touchMoveId = e.pointerId;
+      else ui.touchAimId = e.pointerId;
+      apply(e.clientX, e.clientY);
+    });
+
+    el.addEventListener("pointermove", (e) => {
+      const owner = which === "move" ? ui.touchMoveId : ui.touchAimId;
+      if (owner !== e.pointerId) return;
+      e.preventDefault();
+      apply(e.clientX, e.clientY);
+    });
+
+    el.addEventListener("pointerup", (e) => {
+      const owner = which === "move" ? ui.touchMoveId : ui.touchAimId;
+      if (owner === e.pointerId) release();
+    });
+    el.addEventListener("pointercancel", (e) => {
+      const owner = which === "move" ? ui.touchMoveId : ui.touchAimId;
+      if (owner === e.pointerId) release();
+    });
+    window.addEventListener("blur", release);
+  }
+
+  /** E 键与触屏「E」按钮共用同一套就近交互逻辑 */
+  function doInteract() {
+    if (!state || state.status !== "playing" || ui.paused) return;
+    if (ui.craftOpen || ui.anvilOpen || ui.invOpen || ui.gachaOpen) {
+      setCraftOpen(false);
+      setAnvilOpen(false);
+      setInvOpen(false);
+      setGachaOpen(false);
+      return;
+    }
+    const target = Engine.getInteractTarget(state);
+    if (target === "anvil") setAnvilOpen(true);
+    else if (target === "workbench") setCraftOpen(true);
+    else if (target === "npc") setGachaOpen(true);
+    else setCraftOpen(true);
+  }
+
+  /* ==================== TOUCH INPUT ==================== */
+
+  // 触屏模式下画布上的点按：对话推进 / 建筑放置（攻击由右摇杆负责）
+  canvas.addEventListener("pointerdown", (e) => {
+    if (ui.inputMode !== "touch") return;
+    if (e.pointerType === "mouse") return;
+    e.preventDefault();
+    updateCursor(e);
+    if (!state) return;
+    if (Engine.isDialogueActive(state)) {
+      advanceDialogue();
+      return;
+    }
+    if (state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.invOpen || ui.gachaOpen || ui.cheatOpen) return;
+    if (ui.buildKind) {
+      ui.queuedBuild = { kind: ui.buildKind, x: ui.cursorWorld.x, y: ui.cursorWorld.y };
+    }
+  }, { passive: false });
+
+  bindStick("stick-move", "stick-move-knob", "move");
+  bindStick("stick-aim", "stick-aim-knob", "aim");
+
+  document.querySelectorAll("[data-tbtn]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      AudioMgr.unlock();
+      const action = btn.dataset.tbtn;
+      if (action === "interact") {
+        doInteract();
+      } else if (action === "bag") {
+        if (state && state.status === "playing") setInvOpen(!ui.invOpen);
+      } else if (action === "weapon") {
+        if (state && state.status === "playing" && !ui.paused) ui.queuedCycle = 1;
+      } else if (action === "night") {
+        if (state && state.status === "playing" && !ui.paused && state.phase !== "night") {
+          ui.queuedSkipNight = true;
+        }
+      } else if (action === "pause") {
+        setPaused(!ui.paused);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-input-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setInputMode(btn.dataset.inputMode, true);
+      syncAudioControls();
+    });
+  });
+
+  setInputMode(loadInputMode(), false);
+
   /* ==================== INPUT LISTENERS ==================== */
 
   function updateCursor(e) {
@@ -1178,7 +1362,7 @@
 
   canvas.addEventListener("mousemove", updateCursor);
 
-  canvas.addEventListener("mousedown", (e) => {
+  canvas.addEventListener("mousedown", (e) => { if (ui.inputMode === "touch") return; // 触屏走 pointerdown
     AudioMgr.unlock();
     updateCursor(e);
     if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.cheatOpen || ui.invOpen || ui.gachaOpen || ui.buffOpen) return;
@@ -1280,20 +1464,7 @@
       return;
     }
     if (k === "e" && !ui.paused) {
-      // E 是唯一的交互键：按距离决定打开哪个面板，周围什么都没有就是背包
-      if (ui.craftOpen || ui.anvilOpen || ui.invOpen || ui.gachaOpen) {
-        setCraftOpen(false);
-        setAnvilOpen(false);
-        setInvOpen(false);
-        setGachaOpen(false);
-        return;
-      }
-      const target = Engine.getInteractTarget(state);
-      if (target === "anvil") setAnvilOpen(true);
-      else if (target === "workbench") setCraftOpen(true);
-      else if (target === "npc") setGachaOpen(true);
-      // 附近没东西 → 打开自己的背包工作台（背包仍用 B）
-      else setCraftOpen(true);
+      doInteract();
       return;
     }
     if (k === "p") {
