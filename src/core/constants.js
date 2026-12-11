@@ -223,7 +223,9 @@
       damage: 10,
       attackCd: 1.0,
       radius: 11,
-      score: 15
+      score: 15,
+      goldMin: 1,
+      goldMax: 2
     },
     stalker: {
       kind: "stalker",
@@ -234,7 +236,9 @@
       damage: 13,
       attackCd: 0.85,
       radius: 11,
-      score: 25
+      score: 25,
+      goldMin: 2,
+      goldMax: 3
     },
     bat: {
       kind: "bat",
@@ -249,7 +253,9 @@
       projCell: 3,
       radius: 10,
       isRanged: true,
-      score: 30
+      score: 30,
+      goldMin: 2,
+      goldMax: 3
     },
     boss: {
       kind: "boss",
@@ -265,7 +271,9 @@
       projCell: 3,
       radius: 18,
       score: 200,
-      isBoss: true
+      isBoss: true,
+      goldMin: 20,
+      goldMax: 30
     }
   };
 

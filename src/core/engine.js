@@ -226,7 +226,8 @@
       inventory: {
         wood: opts.startWood !== undefined ? opts.startWood : 4,
         stone: opts.startStone !== undefined ? opts.startStone : 2,
-        iron: opts.startIron !== undefined ? opts.startIron : 0
+        iron: opts.startIron !== undefined ? opts.startIron : 0,
+        gold: opts.startGold !== undefined ? opts.startGold : 0
       },
       nodes: cloneNodes(sceneData.nodes || []),
       buildings: [],
@@ -272,6 +273,37 @@
       message,
       x: x !== undefined ? x : state.player.x,
       y: y !== undefined ? y : state.player.y
+    });
+  }
+
+  /**
+   * Single place where an enemy death is settled: kill stat, kill event and the
+   * gold drop (gold is a pure consumable resource, never a held item).
+   */
+  function awardKill(state, enemy) {
+    state.stats.kills += 1;
+    state.events.push({
+      type: "enemy_kill",
+      kind: enemy.kind,
+      isBoss: enemy.isBoss,
+      x: enemy.x,
+      y: enemy.y
+    });
+    const spec = ENEMIES[enemy.kind];
+    if (!spec) return;
+    const min = spec.goldMin || 0;
+    const max = spec.goldMax !== undefined ? spec.goldMax : min;
+    if (max <= 0 && min <= 0) return;
+    const amount = max > min ? state._rng.int(min, max) : min;
+    if (amount <= 0) return;
+    const ang = state._rng.range(0, Math.PI * 2);
+    state.drops.push({
+      id: `drop_${state.nextEntityId++}`,
+      resource: "gold",
+      amount,
+      x: enemy.x + Math.cos(ang) * 10,
+      y: enemy.y + Math.sin(ang) * 10,
+      age: 0
     });
   }
 
@@ -814,8 +846,7 @@
           e.knockVy = ny * w.knockback;
           state.events.push({ type: "hit", weaponId: w.id, impactCell: w.impactCell, damage: w.damage, x: e.x, y: e.y });
           if (e.hp <= 0) {
-            state.stats.kills += 1;
-            state.events.push({ type: "enemy_kill", kind: e.kind, isBoss: e.isBoss, x: e.x, y: e.y });
+            awardKill(state, e);
             state.enemies.splice(i, 1);
           }
         }
@@ -1142,8 +1173,7 @@
               y: prj.y
             });
             if (e.hp <= 0) {
-              state.stats.kills += 1;
-              state.events.push({ type: "enemy_kill", kind: e.kind, isBoss: e.isBoss, x: e.x, y: e.y });
+              awardKill(state, e);
               state.enemies.splice(ei, 1);
             }
             break;

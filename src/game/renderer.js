@@ -187,8 +187,13 @@
             pushFloatText(ev.x, ev.y - 18, parts.join(" "), yKeys.includes("iron") ? "#fb923c" : (yKeys[0] === "wood" ? "#86efac" : "#e2e8f0"), 0.9);
           }
         } else if (ev.type === "pickup") {
-          const label = ev.resource === "wood" ? "木材" : (ev.resource === "iron" ? "铁矿" : "石块");
-          pushFloatText(ev.x, ev.y - 18, `+${ev.amount} ${label}`, ev.resource === "iron" ? "#fb923c" : "#fde047", 0.75);
+          const label = ev.resource === "wood"
+            ? "木材"
+            : (ev.resource === "iron" ? "铁矿" : (ev.resource === "gold" ? "金币" : "石块"));
+          const color = ev.resource === "gold"
+            ? "#fbbf24"
+            : (ev.resource === "iron" ? "#fb923c" : "#fde047");
+          pushFloatText(ev.x, ev.y - 18, `+${ev.amount} ${label}`, color, 0.75);
         } else if (ev.type === "ranged_fire") {
           fx.muzzleFlashes.push({
             x: ev.x,
@@ -682,14 +687,34 @@
         });
       }
 
-      // Drops (from icons.png 16x16: 0=wood, 1=stone, 2=iron/rich_ore)
+      // Drops (icons.png 16x16: 0=wood, 1=stone, 2=iron/rich_ore; gold is drawn as a coin)
       for (let i = 0; i < state.drops.length; i++) {
         const d = state.drops[i];
+        const isGold = d.resource === "gold";
         const iconCell = d.resource === "wood" ? 0 : (d.resource === "iron" ? 2 : 1);
         const bob = Math.sin(state.timeSec * 6 + i) * 2;
         drawables.push({
           y: d.y,
           draw: () => {
+            if (isGold) {
+              const cx = d.x;
+              const cy = d.y - 8 + bob;
+              ctx.fillStyle = "rgba(250, 204, 21, 0.28)";
+              ctx.beginPath();
+              ctx.arc(cx, cy + 2, 8, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = "#fbbf24";
+              ctx.beginPath();
+              ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = "#b45309";
+              ctx.beginPath();
+              ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = "#fef3c7";
+              ctx.fillRect(Math.round(cx - 2), Math.round(cy - 3), 2, 1);
+              return;
+            }
             ctx.fillStyle = "rgba(250, 204, 21, 0.25)";
             ctx.beginPath();
             ctx.arc(d.x, d.y - 4 + bob, 7, 0, Math.PI * 2);

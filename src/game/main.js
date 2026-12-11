@@ -446,6 +446,7 @@
     document.getElementById("hud-wood").textContent = state.inventory.wood;
     document.getElementById("hud-stone").textContent = state.inventory.stone;
     document.getElementById("hud-iron").textContent = state.inventory.iron;
+    document.getElementById("hud-gold").textContent = state.inventory.gold || 0;
 
     const w = p.equipped ? Constants.WEAPONS[p.equipped] : null;
     document.getElementById("hud-fog").textContent = `${Engine.getCampfireRadius(state)}px`;
