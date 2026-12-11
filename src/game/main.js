@@ -1763,6 +1763,85 @@
       toggleFullscreen();
     });
   }
+  /* ==================== 主界面菜单 ==================== */
+  const menuMain = document.getElementById("menu-main");
+  const menuOptions = document.getElementById("menu-options");
+  const menuQuit = document.getElementById("menu-quit");
+
+  function showMenuPanel(which) {
+    if (menuMain) menuMain.classList.toggle("hidden", which !== "main");
+    if (menuOptions) menuOptions.classList.toggle("hidden", which !== "options");
+    if (menuQuit) menuQuit.classList.toggle("hidden", which !== "quit");
+    if (which === "options") syncMenuOptions();
+  }
+
+  function syncMenuOptions() {
+    const pct = Math.round(AudioMgr.getVolume() * 100);
+    const vol = document.getElementById("opt-volume-menu");
+    const volVal = document.getElementById("opt-volume-menu-val");
+    const muteBtn = document.getElementById("opt-mute-menu");
+    const note = document.getElementById("menu-mode-note");
+    if (vol) vol.value = String(pct);
+    if (volVal) volVal.textContent = `${pct}%`;
+    if (muteBtn) muteBtn.textContent = AudioMgr.isMuted() ? "🔇 已静音（点此开启）" : "🔊 声音开启";
+    if (note) {
+      note.textContent = ui.inputMode === "touch"
+        ? "手机触屏（双摇杆）· 键盘也可用"
+        : "PC 键鼠 · 触屏设备自动切换";
+    }
+  }
+
+  const btnMenuOptions = document.getElementById("btn-menu-options");
+  if (btnMenuOptions) {
+    btnMenuOptions.addEventListener("click", () => {
+      AudioMgr.unlock();
+      AudioMgr.playTestSound();
+      showMenuPanel("options");
+    });
+  }
+  const btnCloseMenuOptions = document.getElementById("btn-close-menu-options");
+  if (btnCloseMenuOptions) {
+    btnCloseMenuOptions.addEventListener("click", () => showMenuPanel("main"));
+  }
+
+  const btnMenuQuit = document.getElementById("btn-menu-quit");
+  if (btnMenuQuit) {
+    btnMenuQuit.addEventListener("click", () => {
+      // 浏览器一般不允许脚本关窗：先试一次，然后给出可关闭提示
+      try { window.close(); } catch (_err) {}
+      showMenuPanel("quit");
+    });
+  }
+  const btnQuitBack = document.getElementById("btn-quit-back");
+  if (btnQuitBack) btnQuitBack.addEventListener("click", () => showMenuPanel("main"));
+
+  const optVolumeMenu = document.getElementById("opt-volume-menu");
+  if (optVolumeMenu) {
+    optVolumeMenu.addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      AudioMgr.setVolume(v / 100);
+      const volVal = document.getElementById("opt-volume-menu-val");
+      if (volVal) volVal.textContent = `${v}%`;
+      const pauseVol = document.getElementById("opt-volume");
+      if (pauseVol) pauseVol.value = String(v);
+      syncAudioControls();
+    });
+  }
+  const optMuteMenu = document.getElementById("opt-mute-menu");
+  if (optMuteMenu) {
+    optMuteMenu.addEventListener("click", () => {
+      AudioMgr.unlock();
+      toggleMute();
+      syncMenuOptions();
+    });
+  }
+  const optTestMenu = document.getElementById("opt-test-menu");
+  if (optTestMenu) {
+    optTestMenu.addEventListener("click", () => {
+      AudioMgr.unlock();
+      AudioMgr.playTestSound();
+    });
+  }
   const legacySkipNight = document.getElementById("btn-skip-night");
   if (legacySkipNight) {
     legacySkipNight.addEventListener("click", () => {
