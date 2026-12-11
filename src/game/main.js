@@ -1440,6 +1440,9 @@
         if (state && state.status === "playing" && !ui.paused && state.phase !== "night") {
           ui.queuedSkipNight = true;
         }
+      } else if (action === "fullscreen") {
+        AudioMgr.unlock();
+        toggleFullscreen();
       } else if (action === "pause") {
         setPaused(!ui.paused);
       }
@@ -1662,16 +1665,56 @@
     fitCanvas();
   }
 
+  /** 轻量提示（2.6 秒淡出），用于「本机不支持」这类一次性说明 */
+  function showQuickTip(text) {
+    let el = document.getElementById("quick-tip");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "quick-tip";
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(showQuickTip._timer);
+    showQuickTip._timer = setTimeout(() => el.classList.remove("show"), 2600);
+  }
+
+  /**
+   * 全屏 + 尝试锁定横屏。
+   * 说明：浏览器只在「全屏状态」下允许 screen.orientation.lock()；
+   * iOS Safari 既不给任意元素全屏、也不支持 orientation.lock，只能提示手动横屏。
+   */
   function toggleFullscreen() {
     const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
     if (fsEl) {
       const exit = document.exitFullscreen || document.webkitExitFullscreen;
-      if (exit) exit.call(document).catch(() => {});
-    } else {
-      const target = document.documentElement;
-      const req = target.requestFullscreen || target.webkitRequestFullscreen;
-      if (req) req.call(target).catch(() => {});
+      if (exit) {
+        Promise.resolve(exit.call(document)).catch(() => {});
+      }
+      try {
+        if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+      } catch (_err) {}
+      return;
     }
+    const target = document.documentElement;
+    const req = target.requestFullscreen || target.webkitRequestFullscreen;
+    if (!req) {
+      showQuickTip("这台设备的浏览器不支持网页全屏，请手动横屏并隐藏地址栏");
+      return;
+    }
+    Promise.resolve(req.call(target))
+      .then(() => {
+        fitCanvas();
+        try {
+          if (screen.orientation && screen.orientation.lock) {
+            return screen.orientation.lock("landscape");
+          }
+        } catch (_err) {}
+        return null;
+      })
+      .catch(() => {
+        showQuickTip("已进入全屏，但系统不允许强制横屏，请手动旋转手机");
+      });
   }
 
   window.addEventListener("resize", fitCanvas);
