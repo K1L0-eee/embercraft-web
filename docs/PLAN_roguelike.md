@@ -46,7 +46,9 @@
 
 ## 第 4 步 · BAL-002 武器升级 Lv.1→Lv.3
 
-- **改**：`constants.js`（每把武器 `levels` 表：伤害/耐久/弹数/冷却）、`engine.js`（`upgradeWeaponLevel`）、铁砧面板里加升级区。
+> ⚠️ **本步的核心不是「加数值」，是先把武器威力改成变量**：新增唯一出口 `getWeaponDamage(state, weaponId)`，换成 `baseDamage × (1 + 升级% + 增益%)`，并把近战、弹道、多弹丸三处伤害计算全部改成调用它（弹道伤害在发射瞬间快照）。否则第 7 步抽卡加 buff 时会和新数值打架。
+
+- **改**：`constants.js`（`baseDamage` + 每把武器 `levels` 表：加成%、耐久上限、弹数、冷却）、`engine.js`（`getWeaponDamage` / `upgradeWeaponLevel` + 全部伤害调用点改走它）、铁砧面板里加升级区。
 - **能看到的**：铁砧里点升级 → Lv.2 / Lv.3 → 伤害真的变高，右下角浮层显示 Lv.x。
 - **验**：打同一只怪，Lv.1 与 Lv.3 的掉血数字对比；耐久上限 45→55→65 同步。
 - **风险**：中。`p.durability` 上限变化时当前耐久要补齐，别出现「上限 65、当前 45 显示满血」。
