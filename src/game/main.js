@@ -1464,7 +1464,10 @@
   bindMoveZone();
 
   document.querySelectorAll("[data-tbtn]").forEach((btn) => {
-    btn.addEventListener("click", () => {
+    // 用 pointerdown 而不是 click：左手摇杆按住时，多指触控下 click 会被浏览器吞掉
+    btn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
       AudioMgr.unlock();
       const action = btn.dataset.tbtn;
       if (action === "interact") {
