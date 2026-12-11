@@ -109,6 +109,16 @@
       <input type="checkbox" id="debug" checked />
       <label for="debug">显示锚点 / 碰撞圈（D）</label>
     </div>
+    <div class="row">
+      <input type="checkbox" id="smart" checked />
+      <label for="smart">智能遮挡：需压在建筑下方才遮（Z）</label>
+    </div>
+    <div class="row" style="display:block;">
+      <label for="overlap" style="font-size:11.5px;color:#cbd5e1;">
+        需要的水平重叠：<b id="overlap-val">25</b>%
+      </label>
+      <input type="range" id="overlap" min="0" max="80" step="5" value="25" style="width:100%;accent-color:#f97316;margin-top:4px;" />
+    </div>
     <div class="row" style="display:block;">
       <label for="footprint" style="font-size:11.5px;color:#cbd5e1;">
         ③ 脚印厚度 ry：<b id="footprint-val">4</b>px
@@ -121,12 +131,14 @@
       <span><i style="background:#38bdf8"></i>玩家锚点 + 碰撞圈</span><br />
       <span><i style="background:#f97316"></i>建筑锚点 + 碰撞体（③为扁椭圆）</span><br />
       红线 = 玩家身体真实上下边界　绿线 = 大腿关节<br />
-      ③ 模式下：绿线贴到建筑底部，就再也走不上去
+      ③ 模式下：绿线贴到建筑底部，就再也走不上去<br />
+      <b>绿色虚线</b> = 该建筑排序在前、但玩家没压在它下面，所以不遮你
     </div>
 
     <div class="keys">
       <b>WASD</b> 移动　<b>1 / 2 / 3</b> 切方案<br />
-      <b>K</b> 碰撞　<b>C</b> 剪影　<b>D</b> 调试线
+      <b>K</b> 碰撞　<b>C</b> 剪影<br />
+      <b>D</b> 调试线　<b>Z</b> 智能遮挡
     </div>
   </div>
 
@@ -174,6 +186,8 @@
     xray: false,
     debug: true,
     footprintRy: 4,
+    smartOcclusion: true,
+    overlapNeed: 0.25,
     keys: new Set(),
     player: { x: scene.campfire.x, y: scene.campfire.y + 70, facing: "south", walkTime: 0, moving: false },
     buildings: [],
@@ -217,6 +231,35 @@
 
   function buildingAnchor(b) {
     return state.mode === 1 ? b.y : b.y + BUILDING_BASE_OFFSET;
+  }
+
+  /**
+   * 水平重叠系数：玩家站在建筑正下方时为 1，贴到建筑左右边缘时为 0。
+   * 用来解决「侧下方贴着建筑走，却被建筑盖住一截」的问题。
+   */
+  function horizontalCoverFactor(b) {
+    const halfW = PCS / 2 - 6;
+    const d = Math.abs(state.player.x - b.x);
+    if (d >= halfW) return 0;
+    return 1 - d / halfW;
+  }
+
+  /**
+   * 这栋建筑是否应该盖住玩家：
+   * ① 排序上它在玩家之前（更靠下）
+   * ② 且玩家身体水平方向确实压在它下面（重叠够多）
+   * 关掉智能遮挡时退化为纯排序比较。
+   */
+  function buildingOccludesPlayer(b) {
+    if (buildingAnchor(b) <= playerAnchor()) return false;
+    if (!state.smartOcclusion) return true;
+    return horizontalCoverFactor(b) >= state.overlapNeed;
+  }
+
+  /** 建筑在排序里实际使用的锚点（不该遮玩家时，把它压到玩家后面） */
+  function effectiveBuildingAnchor(b) {
+    if (buildingOccludesPlayer(b)) return buildingAnchor(b);
+    return Math.min(buildingAnchor(b), playerAnchor() - 0.5);
   }
 
   // ---------------- 碰撞 ----------------
@@ -400,6 +443,16 @@
       ctx.moveTo(b.x - 14, buildingAnchor(b));
       ctx.lineTo(b.x + 14, buildingAnchor(b));
       ctx.stroke();
+      // 该建筑“排序在前但不该遮玩家”时，锚点线画成绿色虚线提示
+      if (buildingAnchor(b) > playerAnchor() && !buildingOccludesPlayer(b)) {
+        ctx.strokeStyle = "rgba(74, 222, 128, 0.95)";
+        ctx.setLineDash([2 / ZOOM, 2 / ZOOM]);
+        ctx.beginPath();
+        ctx.moveTo(b.x - 20, buildingAnchor(b) - 3);
+        ctx.lineTo(b.x + 20, buildingAnchor(b) - 3);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.restore();
     }
     // 玩家锚点 + 碰撞圈 + 身体边界
@@ -452,6 +505,8 @@
     ctx.fillStyle = state.collide ? "#6ee7b7" : "#fca5a5";
     ctx.font = "bold 12px Microsoft YaHei, sans-serif";
     ctx.fillText(state.collide ? "碰撞：开" : "碰撞：关", 452, 30);
+    ctx.fillStyle = state.smartOcclusion ? "#6ee7b7" : "#fca5a5";
+    ctx.fillText(state.smartOcclusion ? `遮挡：压在下方才遮（${Math.round(state.overlapNeed * 100)}%）` : "遮挡：纯排序", 540, 30);
     ctx.restore();
   }
 
@@ -487,7 +542,7 @@
     }
     for (let i = 0; i < state.buildings.length; i++) {
       const b = state.buildings[i];
-      items.push({ anchor: buildingAnchor(b), draw: () => drawPropCell(CELLS[b.kind === "anvil" ? "anvil" : b.kind], b.x, b.y) });
+      items.push({ anchor: effectiveBuildingAnchor(b), draw: () => drawPropCell(CELLS[b.kind === "anvil" ? "anvil" : b.kind], b.x, b.y) });
     }
     items.push({ anchor: cf.y, draw: () => drawCampfire(elapsed) });
     items.push({ anchor: playerAnchor(), draw: () => drawPlayer() });
@@ -523,6 +578,11 @@
       document.getElementById("footprint-val").textContent = String(state.footprintRy);
       if (state.collide) resolveCollisions();
     });
+    document.getElementById("smart").addEventListener("change", (e) => { state.smartOcclusion = e.target.checked; });
+    document.getElementById("overlap").addEventListener("input", (e) => {
+      state.overlapNeed = Number(e.target.value) / 100;
+      document.getElementById("overlap-val").textContent = String(e.target.value);
+    });
 
     window.addEventListener("keydown", (e) => {
       const k = e.key.toLowerCase();
@@ -540,6 +600,11 @@
       if (k === "c") {
         state.xray = !state.xray;
         document.getElementById("xray").checked = state.xray;
+        return;
+      }
+      if (k === "z") {
+        state.smartOcclusion = !state.smartOcclusion;
+        document.getElementById("smart").checked = state.smartOcclusion;
         return;
       }
       if (k === "d") {
