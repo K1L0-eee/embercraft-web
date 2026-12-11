@@ -332,6 +332,7 @@
     deductResources(state.inventory, info.cost);
     if (!p.weaponLevels) p.weaponLevels = {};
     p.weaponLevels[weaponId] = info.nextLevel;
+    if (info.nextLevel >= WEAPON_MAX_LEVEL) unlockAchievement(state, "upgrade_max");
     const w = WEAPONS[weaponId];
     if (w.consumeType === "durability") {
       p.durability[weaponId] = getMaxDurability(state, weaponId);
@@ -570,7 +571,8 @@
         talkedDay3: false
       },
       dialogue: { active: false, id: null, index: 0, lines: [] },
-      gacha: { pity: 0, pending: null },
+      gacha: { pity: 0, pending: null, nerfs: 0 },
+      nightDamageTaken: false,
       stats: {
         kills: 0,
         harvested: 0,
@@ -617,6 +619,10 @@
       x: enemy.x,
       y: enemy.y
     });
+    // 成就钩子：首杀 / 空手击杀 / 屠影者（数量类在 step 里统一结算）
+    unlockAchievement(state, "first_kill");
+    if (state.player.equipped === null) unlockAchievement(state, "fist_kill");
+    if (enemy.isBoss) unlockAchievement(state, "boss_down");
     const spec = ENEMIES[enemy.kind];
     if (!spec) return;
     const min = spec.goldMin || 0;
@@ -830,6 +836,11 @@
     if (!card) return { ok: false, reason: "invalid_index" };
     applyGachaCard(state, card);
     state.gacha.pending = null;
+    unlockAchievement(state, "gacha_first");
+    if (card.type === "nerf") {
+      state.gacha.nerfs = (state.gacha.nerfs || 0) + 1;
+      if (state.gacha.nerfs >= 3) unlockAchievement(state, "gacha_nerf_3");
+    }
     state.events.push({
       type: "gacha_result",
       kind: card.type,
@@ -841,8 +852,8 @@
 
   /**
    * E 键的上下文交互目标：返回最近的可交互对象（"anvil" / "workbench" / "npc"）。
-   * 三个都够不着时返回 null —— UI 约定此时 E 不做任何事（背包固定用 B）。
-   * 站点半径用 STATION_RADIUS，NPC 用 70；都够得着时取最近的。
+   * 三个都够不着时返回 null —— UI 约定此时 E 打开背包工作台（背包固定用 B）。
+   * 站点半径用 STATION_RADIUS，NPC 用 NPC_TALK_RADIUS；都够得着时取最近的。
    */
   function getInteractTarget(state) {
     const p = state.player;
@@ -1132,6 +1143,7 @@
   }
 
   function beginNightPhase(state) {
+    state.nightDamageTaken = false;
     const dayCfg = getDayConfig(state.day);
     state.phase = "night";
     state.phaseTimer = dayCfg.night;
@@ -1527,6 +1539,15 @@
     });
   }
 
+  /** 计数类成就的统一结算口：每次 step 末尾跑一次，便宜且不会漏 */
+  function checkMilestoneAchievements(state) {
+    const s = state.stats;
+    if (s.kills >= 50) unlockAchievement(state, "kill_50");
+    if (s.harvested >= 20) unlockAchievement(state, "harvest_20");
+    if (s.built >= 10) unlockAchievement(state, "build_10");
+    if ((state.inventory.gold || 0) >= 100) unlockAchievement(state, "rich_100");
+  }
+
   function advanceDayNight(state, dt) {
     state.phaseTimer -= dt;
     if (state.phase === "day") {
@@ -1561,6 +1582,7 @@
     const waveCleared = state.waveQueue.length === 0 && state.enemies.length === 0;
     if (waveCleared) {
       state.stats.daysCleared = Math.max(state.stats.daysCleared, state.day);
+      if (!state.nightDamageTaken) unlockAchievement(state, "no_hit_night");
       if (state.day === 1) {
         unlockAchievement(state, "night_1");
       }
@@ -1798,7 +1820,8 @@
           if (p.hurtTimer <= 0) {
             p.hurtTimer = PLAYER.hurtInvuln;
             p.hp = Math.max(0, p.hp - prj.damage);
-            state.events.push({ type: "player_hurt", damage: prj.damage, x: p.x, y: p.y });
+            if (state.phase === "night") state.nightDamageTaken = true;
+      state.events.push({ type: "player_hurt", damage: prj.damage, x: p.x, y: p.y });
             if (p.hp <= 0) {
               state.status = "defeat";
               state.events.push({ type: "defeat", day: state.day });
@@ -1912,6 +1935,7 @@
           e.cooldown = e.attackCd;
           p.hurtTimer = PLAYER.hurtInvuln;
           p.hp = Math.max(0, p.hp - e.damage);
+          if (state.phase === "night") state.nightDamageTaken = true;
           state.events.push({ type: "player_hurt", damage: e.damage, x: p.x, y: p.y });
           if (p.hp <= 0) {
             state.status = "defeat";
@@ -1942,6 +1966,7 @@
     p.y = safePost.y;
 
     // 9. Advance Day / Dusk / Night + Wave Spawner + Victory check
+    checkMilestoneAchievements(state);
     advanceDayNight(state, dt);
 
     return state;

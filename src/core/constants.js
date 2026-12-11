@@ -423,7 +423,19 @@
     first_build: { id: "first_build", title: "营地雏形", desc: "在安全区内建起第一座防御建筑" },
     night_1: { id: "night_1", title: "第一夜幸存者", desc: "守住第 1 夜的暗夜怪物进攻" },
     fire_workshop: { id: "fire_workshop", title: "火力工坊", desc: "建造自动箭塔或解锁 Lv.2 猎魔连弩" },
-    dawn_watcher: { id: "dawn_watcher", title: "黎明守望者", desc: "守过 3 个漫长黑夜并击败夜魔首领" }
+    dawn_watcher: { id: "dawn_watcher", title: "黎明守望者", desc: "守过 3 个漫长黑夜并击败夜魔首领" },
+
+    first_kill: { id: "first_kill", title: "第一滴血", desc: "第一次击倒暗夜怪物" },
+    kill_50: { id: "kill_50", title: "夜行猎手", desc: "单局累计击杀 50 只怪物" },
+    harvest_20: { id: "harvest_20", title: "老樵夫", desc: "单局累计采伐 20 处树木或矿脉" },
+    build_10: { id: "build_10", title: "土木工程师", desc: "单局累计建起 10 座建筑" },
+    upgrade_max: { id: "upgrade_max", title: "炉火纯青", desc: "把任意一把武器在铁砧上升至 Lv.3" },
+    gacha_first: { id: "gacha_first", title: "赌徒的手", desc: "第一次用金币抽卡" },
+    gacha_nerf_3: { id: "gacha_nerf_3", title: "命犯太岁", desc: "单局抽到 3 张减益卡还活着" },
+    rich_100: { id: "rich_100", title: "富甲一方", desc: "背包里的金币一度达到 100" },
+    no_hit_night: { id: "no_hit_night", title: "铁壁之夜", desc: "一整夜没让怪物碰到自己" },
+    fist_kill: { id: "fist_kill", title: "拳怕少壮", desc: "空手打倒一只怪物" },
+    boss_down: { id: "boss_down", title: "屠影者", desc: "正面击败精英夜魔首领" }
   };
 
   return {
