@@ -825,6 +825,7 @@
       // Enemies (24x24 spritesheet: row 3 Bat has 5 real frames; Boss scaled up cleanly)
       for (let i = 0; i < state.enemies.length; i++) {
         const e = state.enemies[i];
+        if (e.hp <= 0) continue; // 已死但还没被清掉的残影不画（避免白光僵尸）
         const col = e.row === 3 ? (Math.floor(state.timeSec * 10 + i) % 5) : (Math.floor(state.timeSec * 4 + i) % 2);
         const sz = e.isBoss ? 34 : 24;
         const flyLift = e.row === 3 ? (4 + Math.sin(state.timeSec * 8 + i) * 2) : 0;

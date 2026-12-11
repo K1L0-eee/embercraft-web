@@ -2128,6 +2128,16 @@
       }
     }
 
+    // 兜底击杀结算：任何在 AI 里被扣到 0 血却没走 awardKill 的敌人（典型是影狼撞墙自伤致死）
+    // 如果不在这里清掉，它会以 hp<=0 的状态赖在数组里，导致「黑夜永远清不完」
+    for (let i = state.enemies.length - 1; i >= 0; i--) {
+      const dead = state.enemies[i];
+      if (dead.hp <= 0) {
+        awardKill(state, dead);
+        state.enemies.splice(i, 1);
+      }
+    }
+
     // Prune destroyed buildings cleanly
     for (let i = state.buildings.length - 1; i >= 0; i--) {
       if (state.buildings[i].hp <= 0) {
