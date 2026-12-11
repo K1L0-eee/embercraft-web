@@ -360,6 +360,27 @@
     gloom: { id: "gloom", kind: "nerf", name: "阴云压顶", desc: "安全光圈 −30px", mods: { lightFlat: -30 } }
   };
 
+  /**
+   * NPC tutorial scripts (SYS-004).
+   * style: "banner" = 屏幕底部大横幅（DOM 渲染）, "bubble" = NPC 头顶小气泡（Canvas 渲染）
+   */
+  const NPC_INTRO = {
+    name: "守夜人·灰鸦",
+    day1: [
+      { style: "banner", text: "……又是这样一夜。你还活着，说明这堆火没白烧。" },
+      { style: "bubble", text: "听着，太阳一落，林子里什么都敢出来。" },
+      { style: "banner", text: "天黑之前，砍够木头、搬够石料。围墙挡得住史莱姆，挡不住夜魔。" },
+      { style: "bubble", text: "我待不了多久，你自己记住路。" },
+      { style: "banner", text: "按 E 打开背包工作台，先造一把大刀。空手……打不了硬仗。" },
+      { style: "banner", text: "造好铁砧后，走近它按 Q：升级武器、补弹药、修刀都在那儿。" }
+    ],
+    day3: [
+      { style: "banner", text: "又见面了。看来你还没死。" },
+      { style: "bubble", text: "我给你带了点东西——金币在这儿能换运气。" },
+      { style: "banner", text: "走到我旁边，点鼠标右键，抽一张。抽到什么，全看命。" }
+    ]
+  };
+
   const ACHIEVEMENTS = {
     first_harvest: { id: "first_harvest", title: "林间初伐", desc: "首次砍伐树木或开采矿石获取建材" },
     first_build: { id: "first_build", title: "营地雏形", desc: "在安全区内建起第一座防御建筑" },
@@ -390,6 +411,7 @@
     WAVES,
     getWavePlan,
     BUFFS,
+    NPC_INTRO,
     ACHIEVEMENTS
   };
 });

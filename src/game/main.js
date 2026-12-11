@@ -40,7 +40,10 @@
     toastTimer: 0,
     anvilHintCd: 0,
     cheatOpen: false,
-    godMode: false
+    godMode: false,
+    dlgKey: "",
+    dlgChars: 0,
+    cHoldStart: 0
   };
 
   function newRun(startPlaying) {
@@ -61,6 +64,10 @@
     document.getElementById("overlay-anvil").classList.add("hidden");
     document.getElementById("overlay-inventory").classList.add("hidden");
     document.getElementById("cheat-console").classList.add("hidden");
+    document.getElementById("dialogue-banner").classList.add("hidden");
+    ui.dlgKey = "";
+    ui.dlgChars = 0;
+    ui.cHoldStart = 0;
     document.getElementById("overlay-pause").classList.add("hidden");
     document.getElementById("overlay-victory").classList.add("hidden");
     document.getElementById("overlay-defeat").classList.add("hidden");
@@ -143,6 +150,14 @@
       }
 
       updateToast(dt);
+      syncDialogue(dt);
+      // Hold C for 0.6s to skip the whole NPC script
+      if (ui.cHoldStart > 0 && Engine.isDialogueActive(state) && Date.now() - ui.cHoldStart >= 600) {
+        ui.cHoldStart = 0;
+        Engine.skipDialogue(state);
+        handleEngineEvents(state.events);
+        state.events = [];
+      }
       if (ui.anvilHintCd > 0) ui.anvilHintCd = Math.max(0, ui.anvilHintCd - dt);
       // Walking away from the anvil closes its panel automatically
       if (ui.anvilOpen && !Engine.isNearAnvil(state)) setAnvilOpen(false);
@@ -955,6 +970,55 @@
     }
   });
 
+  /* ==================== NPC DIALOGUE (SYS-004) ==================== */
+
+  function advanceDialogue() {
+    if (!state || !Engine.isDialogueActive(state)) return;
+    const line = Engine.getDialogueLine(state);
+    if (!line) return;
+    // First click/space reveals the whole line, the next one moves on
+    if (line.style !== "bubble" && ui.dlgChars < line.text.length) {
+      ui.dlgChars = line.text.length;
+      syncDialogue(0);
+      return;
+    }
+    AudioMgr.unlock();
+    Engine.dialogueNext(state);
+    handleEngineEvents(state.events);
+    state.events = [];
+  }
+
+  function syncDialogue(dt) {
+    const el = document.getElementById("dialogue-banner");
+    if (!el) return;
+    const line = state ? Engine.getDialogueLine(state) : null;
+    if (!line) {
+      if (!el.classList.contains("hidden")) el.classList.add("hidden");
+      ui.dlgKey = "";
+      ui.dlgChars = 0;
+      return;
+    }
+    const key = `${state.dialogue.id}:${state.dialogue.index}`;
+    if (ui.dlgKey !== key) {
+      ui.dlgKey = key;
+      ui.dlgChars = 0;
+    }
+    ui.dlgChars = Math.min(line.text.length, ui.dlgChars + Math.max(0, dt) * 42);
+
+    // Bubble-style lines are rendered on the canvas above the NPC, not in the banner
+    if (line.style === "bubble") {
+      if (!el.classList.contains("hidden")) el.classList.add("hidden");
+      return;
+    }
+
+    el.classList.remove("hidden");
+    document.getElementById("dlg-name").textContent = (state.npc && state.npc.name) || "守夜人";
+    document.getElementById("dlg-text").textContent = line.text.slice(0, Math.floor(ui.dlgChars));
+    document.getElementById("dlg-hint").textContent = ui.dlgChars < line.text.length
+      ? "左键 / 空格 立刻显示全文 · 长按 C 跳过"
+      : "左键 / 空格 继续 · 长按 C 跳过";
+  }
+
   /* ==================== INPUT LISTENERS ==================== */
 
   function updateCursor(e) {
@@ -972,6 +1036,10 @@
     AudioMgr.unlock();
     updateCursor(e);
     if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.cheatOpen || ui.invOpen) return;
+    if (Engine.isDialogueActive(state)) {
+      if (e.button === 0) advanceDialogue();
+      return;
+    }
     if (e.button === 2) {
       ui.buildKind = null;
       return;
@@ -1025,6 +1093,20 @@
     }
     if (!state || state.status !== "playing") return;
     AudioMgr.unlock();
+
+    // NPC dialogue owns the keyboard while it is on screen
+    if (Engine.isDialogueActive(state)) {
+      if (k === "c") {
+        ui.cHoldStart = Date.now();
+        return;
+      }
+      if (k === " " || k === "enter") {
+        e.preventDefault();
+        advanceDialogue();
+        return;
+      }
+      return;
+    }
 
     if (k === "escape") {
       if (ui.buildKind) {
@@ -1110,7 +1192,9 @@
   });
 
   window.addEventListener("keyup", (e) => {
-    ui.keys.delete(e.key.toLowerCase());
+    const k = e.key.toLowerCase();
+    if (k === "c") ui.cHoldStart = 0;
+    ui.keys.delete(k);
   });
 
   window.addEventListener("blur", clearTransientInputs);

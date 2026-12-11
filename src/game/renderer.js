@@ -534,6 +534,57 @@
       ctx.restore();
     }
 
+    function roundRectPath(c, x, y, w, h, r) {
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.lineTo(x + w - r, y);
+      c.quadraticCurveTo(x + w, y, x + w, y + r);
+      c.lineTo(x + w, y + h - r);
+      c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      c.lineTo(x + r, y + h);
+      c.quadraticCurveTo(x, y + h, x, y + h - r);
+      c.lineTo(x, y + r);
+      c.quadraticCurveTo(x, y, x + r, y);
+      c.closePath();
+    }
+
+    function wrapByChars(text, maxChars) {
+      const out = [];
+      for (let i = 0; i < text.length; i += maxChars) out.push(text.slice(i, i + maxChars));
+      return out;
+    }
+
+    /** NPC head bubble (dialogue style "bubble"), drawn in screen space above the fog. */
+    function drawNpcBubble(state, text) {
+      const sp = worldToScreen(state.npc.x, state.npc.y);
+      const lines = wrapByChars(text, 13);
+      ctx.save();
+      ctx.font = "12px Microsoft YaHei, sans-serif";
+      let widest = 0;
+      for (let i = 0; i < lines.length; i++) widest = Math.max(widest, ctx.measureText(lines[i]).width);
+      const boxW = Math.min(236, Math.round(widest) + 24);
+      const boxH = 16 + lines.length * 18;
+      const bx = Math.round(sp.x - boxW / 2);
+      const by = Math.round(sp.y - 132 - boxH);
+      ctx.fillStyle = "rgba(2, 6, 23, 0.92)";
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.5;
+      roundRectPath(ctx, bx, by, boxW, boxH, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(sp.x - 7, by + boxH - 1);
+      ctx.lineTo(sp.x + 7, by + boxH - 1);
+      ctx.lineTo(sp.x, by + boxH + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#e2e8f0";
+      for (let i = 0; i < lines.length; i++) {
+        ctx.fillText(lines[i], bx + 12, by + 19 + i * 18);
+      }
+      ctx.restore();
+    }
+
     /**
      * ONE place that maps a building kind to its sprite.
      * Used by both the placement ghost and the placed-building pass, so adding a
@@ -787,6 +838,48 @@
         });
       }
 
+      // NPC (Day-1 keeper): hero sheet with a cold tint, fades out after the talk ends
+      const npc = state.npc;
+      if (npc && npc.visible && npc.fade > 0.01) {
+        drawables.push({
+          y: npc.y,
+          draw: () => {
+            const dirSpec = rigData.hero_sources.south;
+            const frames = rigData.states.idle.frames;
+            const frame = frames[Math.floor(state.timeSec * 4) % frames.length];
+            const fw2 = rigData.frame_width * HERO_SCALE;
+            const fh2 = rigData.frame_height * HERO_SCALE;
+            const left = Math.round(npc.x - fw2 / 2);
+            const top = Math.round(npc.y - fh2 + 22);
+            ctx.save();
+            ctx.globalAlpha = npc.fade;
+            ctx.filter = "hue-rotate(205deg) saturate(0.5) brightness(0.8)";
+            ctx.drawImage(
+              imgs["hero_spritesheet.png"],
+              frame.col * rigData.frame_width,
+              dirSpec.row * rigData.frame_height,
+              rigData.frame_width,
+              rigData.frame_height,
+              left,
+              top,
+              fw2,
+              fh2
+            );
+            ctx.restore();
+            ctx.save();
+            ctx.globalAlpha = npc.fade;
+            ctx.font = "bold 9px Microsoft YaHei, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillStyle = "rgba(2, 6, 23, 0.8)";
+            ctx.fillText(npc.name || "守夜人", npc.x + 1, top + 11);
+            ctx.fillStyle = "#cbd5e1";
+            ctx.fillText(npc.name || "守夜人", npc.x, top + 10);
+            ctx.textAlign = "left";
+            ctx.restore();
+          }
+        });
+      }
+
       // Hero + Socket Weapon
       drawables.push({
         y: state.player.y,
@@ -890,6 +983,14 @@
         if (b.kind === "brazier") cutHole(b.x, b.y, b.lightBonus);
       }
       ctx.drawImage(fogCanvas, 0, 0);
+
+      /* 8.5 NPC speech bubble (dialogue style "bubble"), above the fog so it stays readable */
+      const dlgLine = state.dialogue && state.dialogue.active
+        ? state.dialogue.lines[state.dialogue.index]
+        : null;
+      if (dlgLine && dlgLine.style === "bubble" && npc && npc.visible && npc.fade > 0.01) {
+        drawNpcBubble(state, dlgLine.text);
+      }
 
       /* 9. Crisp World Floating Texts (drawn after fog mask in screen space so always readable!) */
       ctx.save();

@@ -27,6 +27,7 @@
     RECIPES,
     ENEMIES,
     BUFFS,
+    NPC_INTRO,
     getWavePlan,
     ACHIEVEMENTS
   } = Constants;
@@ -554,6 +555,18 @@
       buffs: [],
       buffTick: 0,
       attackBlocked: false,
+      npc: {
+        name: NPC_INTRO.name,
+        x: campfire.x - 56,
+        y: campfire.y + 46,
+        visible: false,
+        leaving: false,
+        fade: 0,
+        introDone: false,
+        day3Done: false,
+        talkedDay3: false
+      },
+      dialogue: { active: false, id: null, index: 0, lines: [] },
       stats: {
         kills: 0,
         harvested: 0,
@@ -616,6 +629,63 @@
       y: enemy.y + Math.sin(ang) * 10,
       age: 0
     });
+  }
+
+  /* ==================== NPC dialogue (SYS-004) ==================== */
+
+  function getNpcScript(scriptId) {
+    const script = NPC_INTRO[scriptId];
+    if (!script || !script.length) return null;
+    return script.map((line) => ({ style: line.style, text: line.text }));
+  }
+
+  function isDialogueActive(state) {
+    return Boolean(state.dialogue && state.dialogue.active);
+  }
+
+  function getDialogueLine(state) {
+    if (!isDialogueActive(state)) return null;
+    const d = state.dialogue;
+    return d.lines[d.index] || null;
+  }
+
+  function startDialogue(state, scriptId) {
+    const lines = getNpcScript(scriptId);
+    if (!lines) return false;
+    state.dialogue = { active: true, id: scriptId, index: 0, lines };
+    state.npc.visible = true;
+    state.npc.leaving = false;
+    state.npc.fade = 1;
+    state.events.push({ type: "dialogue_start", scriptId, name: state.npc.name });
+    return true;
+  }
+
+  function endDialogue(state) {
+    if (!state.dialogue || !state.dialogue.active) return false;
+    state.dialogue.active = false;
+    state.npc.leaving = true;
+    state.npc.fade = 1;
+    state.events.push({ type: "dialogue_end", scriptId: state.dialogue.id });
+    return true;
+  }
+
+  // Advance one line; returns true when a line was consumed (or the talk ended)
+  function dialogueNext(state) {
+    if (!isDialogueActive(state)) return false;
+    const d = state.dialogue;
+    d.index += 1;
+    if (d.index >= d.lines.length) {
+      endDialogue(state);
+      return true;
+    }
+    state.events.push({ type: "dialogue_line", index: d.index });
+    return true;
+  }
+
+  // Hold-C skip: ends the whole script at once
+  function skipDialogue(state) {
+    if (!isDialogueActive(state)) return false;
+    return endDialogue(state);
   }
 
   function getWorkbenches(state) {
@@ -1333,6 +1403,27 @@
     }
 
     state.timeSec += dt;
+
+    // SYS-004: Day-1 NPC tutorial fires once on the first playing tick
+    if (!state.npc.introDone && state.day === 1 && state.phase === "day") {
+      state.npc.introDone = true;
+      startDialogue(state, "day1");
+    }
+
+    // Dialogue freezes the world (time keeps breathing for animations, nothing else moves)
+    if (isDialogueActive(state)) {
+      return state;
+    }
+
+    // NPC fade-out after the talk ends
+    if (state.npc.leaving) {
+      state.npc.fade = Math.max(0, state.npc.fade - dt * 0.9);
+      if (state.npc.fade <= 0) {
+        state.npc.leaving = false;
+        state.npc.visible = false;
+      }
+    }
+
     if (state.fogToastCd > 0) state.fogToastCd = Math.max(0, state.fogToastCd - dt);
     if (state.unarmedHintCd > 0) state.unarmedHintCd = Math.max(0, state.unarmedHintCd - dt);
     if (state.player.hurtTimer > 0) state.player.hurtTimer = Math.max(0, state.player.hurtTimer - dt);
@@ -1684,6 +1775,11 @@
     addBuff,
     removeBuff,
     clearBuffs,
+    startDialogue,
+    dialogueNext,
+    skipDialogue,
+    isDialogueActive,
+    getDialogueLine,
     craftRecipe,
     canPlaceBuilding,
     placeBuilding,
