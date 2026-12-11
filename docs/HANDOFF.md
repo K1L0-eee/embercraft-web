@@ -79,6 +79,7 @@
 | `src/game/main.js` | 游戏主循环、键盘/鼠标事件、HUD 同步、全屏自适应 `fitCanvas()`、`ESC` 暂停弹窗、`[E]` 三栏像素工坊渲染 | 与 `index.html` DOM ID 一一对应 |
 | `index.html` | 游戏主入口、CSS 样式、顶部数值栏、底栏、标题/工坊/暂停/胜负弹窗 | 按固定顺序加载 7 个 `<script>`，**严禁改 `type="module"`** |
 | `preview_stage1.html` | Stage 1 资产与动作挂点独立预览台 | 保持可独立双击打开 |
+| `docs/BACKLOG.md` | 制作人三分类需求池（Bug / 数值手感 / UI 美术）与历史 Sprint 归档 | **只增不删**，做完后标记 `[x]` 并移入底部 `Archive` 新开 Sprint 小节 |
 
 ### 3.2 编译图集格子索引速查表（改 UI/换图必看）
 
