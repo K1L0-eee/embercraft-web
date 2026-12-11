@@ -176,6 +176,8 @@
       }
 
       updateToast(dt);
+      renderClock();
+      maybeShowFirstHint();
       syncDialogue(dt);
       // Hold C for 0.6s to skip the whole NPC script
       if (ui.cHoldStart > 0 && Engine.isDialogueActive(state) && Date.now() - ui.cHoldStart >= 600) {
@@ -496,7 +498,8 @@
   function syncAudioControls() {
     const muted = AudioMgr.isMuted();
     const pct = Math.round(AudioMgr.getVolume() * 100);
-    document.getElementById("btn-mute").textContent = muted ? "🔇 静音" : "🔊 音效";
+    const muteBtn = document.getElementById("btn-mute");
+    if (muteBtn) muteBtn.textContent = muted ? "🔇 静音" : "🔊 音效";
     document.getElementById("opt-mute").textContent = muted ? "🔇 已静音（点此开启）" : "🔊 声音开启";
     document.getElementById("opt-volume").value = String(pct);
     document.getElementById("opt-volume-val").textContent = `${pct}%`;
@@ -804,35 +807,10 @@
   function syncHud() {
     if (!state) return;
     const p = state.player;
-    const phaseMap = {
-      day: { icon: "☀️", name: "白天", cls: "phase-day" },
-      dusk: { icon: "🌇", name: "黄昏", cls: "phase-dusk" },
-      night: { icon: "🌙", name: "黑夜", cls: "phase-night" }
-    };
-    const pm = phaseMap[state.phase] || phaseMap.day;
-    const phaseEl = document.getElementById("hud-phase");
-    phaseEl.className = `hud-pill ${pm.cls}`;
-    if (state.phase === "night") {
-      const rem = state.enemies.length + state.waveQueue.length;
-      phaseEl.textContent = `${pm.icon} Day ${state.day} ${pm.name} · 剩 ${rem} 怪`;
-    } else {
-      phaseEl.textContent = `${pm.icon} Day ${state.day} ${pm.name} · ${Math.ceil(Math.max(0, state.phaseTimer))}s`;
-    }
-
-    document.getElementById("hud-hp").textContent = `${Math.ceil(p.hp)}/${p.maxHp}`;
-    document.getElementById("hud-hp-bar").style.width = `${Math.max(0, (p.hp / p.maxHp) * 100)}%`;
-    document.getElementById("hud-wood").textContent = state.inventory.wood;
-    document.getElementById("hud-stone").textContent = state.inventory.stone;
-    document.getElementById("hud-iron").textContent = state.inventory.iron;
-    document.getElementById("hud-gold").textContent = state.inventory.gold || 0;
     syncBuffHud();
 
     const w = p.equipped ? Constants.WEAPONS[p.equipped] : null;
-    document.getElementById("hud-fog").textContent = `${Engine.getCampfireRadius(state)}px`;
     syncWeaponCorner(p, w);
-
-    const skipBtn = document.getElementById("btn-skip-night");
-    skipBtn.disabled = state.status !== "playing" || state.phase === "night";
 
     // 触屏「交互」按钮显示当前能交互的对象名（无目标=工作台）
     const interactBtn = document.getElementById("tbtn-interact");
@@ -842,35 +820,169 @@
         : (interactTarget === "npc" ? "抽卡" : "工作台");
     }
 
-    document.querySelectorAll("[data-wslot]").forEach((btn) => {
-      const wid = btn.dataset.wslot;
-      const unlocked = p.unlockedWeapons.indexOf(wid) >= 0;
-      btn.classList.toggle("active", p.equipped === wid);
-      btn.classList.toggle("locked", !unlocked);
-      btn.disabled = !unlocked;
-      const spec = Constants.WEAPONS[wid];
-      if (unlocked) {
-        btn.textContent = `${spec.name} · Lv.${Engine.getWeaponLevel(state, wid)}`;
-      } else {
-        btn.textContent = `${spec.name}（未解锁）`;
-      }
-    });
+    // 放置模式提示：只在拿着建筑准备放下时出现
+    const placeHint = document.getElementById("place-hint");
+    if (placeHint) placeHint.classList.toggle("hidden", !ui.buildKind);
 
-    const labelMap = {
-      workbench: "工作台",
-      wall: "围墙",
-      turret: "箭塔",
-      brazier: "火盆",
-      anvil: "铁砧"
-    };
-    document.querySelectorAll("[data-build]").forEach((btn) => {
-      const kind = btn.dataset.build;
-      const count = p.items[kind] || 0;
-      btn.textContent = `${labelMap[kind]} ×${count}`;
-      btn.classList.toggle("active", ui.buildKind === kind);
-      btn.classList.toggle("unaffordable", count <= 0);
-    });
+    // 低血反馈：屏幕四周红色脉动
+    const vig = document.getElementById("lowhp-vignette");
+    if (vig) {
+      const ratio = p.maxHp > 0 ? p.hp / p.maxHp : 1;
+      if (ratio < 0.3 && state.status === "playing") {
+        const pulse = 0.45 + 0.3 * Math.abs(Math.sin(state.timeSec * 2.4));
+        const deep = ratio < 0.15 ? 1.25 : 1;
+        vig.style.opacity = String(Math.min(1, pulse * deep));
+      } else {
+        vig.style.opacity = "0";
+      }
+    }
   }
+
+  /* ==================== 饥荒式时钟（右上角） ==================== */
+
+  const CLOCK = {
+    size: 168,          // 内部分辨率，CSS 缩到 84px
+    center: 84,
+    outer: 62,
+    inner: 44,
+    icon: 14
+  };
+
+  // 三段按 12 小时制分配角度：白天 12:00→6:00（180°）、黄昏 6:00→9:00（90°）、黑夜 9:00→12:00（90°）
+  const CLOCK_SEGMENTS = [
+    { phase: "day", start: 0, span: 180, color: "#f5c451", dim: "#8a6b28" },
+    { phase: "dusk", start: 180, span: 90, color: "#e07a3a", dim: "#7d431e" },
+    { phase: "night", start: 270, span: 90, color: "#4b4a86", dim: "#2b2a4d" }
+  ];
+
+  function clockAngleForPhase() {
+    // 角度从 12 点方向顺时针；day 起点 0°
+    const seg = CLOCK_SEGMENTS.find((s) => s.phase === state.phase) || CLOCK_SEGMENTS[0];
+    const dur = Math.max(0.001, state.phaseDuration || 1);
+    const t = Math.max(0, Math.min(1, 1 - state.phaseTimer / dur));
+    return seg.start + seg.span * t;
+  }
+
+  function drawClockIcon(c, phase) {
+    const cx = CLOCK.center;
+    const cy = CLOCK.center;
+    const r = CLOCK.icon;
+    c.save();
+    if (phase === "day") {
+      c.fillStyle = "#fde047";
+      c.beginPath();
+      c.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = "#fde047";
+      for (let i = 0; i < 4; i++) {
+        const ang = (i * Math.PI) / 2;
+        c.fillRect(
+          Math.round(cx + Math.cos(ang) * r * 0.82) - 1,
+          Math.round(cy + Math.sin(ang) * r * 0.82) - 2,
+          2,
+          4
+        );
+      }
+    } else if (phase === "dusk") {
+      c.fillStyle = "#fbbf24";
+      c.beginPath();
+      c.arc(cx, cy + 3, r * 0.7, Math.PI, Math.PI * 2);
+      c.fill();
+      c.fillStyle = "#e07a3a";
+      c.fillRect(cx - r, cy + 4, r * 2, 2);
+    } else {
+      c.fillStyle = "#e2e8f0";
+      c.beginPath();
+      c.arc(cx, cy, r * 0.66, 0, Math.PI * 2);
+      c.fill();
+      c.globalCompositeOperation = "destination-out";
+      c.beginPath();
+      c.arc(cx + r * 0.34, cy - r * 0.18, r * 0.58, 0, Math.PI * 2);
+      c.fill();
+      c.globalCompositeOperation = "source-over";
+    }
+    c.restore();
+  }
+
+  function renderClock() {
+    const el = document.getElementById("clock-canvas");
+    if (!el || !state) return;
+    const c = el.getContext("2d");
+    const S = CLOCK.size;
+    const cx = CLOCK.center;
+    c.clearRect(0, 0, S, S);
+    c.imageSmoothingEnabled = false;
+
+    // 底盘
+    c.fillStyle = "rgba(18, 15, 13, 0.92)";
+    c.beginPath();
+    c.arc(cx, cx, CLOCK.outer + 8, 0, Math.PI * 2);
+    c.fill();
+
+    // 三段环
+    for (let i = 0; i < CLOCK_SEGMENTS.length; i++) {
+      const seg = CLOCK_SEGMENTS[i];
+      const active = seg.phase === state.phase;
+      c.beginPath();
+      c.arc(
+        cx, cx, (CLOCK.outer + CLOCK.inner) / 2,
+        ((seg.start - 90) * Math.PI) / 180,
+        ((seg.start + seg.span - 90) * Math.PI) / 180
+      );
+      c.strokeStyle = active ? seg.color : seg.dim;
+      c.lineWidth = active ? CLOCK.outer - CLOCK.inner : CLOCK.outer - CLOCK.inner - 8;
+      c.stroke();
+    }
+
+    // 指针
+    const ang = ((clockAngleForPhase() - 90) * Math.PI) / 180;
+    c.save();
+    c.translate(cx, cx);
+    c.rotate(ang);
+    c.fillStyle = "#f8fafc";
+    c.fillRect(0, -2, CLOCK.outer - 6, 4);
+    c.fillStyle = "#f97316";
+    c.fillRect(CLOCK.outer - 12, -3, 6, 6);
+    c.restore();
+
+    // 中心圆 + 图标 + 天数
+    c.fillStyle = "#120f0d";
+    c.beginPath();
+    c.arc(cx, cx - 4, CLOCK.inner - 6, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = "#3b3630";
+    c.lineWidth = 2;
+    c.stroke();
+
+    drawClockIcon(c, state.phase);
+
+    c.fillStyle = "#f1e7d8";
+    c.font = "bold 17px Microsoft YaHei, sans-serif";
+    c.textAlign = "center";
+    c.fillText(`Day ${state.day}`, cx, cx + CLOCK.inner + 12);
+
+    const remain = state.phase === "night"
+      ? `剩 ${state.enemies.length + state.waveQueue.length} 怪`
+      : `${Math.ceil(Math.max(0, state.phaseTimer))}s`;
+    c.fillStyle = "rgba(203, 213, 225, 0.8)";
+    c.font = "11px Microsoft YaHei, sans-serif";
+    c.fillText(remain, cx, cx + CLOCK.inner + 27);
+    c.textAlign = "left";
+  }
+
+  /* ==================== 首次进入的全屏提示 ==================== */
+
+  let firstHintShown = false;
+  function maybeShowFirstHint() {
+    if (firstHintShown) return;
+    if (!state || state.status !== "playing") return;
+    firstHintShown = true;
+    const el = document.getElementById("first-hint");
+    if (!el) return;
+    el.classList.remove("hidden");
+    setTimeout(() => el.classList.add("hidden"), 4200);
+  }
+
 
   /* ==================== DEV CHEAT CONSOLE (~) ==================== */
 
@@ -1776,31 +1888,55 @@
   document.getElementById("btn-restart-vic").addEventListener("click", () => newRun(true));
   document.getElementById("btn-restart-def").addEventListener("click", () => newRun(true));
   document.getElementById("btn-restart-pause").addEventListener("click", () => newRun(true));
-  document.getElementById("btn-skip-night").addEventListener("click", () => {
-    AudioMgr.unlock();
-    if (!ui.paused && !ui.craftOpen) ui.queuedSkipNight = true;
-  });
-  document.getElementById("btn-mute").addEventListener("click", toggleMute);
-  document.getElementById("btn-fullscreen").addEventListener("click", () => {
-    AudioMgr.unlock();
-    toggleFullscreen();
-  });
-  document.getElementById("btn-pause").addEventListener("click", () => {
-    AudioMgr.unlock();
-    setPaused(!ui.paused);
-  });
+  // 沉浸式 HUD：以下按钮已从界面移除，监听全部做空值保护（对应键盘操作仍然可用）
+  const btnFullTitle = document.getElementById("btn-fullscreen-title");
+  if (btnFullTitle) {
+    btnFullTitle.addEventListener("click", () => {
+      AudioMgr.unlock();
+      toggleFullscreen();
+    });
+  }
+  const legacySkipNight = document.getElementById("btn-skip-night");
+  if (legacySkipNight) {
+    legacySkipNight.addEventListener("click", () => {
+      AudioMgr.unlock();
+      if (!ui.paused && !ui.craftOpen) ui.queuedSkipNight = true;
+    });
+  }
+  const legacyMute = document.getElementById("btn-mute");
+  if (legacyMute) legacyMute.addEventListener("click", toggleMute);
+  const legacyFullscreen = document.getElementById("btn-fullscreen");
+  if (legacyFullscreen) {
+    legacyFullscreen.addEventListener("click", () => {
+      AudioMgr.unlock();
+      toggleFullscreen();
+    });
+  }
+  const legacyPause = document.getElementById("btn-pause");
+  if (legacyPause) {
+    legacyPause.addEventListener("click", () => {
+      AudioMgr.unlock();
+      setPaused(!ui.paused);
+    });
+  }
   document.getElementById("btn-resume").addEventListener("click", () => setPaused(false));
   document.getElementById("btn-resume-top").addEventListener("click", () => setPaused(false));
-  document.getElementById("btn-open-craft").addEventListener("click", () => {
-    AudioMgr.unlock();
-    setCraftOpen(!ui.craftOpen);
-  });
+  const legacyOpenCraft = document.getElementById("btn-open-craft");
+  if (legacyOpenCraft) {
+    legacyOpenCraft.addEventListener("click", () => {
+      AudioMgr.unlock();
+      setCraftOpen(!ui.craftOpen);
+    });
+  }
   document.getElementById("btn-close-craft").addEventListener("click", () => setCraftOpen(false));
   document.getElementById("btn-close-anvil").addEventListener("click", () => setAnvilOpen(false));
-  document.getElementById("btn-open-inv").addEventListener("click", () => {
-    AudioMgr.unlock();
-    setInvOpen(!ui.invOpen);
-  });
+  const legacyOpenInv = document.getElementById("btn-open-inv");
+  if (legacyOpenInv) {
+    legacyOpenInv.addEventListener("click", () => {
+      AudioMgr.unlock();
+      setInvOpen(!ui.invOpen);
+    });
+  }
   document.getElementById("btn-close-inv").addEventListener("click", () => setInvOpen(false));
   document.getElementById("btn-close-gacha").addEventListener("click", () => setGachaOpen(false));
   document.getElementById("btn-close-buffs").addEventListener("click", () => setBuffOpen(false));

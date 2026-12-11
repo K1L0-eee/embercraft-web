@@ -479,6 +479,112 @@
     .upg-cost { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
     .upg-side .tile-btn { width: 112px; padding: 6px 4px; font-size: 11.5px; }
 
+    .title-foot {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+    .title-link {
+      font-size: 11.5px;
+      color: #94a3b8;
+      text-decoration: none;
+      border-bottom: 1px dashed #475569;
+    }
+    .title-link:hover { color: #fdba74; }
+    /* ==================== 沉浸式 HUD（像素风） ==================== */
+    .clock-canvas {
+      position: absolute;
+      right: 12px;
+      top: 10px;
+      width: 84px;
+      height: 84px;
+      z-index: 7;
+      pointer-events: none;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .lowhp-vignette {
+      position: absolute;
+      inset: 0;
+      z-index: 8;
+      pointer-events: none;
+      box-shadow: inset 0 0 90px 24px rgba(190, 30, 30, 0.85);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    .first-hint {
+      position: absolute;
+      left: 50%;
+      top: 46%;
+      transform: translate(-50%, -50%);
+      z-index: 9;
+      padding: 10px 18px;
+      background: rgba(18, 15, 13, 0.92);
+      border: 2px solid #3b3630;
+      box-shadow: inset 0 0 0 2px #0b1220;
+      color: #f1e7d8;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+    }
+    .first-hint b { color: #f5c451; }
+    .first-hint.hidden { opacity: 0; }
+
+    .place-hint {
+      position: absolute;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      z-index: 9;
+      padding: 6px 14px;
+      background: rgba(18, 15, 13, 0.9);
+      border: 2px solid #3b3630;
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 700;
+      pointer-events: none;
+    }
+    .place-hint.hidden { display: none; }
+
+    /* ==================== 像素面板通用化 ==================== */
+    body {
+      padding: 0;
+      background: #050814;
+    }
+
+    .shell { gap: 0; }
+
+    .stage-wrap {
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+      background: #050814;
+    }
+
+    .modal, .modal-wide {
+      border-radius: 0;
+      border: 2px solid #3b3630;
+      background: #120f0d;
+      box-shadow: inset 0 0 0 2px #0b1220, 0 14px 34px rgba(0, 0, 0, 0.7);
+    }
+
+    .act-btn, .tile-btn, .craft-tab, .hud-pill, .hp-wrap, .inv-cell, .inv-slot, .gcard .gface, .craft-tile {
+      border-radius: 0;
+    }
+
+    .btn-primary, .btn-secondary {
+      border-radius: 0;
+      box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.35);
+    }
+
+    body.touch-mode .clock-canvas { width: 64px; height: 64px; right: 8px; top: 6px; }
     /* Inventory ([B]) */
     .inv-wrap { display: flex; gap: 14px; align-items: flex-start; }
 
@@ -1220,33 +1326,22 @@
 </head>
 <body>
   <div class="shell">
-    <!-- TOP HUD -->
-    <div class="topbar">
-      <div class="hud-group">
-        <div class="hud-pill phase-day" id="hud-phase">☀️ Day 1 白天 · 45s</div>
-        <div class="hp-wrap">
-          <span>❤️ 生命</span>
-          <div class="hp-track"><div class="hp-fill" id="hud-hp-bar" style="width:100%"></div></div>
-          <span id="hud-hp">100/100</span>
-        </div>
-        <div class="hud-pill">🪵 木材 <span id="hud-wood">4</span></div>
-        <div class="hud-pill">🪨 石块 <span id="hud-stone">2</span></div>
-        <div class="hud-pill">⛓️ 铁矿 <span id="hud-iron">0</span></div>
-        <div class="hud-pill" title="金币：击杀怪物掉落，自动进背包，只用于抽卡">🪙 金币 <span id="hud-gold">0</span></div>
-        <div class="hud-pill">🔥 光圈 <span id="hud-fog">220px</span></div>
-      </div>
-      <div class="hud-group">
-        <button class="act-btn" id="btn-skip-night" title="提前进入黑夜波次">⏭️ 入夜</button>
-        <button class="act-btn" id="btn-mute">🔊 音效</button>
-        <button class="act-btn" id="btn-fullscreen" title="切换全屏游玩">⛶ 全屏</button>
-        <button class="act-btn" id="btn-pause" title="暂停查看选项与成就">⏸️ 暂停</button>
-        <a class="act-btn" href="preview_stage1.html" target="_blank">🧩 资产台</a>
-      </div>
-    </div>
 
     <!-- MAIN CANVAS STAGE -->
     <div class="stage-wrap">
       <canvas id="game-canvas" width="1024" height="600"></canvas>
+
+      <!-- IMMERSIVE HUD：饥荒式时钟（右上角 canvas 绘制） -->
+      <canvas id="clock-canvas" class="clock-canvas" width="168" height="168"></canvas>
+
+      <!-- 低血反馈：屏幕四周红色脉动（pointer-events 关闭） -->
+      <div class="lowhp-vignette" id="lowhp-vignette"></div>
+
+      <!-- 首次进入的一次性全屏提示 -->
+      <div class="first-hint hidden" id="first-hint">按 <b>F</b> 进入全屏 · 只看游戏画面</div>
+
+      <!-- 放置模式提示（只在放置时出现） -->
+      <div class="place-hint hidden" id="place-hint">左键放置 · 右键取消 · ESC 退出</div>
 
       <!-- NPC DIALOGUE BANNER (style "banner" · hold C to skip) -->
       <div class="dialogue-banner hidden" id="dialogue-banner">
@@ -1324,6 +1419,10 @@
           </div>
           <div class="mode-hint" id="mode-hint"></div>
           <button class="btn-primary" id="btn-start">开始守夜</button>
+          <div class="title-foot">
+            <button class="btn-secondary" id="btn-fullscreen-title">⛶ 全屏游玩</button>
+            <a class="title-link" href="preview_stage1.html" target="_blank">🧩 离线资产验收台</a>
+          </div>
         </div>
       </div>
 
@@ -1515,23 +1614,7 @@
       </div>
     </div>
 
-    <!-- BOTTOM ACTION BAR -->
-    <div class="actionbar">
-      <div class="bar-section">
-        <button class="act-btn active" data-wslot="broad_blade">铁血大刀</button>
-        <button class="act-btn locked" data-wslot="crossbow">Lv.2 猎魔连弩</button>
-        <button class="act-btn locked" data-wslot="sun_cannon">Lv.3 炎阳三连炮</button>
-      </div>
-      <div class="bar-section">
-        <button class="act-btn craft-highlight" id="btn-open-craft">🎒 交互</button>
-        <button class="act-btn" id="btn-open-inv">🎒 物品栏</button>
-        <button class="act-btn" data-build="workbench">工作台 ×0</button>
-        <button class="act-btn" data-build="wall">围墙 ×0</button>
-        <button class="act-btn" data-build="turret">箭塔 ×0</button>
-        <button class="act-btn" data-build="brazier">火盆 ×0</button>
-        <button class="act-btn" data-build="anvil">铁砧 ×0</button>
-      </div>
-    </div>
+
   </div>
 
   <!-- STEAM-STYLE ACHIEVEMENT TOAST -->
