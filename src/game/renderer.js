@@ -186,6 +186,8 @@
           if (parts.length) {
             pushFloatText(ev.x, ev.y - 18, parts.join(" "), yKeys.includes("iron") ? "#fb923c" : (yKeys[0] === "wood" ? "#86efac" : "#e2e8f0"), 0.9);
           }
+        } else if (ev.type === "weapon_upgrade") {
+          pushFloatText(ev.x, ev.y - 30, `${ev.name} → Lv.${ev.level}`, "#fbbf24", 1.2);
         } else if (ev.type === "buff_gain") {
           pushFloatText(
             ev.x,

@@ -241,6 +241,46 @@
       <span class="st-badge ok">🔧 修理 · 🏹 弹药 · ⚒ 武器升级（下一步开放）</span>
     `;
 
+    // ---- Weapon upgrades (BAL-002) ----
+    const upGrid = document.getElementById("anvil-upgrades");
+    upGrid.innerHTML = "";
+    const order = Constants.WEAPON_ORDER;
+    for (let i = 0; i < order.length; i++) {
+      const wid = order[i];
+      const info = Engine.getWeaponUpgradeInfo(state, wid);
+      if (!info) continue;
+      const w = Constants.WEAPONS[wid];
+      const badge = info.owned ? `Lv.${info.level}` : "🔒";
+      const costHtml = info.cost
+        ? renderCostRowHtml(info.cost, state.inventory)
+        : `<span class="cost-chip">已达满级</span>`;
+      const btnLabel = info.maxed ? "已满级" : (info.canUpgrade ? info.label : info.label);
+      const btn = info.owned && !info.maxed
+        ? `<button class="tile-btn primary" data-upgrade-id="${wid}" ${info.canUpgrade ? "" : "disabled"}>${btnLabel}</button>`
+        : `<button class="tile-btn" disabled>${info.label}</button>`;
+      const tile = document.createElement("div");
+      tile.className = `craft-tile${info.canUpgrade ? " ready" : " blocked"}`;
+      tile.title = info.owned ? `${w.name} Lv.${info.level} / ${info.maxLevel}` : "尚未解锁这把武器";
+      tile.innerHTML = `
+        <span class="tile-badge${info.owned ? "" : " lock"}">${badge}</span>
+        <div class="tile-icon">${renderRecipePreviewHtml(wid)}</div>
+        <div class="tile-name">${w.name}</div>
+        <div class="tile-cost">${costHtml}</div>
+        <div class="tile-foot">${btn}</div>
+      `;
+      upGrid.appendChild(tile);
+    }
+    upGrid.querySelectorAll("[data-upgrade-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        AudioMgr.unlock();
+        Engine.upgradeWeaponLevel(state, btn.dataset.upgradeId);
+        handleEngineEvents(state.events);
+        state.events = [];
+        renderAnvilModal();
+        syncHud();
+      });
+    });
+
     const grid = document.getElementById("anvil-sections");
     grid.innerHTML = "";
     const list = Constants.RECIPES.filter((r) => r.station === "anvil");
@@ -475,14 +515,15 @@
 
     el.classList.remove("empty");
     iconEl.style.backgroundImage = `url('${WEAPON_ICONS[w.id] || ""}')`;
-    nameEl.textContent = w.name;
+    nameEl.textContent = `${w.name} Lv.${Engine.getWeaponLevel(state, w.id)}`;
 
     if (w.consumeType === "durability") {
+      const maxDur = Engine.getMaxDurability(state, w.id);
       const cur = p.durability[w.id] || 0;
-      const ratio = Math.max(0, Math.min(1, cur / w.maxDurability));
+      const ratio = maxDur > 0 ? Math.max(0, Math.min(1, cur / maxDur)) : 0;
       fillEl.style.width = `${ratio * 100}%`;
       fillEl.className = `wc-fill${ratio <= 0.25 ? " low" : ""}`;
-      valEl.textContent = `耐久 ${cur}/${w.maxDurability}`;
+      valEl.textContent = `耐久 ${cur}/${maxDur}`;
     } else {
       const ammo = p.ammo[w.ammoKey] || 0;
       const full = Math.max(1, w.unlockAmmo || 20);
@@ -553,6 +594,12 @@
       btn.classList.toggle("active", p.equipped === wid);
       btn.classList.toggle("locked", !unlocked);
       btn.disabled = !unlocked;
+      const spec = Constants.WEAPONS[wid];
+      if (unlocked) {
+        btn.textContent = `${spec.name} · Lv.${Engine.getWeaponLevel(state, wid)}`;
+      } else {
+        btn.textContent = `${spec.name}（未解锁）`;
+      }
     });
 
     const labelMap = {
@@ -636,7 +683,9 @@
     const w = Constants.WEAPONS[alias[rawId] || rawId];
     if (!w || w.id === "unarmed") return "没有这把武器：blade / crossbow / cannon";
     if (state.player.unlockedWeapons.indexOf(w.id) === -1) state.player.unlockedWeapons.push(w.id);
-    if (w.consumeType === "durability") state.player.durability[w.id] = w.maxDurability;
+    if (!state.player.weaponLevels) state.player.weaponLevels = {};
+    state.player.weaponLevels[w.id] = state.player.weaponLevels[w.id] || 1;
+    if (w.consumeType === "durability") state.player.durability[w.id] = Engine.getMaxDurability(state, w.id);
     if (w.consumeType === "ammo") state.player.ammo[w.ammoKey] = (state.player.ammo[w.ammoKey] || 0) + (w.unlockAmmo || 16);
     Engine.selectWeapon(state, w.id);
     return `已解锁并装备 ${w.name}`;

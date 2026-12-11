@@ -16,6 +16,9 @@
     PLAYER,
     WEAPONS,
     WEAPON_ORDER,
+    WEAPON_MAX_LEVEL,
+    WEAPON_LEVELS,
+    WEAPON_UPGRADE_COSTS,
     HEAL_AMOUNT,
     HARVEST,
     BUILD_REACH,
@@ -200,6 +203,25 @@
     }
   }
 
+  function getWeaponLevel(state, weaponId) {
+    const map = state.player.weaponLevels || {};
+    return Math.max(1, Math.min(WEAPON_MAX_LEVEL, map[weaponId] || 1));
+  }
+
+  function getWeaponLevelSpec(weaponId, level) {
+    const table = WEAPON_LEVELS[weaponId];
+    if (!table || !table.length) return { damagePct: 0 };
+    const idx = Math.max(0, Math.min(table.length - 1, (level || 1) - 1));
+    return table[idx];
+  }
+
+  function getMaxDurability(state, weaponId) {
+    const w = WEAPONS[weaponId];
+    if (!w) return 0;
+    const spec = getWeaponLevelSpec(weaponId, getWeaponLevel(state, weaponId));
+    return spec.maxDurability !== undefined ? spec.maxDurability : (w.maxDurability || 0);
+  }
+
   /**
    * THE single exit for weapon damage: base value (100%) × (1 + upgrade% + buff%).
    * Additive percentage points, clamped to 300% so stacking can never run away.
@@ -208,9 +230,96 @@
     const w = WEAPONS[weaponId];
     if (!w) return 0;
     const mods = getBuffMods(state);
-    const upgradePct = w.upgradePct || 0;
+    const upgradePct = getWeaponLevelSpec(weaponId, getWeaponLevel(state, weaponId)).damagePct || 0;
     const pct = Math.min(3, Math.max(0.1, 1 + upgradePct + mods.damagePct));
     return Math.max(1, Math.round((w.damage || 0) * pct));
+  }
+
+  function getWeaponCooldown(state, weaponId) {
+    const w = WEAPONS[weaponId];
+    if (!w) return 0;
+    const spec = getWeaponLevelSpec(weaponId, getWeaponLevel(state, weaponId));
+    return Math.max(0.1, (w.cooldown || 0) * (1 + (spec.cooldownPct || 0)));
+  }
+
+  function getWeaponPellets(state, weaponId) {
+    const w = WEAPONS[weaponId];
+    if (!w) return 1;
+    const spec = getWeaponLevelSpec(weaponId, getWeaponLevel(state, weaponId));
+    return Math.max(1, (w.pellets || 1) + (spec.extraPellets || 0));
+  }
+
+  /** Live upgrade status of one weapon, for the anvil panel. */
+  function getWeaponUpgradeInfo(state, weaponId) {
+    const w = WEAPONS[weaponId];
+    if (!w || weaponId === "unarmed") return null;
+    const owned = state.player.unlockedWeapons.indexOf(weaponId) >= 0;
+    const level = getWeaponLevel(state, weaponId);
+    const maxed = level >= WEAPON_MAX_LEVEL;
+    const nextLevel = level + 1;
+    const cost = maxed ? null : (WEAPON_UPGRADE_COSTS[nextLevel] || null);
+    const info = {
+      weaponId,
+      name: w.name,
+      level,
+      maxLevel: WEAPON_MAX_LEVEL,
+      nextLevel,
+      maxed,
+      cost,
+      owned,
+      canUpgrade: false,
+      reason: null,
+      label: ""
+    };
+    if (!owned) {
+      info.reason = "not_owned";
+      info.label = "未解锁";
+      return info;
+    }
+    if (maxed) {
+      info.reason = "maxed";
+      info.label = "已满级";
+      return info;
+    }
+    if (!isNearAnvil(state)) {
+      info.reason = "no_station";
+      info.label = "需靠近铁砧";
+      return info;
+    }
+    if (!canAfford(state.inventory, cost)) {
+      info.reason = "no_resources";
+      info.label = "材料不足";
+      return info;
+    }
+    info.canUpgrade = true;
+    info.label = `升级 Lv.${nextLevel}`;
+    return info;
+  }
+
+  function upgradeWeaponLevel(state, weaponId) {
+    const info = getWeaponUpgradeInfo(state, weaponId);
+    if (!info) return { ok: false, reason: "invalid" };
+    if (!info.canUpgrade) {
+      emitError(state, info.reason || "invalid", info.label);
+      return { ok: false, reason: info.reason, label: info.label };
+    }
+    const p = state.player;
+    deductResources(state.inventory, info.cost);
+    if (!p.weaponLevels) p.weaponLevels = {};
+    p.weaponLevels[weaponId] = info.nextLevel;
+    const w = WEAPONS[weaponId];
+    if (w.consumeType === "durability") {
+      p.durability[weaponId] = getMaxDurability(state, weaponId);
+    }
+    state.events.push({
+      type: "weapon_upgrade",
+      weaponId,
+      level: info.nextLevel,
+      name: w.name,
+      x: p.x,
+      y: p.y
+    });
+    return { ok: true, level: info.nextLevel };
   }
 
   /** Turrets do NOT inherit weapon buffs; they read their own turret channels. */
@@ -385,6 +494,7 @@
         shotCount: 0,
         equipped: null,
         unlockedWeapons: [],
+        weaponLevels: {},
         durability: {
           broad_blade: 0
         },
@@ -598,7 +708,7 @@
     if (r.type === "repair" && p.unlockedWeapons.indexOf("broad_blade") === -1) {
       return res("locked", "需先打造铁血大刀");
     }
-    if (r.type === "repair" && (p.durability.broad_blade || 0) >= WEAPONS.broad_blade.maxDurability) {
+    if (r.type === "repair" && (p.durability.broad_blade || 0) >= getMaxDurability(state, "broad_blade")) {
       return res("full", "大刀耐久已满");
     }
     if (r.type === "heal" && p.hp >= p.maxHp) {
@@ -640,8 +750,10 @@
       p.unlockedWeapons.push(w.id);
       p.equipped = w.id;
       p.action = null;
+      if (!p.weaponLevels) p.weaponLevels = {};
+      p.weaponLevels[w.id] = 1;
       if (w.consumeType === "durability") {
-        p.durability[w.id] = w.maxDurability;
+        p.durability[w.id] = getMaxDurability(state, w.id);
       }
       if (w.consumeType === "ammo") {
         p.ammo[w.ammoKey] = (p.ammo[w.ammoKey] || 0) + (w.unlockAmmo || 16);
@@ -656,7 +768,7 @@
       return { ok: true, kind: "ammo", amount: r.amount };
     }
     if (r.type === "repair") {
-      p.durability.broad_blade = WEAPONS.broad_blade.maxDurability;
+      p.durability.broad_blade = getMaxDurability(state, "broad_blade");
       state.events.push({ type: "craft", kind: "repair", weaponId: "broad_blade", x: p.x, y: p.y });
       return { ok: true, kind: "repair" };
     }
@@ -976,7 +1088,7 @@
       fireRatio: w.fireRatio,
       fired: false
     };
-    p.cooldown = w.cooldown;
+    p.cooldown = getWeaponCooldown(state, w.id);
     return true;
   }
 
@@ -1083,7 +1195,7 @@
       p.ammo[w.ammoKey] -= w.ammoPerShot || 1;
     }
     const shotDamage = getWeaponDamage(state, w.id);
-    const pellets = w.mode === "spread" ? (w.pellets || 3) : 1;
+    const pellets = w.mode === "spread" ? getWeaponPellets(state, w.id) : 1;
     const spread = w.spreadRad || 0;
     const muzX = p.x + Math.cos(action.aimAngle) * 16;
     const muzY = p.y - 4 + Math.sin(action.aimAngle) * 16;
@@ -1526,6 +1638,12 @@
     getRecipeStatus,
     getEffectiveCost,
     getWeaponDamage,
+    getWeaponLevel,
+    getMaxDurability,
+    getWeaponCooldown,
+    getWeaponPellets,
+    getWeaponUpgradeInfo,
+    upgradeWeaponLevel,
     getTurretStats,
     getBuffMods,
     getBuffStacks,

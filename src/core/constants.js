@@ -128,6 +128,37 @@
 
   const WEAPON_ORDER = ["broad_blade", "crossbow", "sun_cannon"];
 
+  /**
+   * Weapon levels (BAL-002). Values are TOTALS for that level, not increments:
+   * index 0 = Lv.1 (100% baseline). Upgrades are additive percentage points on
+   * top of the base damage, combined with buffs inside Engine.getWeaponDamage().
+   */
+  const WEAPON_MAX_LEVEL = 3;
+
+  const WEAPON_LEVELS = {
+    broad_blade: [
+      { damagePct: 0, maxDurability: 45 },
+      { damagePct: 0.30, maxDurability: 55 },
+      { damagePct: 0.80, maxDurability: 65 }
+    ],
+    crossbow: [
+      { damagePct: 0 },
+      { damagePct: 0.30 },
+      { damagePct: 0.80, cooldownPct: -0.15 }
+    ],
+    sun_cannon: [
+      { damagePct: 0, extraPellets: 0 },
+      { damagePct: 0.30, extraPellets: 0 },
+      { damagePct: 0.80, extraPellets: 1 }
+    ]
+  };
+
+  // Cost to reach level N (all weapons share the same table).
+  const WEAPON_UPGRADE_COSTS = {
+    2: { wood: 2, iron: 3 },
+    3: { stone: 4, iron: 6 }
+  };
+
   const REPAIR_COST = { wood: 2, stone: 1 };
   const HEAL_COST = { wood: 2 };
   const HEAL_AMOUNT = 35;
@@ -344,6 +375,9 @@
     PLAYER,
     WEAPONS,
     WEAPON_ORDER,
+    WEAPON_MAX_LEVEL,
+    WEAPON_LEVELS,
+    WEAPON_UPGRADE_COSTS,
     REPAIR_COST,
     HEAL_COST,
     HEAL_AMOUNT,
