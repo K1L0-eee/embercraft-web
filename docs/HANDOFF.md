@@ -43,6 +43,11 @@
     - **工作台先制作后放置 + 手长放置限制**（`c59d817`）：开局无预置工作台，需在 `[E]` 制作台徒手造工作台后按 `[1]` 在主角 `64px` 蓝圈手长范围内放置，靠近工作台解锁高阶武器/箭塔/补给。
     - **怪物远程攻打与难度提升**（`de6df70`）：史莱姆 `85 HP`、影狼 `72 HP`、远程妖蝠 `58 HP`（发射暗紫妖球）、夜魔 Boss `560 HP`（近战拆墙 + 3 发扇形暗焰弹幕）。
     - **完整 UI 与全屏支持**：`ESC` 暂停与选项弹窗（音量滑块 + 静音 + 试音 + 5 枚成就进度墙）、`F` 全屏撑满视口且保留顶部数值与底栏（`549c5b1`）、**`[E]` 三栏翻页式像素工坊面板**（建筑与设施 / 武器打造 / 弹药修理与疗伤，全真实图集图标 + 缺料标红，`e2afd6f`）。
+    - **开局空手 · 打造大刀 · 背包工作台 · 右下角武器浮层 · 采伐实采样音效**（`2bcd496`，2026-12-11）：
+      - 开局 `equipped = null`，需造工作台并花 `2木1石` 打造铁血大刀才可挥砍；空手仍可自动切斧/镐采伐，并保留徒手 `8` 伤轻击兜底（防首夜软锁）；连弩前置改为 `requires: broad_blade`。
+      - 顶部武器信息移除，改到 `#hud-weapon-corner`（屏幕右下角，`pointer-events: none`）：武器像素图 + 耐久条 / 弹药数，低耐久闪烁，标题与结算界面自动隐藏。
+      - `[E]` 面板更名**「背包工作台」**，卡片改为 The Forest 风格大图标瓷砖（`64px` 图标 + 材料图标 + 单一按钮，去长描述）。
+      - 采伐音效改用实采样 `assets/sfx/`：砍树 `chop.wav`、挖石 `stone_1.wav`、挖铁 `hit_metal_1.wav`；**拾取与击破音效仍为程序化合成**（`audio.js` 4 路轮转采样池，`Audio` 不可用时回退合成音）。
 
 ### ⏳ 待完成阶段（按优先级顺次推进）
 
@@ -74,7 +79,8 @@
 | `src/core/rng.js` | 确定性 Mulberry32 PRNG（UMD：`EmberCraft.Rng`） | **零 DOM** |
 | `src/core/constants.js` | 全部玩法数值、成本、武器、建筑、配方 `RECIPES`、敌人、波次、成就（UMD：`EmberCraft.Constants`） | **调数值优先改这里** |
 | `src/core/engine.js` | 纯无头模拟内核 `step(state, input, dt)`、建造/制作/战斗/波次/胜负逻辑（UMD：`EmberCraft.Engine`） | **严禁引用 `window`/`document`/`AudioContext`** |
-| `src/game/audio.js` | Web Audio API 复古音效合成器，含音量滑块与 `localStorage` 记忆（UMD：`EmberCraft.Audio`） | 纯程序化合成，无 `.mp3/.wav` 依赖 |
+| `src/game/audio.js` | Web Audio API 复古音效合成器 + `assets/sfx/` 实采样播放池（采伐音效），含音量滑块与 `localStorage` 记忆（UMD：`EmberCraft.Audio`） | 其余事件仍为纯程序化合成；`Audio` 不可用时采样自动回退合成音 |
+| `assets/sfx/` | 采伐实采样：`chop.wav`（砍树）/ `stone_1.wav`（挖石）/ `hit_metal_1.wav`（挖铁） | 仅供 `harvest_hit` 使用，**拾取与击破音效不得替换**；`<audio>` 在 `file://` 下可正常加载，不要改成 `fetch()+decodeAudioData`（会被 CORS 拦） |
 | `src/game/renderer.js` | 60FPS Canvas 像素渲染器（`ZOOM=2`，`HERO_SCALE=0.75`，`1024×600` 逻辑画布，Y 轴排序、迷雾遮罩、小地图、手长圈） | 保持 `imageSmoothingEnabled = false` |
 | `src/game/main.js` | 游戏主循环、键盘/鼠标事件、HUD 同步、全屏自适应 `fitCanvas()`、`ESC` 暂停弹窗、`[E]` 三栏像素工坊渲染 | 与 `index.html` DOM ID 一一对应 |
 | `index.html` | 游戏主入口、CSS 样式、顶部数值栏、底栏、标题/工坊/暂停/胜负弹窗 | 按固定顺序加载 7 个 `<script>`，**严禁改 `type="module"`** |
@@ -138,6 +144,7 @@
 > 以下为制作人已提及的潜在后续改动方向，接手 AI 收到具体指令后，直接按下面指明的**文件落点与最小改动思路**落地即可，不要大拆大改：
 
 ### 方向 A：将铁血大刀耐久 / 当前武器状态挪到屏幕右下角（手持时直观可见）
+> ✅ **已完成**（2026-12-11 · `2bcd496`，对应 BACKLOG `UI-001`）。现实现：`#hud-weapon-corner` 在 `.stage-wrap` 内，显示武器像素图 + 耐久条 / 弹药数，低耐久与低弹药闪烁，标题与结算界面自动隐藏，空手显示「按 E 打造大刀」；顶部 `#hud-weapon` 已移除。以下为原始施工思路，仅供追溯。
 - **改动文件**：`index.html`、`src/game/main.js`（无需改 `src/core/`）。
 - **实现思路**：
   1. 在 `index.html` 的 `.stage-wrap` 内新增一个绝对定位浮层容器（如 `#hud-weapon-corner`，`position: absolute; right: 14px; bottom: 14px; pointer-events: none; z-index: 5;`），放置武器像素图（`.px-weapon`）+ 耐久进度条 / 弹药图标数字。
@@ -145,6 +152,7 @@
   3. 顶部栏 `#hud-weapon` 可精简或移除，避免信息重复。
 
 ### 方向 B：开局身上没有大刀，需先采集材料在工作台制作后才能装备
+> ✅ **已完成**（2026-12-11 · `2bcd496`，对应 BACKLOG `BAL-001`）。实做差异：`broad_blade` 成本定为 **`2木1石`**（原稿 `3木2石`）以保证首日 `45s` 内「造工作台 + 采 1 树 1 矿 + 打造大刀」可稳定完成；空手保留 **徒手轻击 `8` 伤**（`WEAPONS.unarmed`）+ `6s` 节流提示，彻底消除软锁。以下为原始施工思路，仅供追溯。
 - **改动文件**：`src/core/constants.js`、`src/core/engine.js`、`src/game/renderer.js`、`src/game/main.js`、`index.html`。
 - **实现思路**：
   1. `constants.js`：在 `RECIPES` 的 `category: "weapon"` 中新增 `broad_blade` 配方（如 `station: "workbench"`，耗材如 `3木 2石`），同时将 `crossbow` 的 `requires` 设为 `"broad_blade"`（或保持可选）。
