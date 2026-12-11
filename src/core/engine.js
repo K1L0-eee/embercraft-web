@@ -840,7 +840,7 @@
 
   /**
    * E 键的上下文交互目标：返回最近的可交互对象（"anvil" / "workbench" / "npc"）。
-   * 三个都够不着时返回 null —— UI 约定此时 E = 打开物品栏。
+   * 三个都够不着时返回 null —— UI 约定此时 E 不做任何事（背包固定用 B）。
    * 站点半径用 STATION_RADIUS，NPC 用 70；都够得着时取最近的。
    */
   function getInteractTarget(state) {

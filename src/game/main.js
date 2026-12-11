@@ -1248,7 +1248,7 @@
       if (target === "anvil") setAnvilOpen(true);
       else if (target === "workbench") setCraftOpen(true);
       else if (target === "npc") setGachaOpen(true);
-      else setInvOpen(true);
+      // 附近没东西 → E 不做任何事（背包固定用 B）
       return;
     }
     if (k === "m") {
