@@ -15,8 +15,6 @@
   // 前后切换点不再有约 6px 的系统性错位。
   const SORT_FEET_OFFSET = 9; // 玩家 / NPC
   const SORT_BASE_OFFSET = 3; // 建筑 / 资源 / 怪物 / 篝火
-// 右上角时钟占位：雷达右移让出这段宽度的逻辑像素
-const MINIMAP_CLOCK_GAP = 88;
 
   const ASSET_FILES = [
     "tileset.png",
@@ -482,10 +480,118 @@ const MINIMAP_CLOCK_GAP = 88;
       ctx.restore();
     }
 
+    /** 饥荒式时钟：画在小地图左侧（同一行），三段圆环 + 指针 + 放大的日月图标 */
+    function drawClockIconShape(cx, cy, r, phase) {
+      if (phase === "day") {
+        ctx.fillStyle = "#fde047";
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 0.58, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fde047";
+        for (let i = 0; i < 4; i++) {
+          const a = (i * Math.PI) / 2 + Math.PI / 4;
+          ctx.fillRect(
+            Math.round(cx + Math.cos(a) * r * 0.82) - 1,
+            Math.round(cy + Math.sin(a) * r * 0.82) - 1,
+            3,
+            3
+          );
+        }
+      } else if (phase === "dusk") {
+        ctx.fillStyle = "#fbbf24";
+        ctx.beginPath();
+        ctx.arc(cx, cy + 4, r * 0.66, Math.PI, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#e07a3a";
+        ctx.fillRect(cx - r * 0.9, cy + 5, r * 1.8, 3);
+      } else {
+        ctx.fillStyle = "#e2e8f0";
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.save();
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.beginPath();
+        ctx.arc(cx + r * 0.36, cy - r * 0.2, r * 0.52, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawClock(state) {
+      const R = 52;                 // 底盘半径（比小地图略大）
+      const radarR = 46;
+      const radarCx = canvas.width - radarR - 14;
+      const gap = 12;
+      const cx = radarCx - radarR - gap - R;
+      const cy = radarR + 14;       // 与小地图同一行
+      const segs = [
+        { phase: "day", start: 0, span: 180, color: "#f5c451", dim: "rgba(245,196,81,0.20)" },
+        { phase: "dusk", start: 180, span: 90, color: "#e07a3a", dim: "rgba(224,122,58,0.20)" },
+        { phase: "night", start: 270, span: 90, color: "#4b4a86", dim: "rgba(75,74,134,0.24)" }
+      ];
+
+      ctx.save();
+      // 底盘
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(2, 6, 23, 0.78)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.5)";
+      ctx.stroke();
+
+      // 三段环
+      const ringMid = R - 9;
+      for (let i = 0; i < segs.length; i++) {
+        const s = segs[i];
+        const a0 = ((s.start - 90) * Math.PI) / 180;
+        const a1 = ((s.start + s.span - 90) * Math.PI) / 180;
+        ctx.beginPath();
+        ctx.arc(cx, cy, ringMid, a0, a1);
+        ctx.lineWidth = 13;
+        ctx.strokeStyle = s.phase === state.phase ? s.color : s.dim;
+        ctx.stroke();
+      }
+
+      // 指针
+      const seg = segs.find((s) => s.phase === state.phase) || segs[0];
+      const dur = Math.max(0.001, state.phaseDuration || 1);
+      const t = Math.max(0, Math.min(1, 1 - state.phaseTimer / dur));
+      const ang = ((seg.start + seg.span * t - 90) * Math.PI) / 180;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(ang);
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(0, -2, ringMid - 10, 4);
+      ctx.fillStyle = "#f97316";
+      ctx.fillRect(ringMid - 16, -3, 8, 6);
+      ctx.restore();
+
+      // 中心图标（放大）
+      drawClockIconShape(cx, cy - 6, 22, state.phase);
+
+      // 天数
+      ctx.fillStyle = "#f1e7d8";
+      ctx.font = "bold 13px Microsoft YaHei, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`Day ${state.day}`, cx, cy + R - 10);
+
+      // 阶段剩余（夜里显示剩余怪数）
+      const remain = state.phase === "night"
+        ? `剩 ${state.enemies.length + state.waveQueue.length} 怪`
+        : `${Math.ceil(Math.max(0, state.phaseTimer))}s`;
+      ctx.fillStyle = "rgba(203, 213, 225, 0.85)";
+      ctx.font = "11px Microsoft YaHei, sans-serif";
+      ctx.fillText(remain, cx, cy + R + 15);
+      ctx.textAlign = "left";
+      ctx.restore();
+    }
+
+
     function drawMiniMap(state) {
       const r = 46;
-      // 给右上角的饥荒式时钟让出位置：雷达整体左移，时钟落在它右边
-      const mx = canvas.width - r - 14 - MINIMAP_CLOCK_GAP;
+      const mx = canvas.width - r - 14;
       const my = r + 14;
       const ws = state.worldSize || 960;
       const scale = (r * 2) / ws;
@@ -1100,6 +1206,7 @@ const MINIMAP_CLOCK_GAP = 88;
       }
 
       if (state.status !== "title") {
+        drawClock(state);
         drawMiniMap(state);
       }
     }

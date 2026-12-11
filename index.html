@@ -495,18 +495,6 @@
     }
     .title-link:hover { color: #fdba74; }
     /* ==================== 沉浸式 HUD（像素风） ==================== */
-    .clock-canvas {
-      position: absolute;
-      right: 12px;
-      top: 10px;
-      width: 84px;
-      height: 84px;
-      z-index: 7;
-      pointer-events: none;
-      image-rendering: pixelated;
-      image-rendering: crisp-edges;
-    }
-
     .lowhp-vignette {
       position: absolute;
       inset: 0;
@@ -584,7 +572,7 @@
       box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.35);
     }
 
-    body.touch-mode .clock-canvas { width: 64px; height: 64px; right: 8px; top: 6px; }
+
     /* Inventory ([B]) */
     .inv-wrap { display: flex; gap: 14px; align-items: flex-start; }
 
@@ -1330,9 +1318,6 @@
     <!-- MAIN CANVAS STAGE -->
     <div class="stage-wrap">
       <canvas id="game-canvas" width="1024" height="600"></canvas>
-
-      <!-- IMMERSIVE HUD：饥荒式时钟（右上角 canvas 绘制） -->
-      <canvas id="clock-canvas" class="clock-canvas" width="168" height="168"></canvas>
 
       <!-- 低血反馈：屏幕四周红色脉动（pointer-events 关闭） -->
       <div class="lowhp-vignette" id="lowhp-vignette"></div>
