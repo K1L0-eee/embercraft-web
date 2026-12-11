@@ -593,15 +593,11 @@
     function drawBuildingSprite(kind, x, y) {
       const pcs = sceneData.prop_cell_size || 64;
       const cells = sceneData.prop_cells || {};
-      if (kind === "anvil") {
-        // Anvil has no prop sprite yet: icons.png cell 6 (anvil icon), drawn at 40px
-        const sz = 40;
-        ctx.drawImage(imgs["icons.png"], 6 * 16, 0, 16, 16, Math.round(x - sz / 2), Math.round(y - sz + 10), sz, sz);
-        return;
-      }
       const cell = kind === "workbench"
         ? cells.workbench
-        : (kind === "wall" ? cells.wall : (kind === "turret" ? cells.turret : cells.brazier));
+        : (kind === "anvil"
+          ? cells.anvil
+          : (kind === "wall" ? cells.wall : (kind === "turret" ? cells.turret : cells.brazier)));
       ctx.drawImage(imgs["props.png"], cell * pcs, 0, pcs, pcs, x - pcs / 2, y - 61, pcs, pcs);
     }
 

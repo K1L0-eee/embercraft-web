@@ -12,7 +12,8 @@
     "workbench": 11,
     "wall": 12,
     "turret": 13,
-    "brazier": 14
+    "brazier": 14,
+    "anvil": 15
   },
   "campfire": {
     "x": 480,

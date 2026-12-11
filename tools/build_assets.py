@@ -606,6 +606,7 @@ def compile_scene(spec: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
             "wall": cf_frames + 4,
             "turret": cf_frames + 5,
             "brazier": cf_frames + 6,
+            "anvil": cf_frames + 7,
         },
         "campfire": spec["campfire"],
         "workbench": spec.get("workbench", {"x": cx - 44, "y": cy - 12}),
@@ -685,7 +686,7 @@ def build_props(scene_spec: dict[str, Any]) -> PixelCanvas:
     psrc = scene_spec["prop_sources"]
     cf_info = psrc["campfire"]
     cf_count = cf_info.get("frames", 8)
-    sheet = PixelCanvas(cs * (cf_count + 7), cs)
+    sheet = PixelCanvas(cs * (cf_count + 8), cs)
 
     # Cells 0..7: Real 8-frame transparent campfire burning strip with shared union bbox alignment
     cf_path = ROOT / cf_info["source"]
@@ -759,6 +760,11 @@ def build_props(scene_spec: dict[str, Any]) -> PixelCanvas:
     br.circle(15, 11, 4.5, (249, 115, 22, 255))
     br.circle(15, 10, 2.5, (254, 240, 138, 255))
     _blit_bottom_centered(sheet, cf_count + 6, cs, br)
+
+    # Cell 15: Anvil (production asset from assets/pixellab/props/anvil.png, transparent bg)
+    anvil_info = psrc["anvil"]
+    anvil_sprite = downsample_prop_fit(ROOT / anvil_info["source"], anvil_info["target_size"])
+    _blit_bottom_centered(sheet, cf_count + 7, cs, anvil_sprite)
 
     return sheet
 

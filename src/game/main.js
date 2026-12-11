@@ -509,13 +509,9 @@
   }
 
   function renderRecipePreviewHtml(id) {
-    if (id === "anvil") {
-      // No anvil prop in props.png yet: use the 16x16 anvil icon from icons.png cell 6
-      return `<span class="px-sprite px-icon lg" style="background-position:${spritePos(6, 7)};"></span>`;
-    }
-    const propMap = { workbench: 11, wall: 12, turret: 13, brazier: 14 };
+    const propMap = { workbench: 11, wall: 12, turret: 13, brazier: 14, anvil: 15 };
     if (propMap[id] !== undefined) {
-      return `<span class="px-sprite px-prop" style="background-position:${spritePos(propMap[id], 15)};"></span>`;
+      return `<span class="px-sprite px-prop" style="background-position:${spritePos(propMap[id], 16)};"></span>`;
     }
     const weaponImgMap = {
       broad_blade: "assets/generated/weapon_broad_blade.png",

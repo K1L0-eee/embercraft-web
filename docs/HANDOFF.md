@@ -30,7 +30,7 @@
 - **Stage 1 · AI 2D 场景与角色动作绑定管线（已完成并获制作人验收）**
   - 零第三方依赖 Python 3.11 资产编译器 [tools/build_assets.py](file:///z:/embercraft-web/tools/build_assets.py)：内置纯 stdlib PNG 编解码、四边泛洪去白底、像素降采样、确定性地图生成与 SHA-256 清单输出。
   - 集成 PixelLab V3 四向主角全动作图集 [hero_spritesheet.png](file:///z:/embercraft-web/assets/generated/hero_spritesheet.png)（**`4×30` = `2040×272`，120 格，99 帧**：`idle 8帧 + walk 8帧 + 空手近战挥砍 9帧 + 端弩瞄射 5帧`），实现 **星露谷式四向映射** 与 **3 阶段连贯出招循环（前摇 → 爆发 → 收招，零定格）**。
-  - 集成 3 把 PixelLab 武器 1:1 像素降采样（大刀 `32×32`、连弩 `28×28`、三连炮 `22×22`）、Plan B 智能自动切换伐木斧/采矿镐（`tools_harvest.png`）、7 枚 `16×16` UI 图标（`icons.png`）、实拍 8 帧透明篝火燃烧动画 + 5 种实景道具（`props.png`，15 格 `64×64`）、以及来自 `Action RPG Resources` 的 5 帧飞行蝙蝠（`enemies.png`，4 行×5 列）。
+  - 集成 3 把 PixelLab 武器 1:1 像素降采样（大刀 `32×32`、连弩 `28×28`、三连炮 `22×22`）、Plan B 智能自动切换伐木斧/采矿镐（`tools_harvest.png`）、7 枚 `16×16` UI 图标（`icons.png`）、实拍 8 帧透明篝火燃烧动画 + 6 种实景道具（`props.png`，16 格 `64×64`，含铁砧）、以及来自 `Action RPG Resources` 的 5 帧飞行蝙蝠（`enemies.png`，4 行×5 列）。
   - 离线资产验收台：[preview_stage1.html](file:///z:/embercraft-web/preview_stage1.html)。
 - **Stage 2 · 纯内核 + 60FPS PC 可玩网页版（PC 端主体已完成并经多轮打磨）**
   - 零 DOM 确定性模拟内核：`src/core/rng.js`、`src/core/constants.js`、`src/core/engine.js`（关键提交：`3d0e1f0` → `e2afd6f`）。
@@ -92,8 +92,8 @@
 
 - **`assets/generated/icons.png`**（`112×16`，共 7 格 `16×16`，CSS `background-size: 700% 100%`）：
   - `0` = 木材 (`wood`) · `1` = 石块 (`stone`) · `2` = 铁矿 (`iron` / `rich_ore`) · `3` = 雷光弩箭 (`bolt`) · `4` = 炎阳火弹 (`ember_shell`) · `5` = 血量红心 (`heart`) · `6` = 铁砧/耐久 (`durability`)
-- **`assets/generated/props.png`**（`960×64`，共 15 格 `64×64`，CSS `background-size: 1500% 100%`）：
-  - `0..7` = 实拍 8 帧篝火燃烧循环（`10 fps`）· `8` = 松树 · `9` = 石矿 · `10` = 富铁矿 · `11` = 工匠工作台 · `12` = 围墙 · `13` = 箭塔 · `14` = 供暖火盆
+- **`assets/generated/props.png`**（`1024×64`，共 16 格 `64×64`，CSS `background-size: 1600% 100%`）：
+  - `0..7` = 实拍 8 帧篝火燃烧循环（`10 fps`）· `8` = 松树 · `9` = 石矿 · `10` = 富铁矿 · `11` = 工匠工作台 · `12` = 围墙 · `13` = 箭塔 · `14` = 供暖火盆 · `15` = 铁砧（`anvil.png` 44px，碰撞半径 `19`）
 - **`assets/generated/hero_spritesheet.png`**（`2040×272`，`4行×30列`，每格 `68×68`，脚底固定在 `y=56`）：
   - 行：`0=south`、`1=north`、`2=east`、`3=west`
   - 列：`0..7` = `idle`（`south` 8 帧呼吸）· `8..15` = `walk`（四向 8 帧）· `16..24` = 空手近战挥砍（四向 9 帧）· `25..29` = 端弩瞄射（5 帧，`north` 复用背面剪影）
