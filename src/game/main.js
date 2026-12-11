@@ -1199,13 +1199,10 @@
     return Boolean(coarse || touchPoints > 0);
   }
 
+  // 优先级：链接参数 > 设备自动识别（不再让玩家在标题页选）
   function loadInputMode() {
     const fromUrl = readModeFromUrl();
     if (fromUrl) return fromUrl;
-    try {
-      const saved = localStorage.getItem(INPUT_MODE_KEY);
-      if (saved === "touch" || saved === "pc") return saved;
-    } catch (_err) {}
     return detectTouchDevice() ? "touch" : "pc";
   }
 
@@ -1224,14 +1221,12 @@
     const hintEl = document.getElementById("mode-hint");
     if (hintEl) {
       const fromUrl = readModeFromUrl();
-      const saved = (() => {
-        try { return localStorage.getItem(INPUT_MODE_KEY); } catch (_err) { return null; }
-      })();
-      const auto = detectTouchDevice() ? "手机触屏" : "PC 键鼠";
+      const auto = detectTouchDevice();
+      const label = ui.inputMode === "touch" ? "手机触屏（双摇杆）" : "PC 键鼠";
       const reason = fromUrl
         ? "链接参数指定"
-        : (saved ? "记住的上次选择" : `按设备自动识别为「${auto}」`);
-      hintEl.textContent = `当前：${ui.inputMode === "touch" ? "手机触屏" : "PC 键鼠"}（${reason}）`;
+        : (auto ? "检测到触屏设备" : "未检测到触屏设备");
+      hintEl.textContent = `操控：${label} · ${reason}`;
     }
     ui.touchMove = { x: 0, y: 0 };
     ui.touchAim = { x: 0, y: 0 };
@@ -1369,7 +1364,7 @@
 
   document.querySelectorAll("[data-input-mode]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      setInputMode(btn.dataset.inputMode, true);
+      setInputMode(btn.dataset.inputMode, false); // 仅本次会话生效，下次仍按设备自动识别
       syncAudioControls();
     });
   });
