@@ -681,6 +681,75 @@ def _blit_bottom_centered(sheet: PixelCanvas, cell_idx: int, cs: int, item: Pixe
     sheet.blit(item, dx, dy)
 
 
+def build_wall_sprite() -> PixelCanvas:
+    """一段可横向重复的木石围墙（48x42）。
+
+    造型与配色取自 PixelLab 新围墙素材的 16 张碎片：石基座 + 四块尖顶木板 +
+    横向铁条压边 + 两端带铁箍的木柱，左上受光、1px 深色描边。
+    """
+    outline = (26, 23, 20, 255)
+    wood_d = (92, 58, 28, 255)
+    wood_m = (139, 90, 43, 255)
+    wood_l = (176, 128, 80, 255)
+    stone_d = (58, 65, 80, 255)
+    stone_m = (90, 100, 114, 255)
+    stone_l = (140, 151, 166, 255)
+    iron_d = (38, 36, 34, 255)
+    iron_m = (70, 66, 62, 255)
+    iron_l = (104, 100, 94, 255)
+    nail = (214, 214, 214, 255)
+
+    c = PixelCanvas(48, 42)
+
+    # ---- 底部石基：两排错缝石块 ----
+    c.rect(0, 28, 48, 14, outline)
+    c.rect(1, 29, 46, 12, stone_m)
+    for row_y, row_h in ((29, 6), (35, 6)):
+        c.rect(1, row_y, 46, 1, stone_d)  # 顶部灰浆线
+        shift = 0 if row_y == 29 else 4
+        x = 1 + shift
+        while x < 47:
+            c.rect(x, row_y + 1, 1, row_h - 1, stone_d)  # 竖缝
+            c.rect(x + 1, row_y + 1, 6, 1, stone_l)      # 石块高光
+            c.rect(x + 1, row_y + row_h - 1, 6, 1, stone_d)
+            x += 8
+    c.rect(2, 36, 10, 1, stone_l)
+    c.rect(28, 30, 9, 1, stone_l)
+
+    # ---- 四块木板（平顶 + 亮边，48px 下比三角尖顶更干净） ----
+    c.rect(7, 4, 34, 26, outline)
+    for i, px in enumerate((8, 16, 24, 32)):
+        c.rect(px, 5, 8, 24, wood_m)
+        c.rect(px, 5, 8, 2, wood_l if i % 2 == 0 else wood_m)  # 板头受光
+        c.rect(px, 7, 1, 22, wood_l)        # 左侧受光
+        c.rect(px + 7, 5, 1, 24, wood_d)    # 板缝
+        c.rect(px + 3, 10, 1, 14, wood_d)   # 木纹
+        c.set_px(px + 2, 24, wood_d)        # 钉孔
+        c.set_px(px + 5, 27, wood_d)
+
+    # ---- 横向铁条（压住木板） ----
+    c.rect(7, 13, 34, 4, outline)
+    c.rect(8, 14, 32, 2, iron_m)
+    c.rect(8, 14, 32, 1, iron_l)
+    for x in (12, 22, 32):
+        c.set_px(x, 15, iron_d)
+
+    # ---- 两端木柱（斜切顶 + 铁钉 + 两道铁箍） ----
+    for px in (1, 41):
+        c.rect(px, 4, 6, 38, outline)
+        c.rect(px + 1, 5, 4, 36, wood_m)
+        c.rect(px + 1, 5, 1, 36, wood_l)
+        c.rect(px + 4, 5, 1, 36, wood_d)
+        c.rect(px + 1, 5, 3, 2, wood_l)
+        c.set_px(px + 3, 6, nail)
+        for by in (16, 26):
+            c.rect(px, by, 6, 3, outline)
+            c.rect(px + 1, by, 4, 2, iron_m)
+            c.rect(px + 1, by, 4, 1, iron_l)
+            c.set_px(px + 2, by + 1, iron_d)
+
+    return c
+
 def build_props(scene_spec: dict[str, Any]) -> PixelCanvas:
     cs = scene_spec.get("prop_cell_size", 64)
     psrc = scene_spec["prop_sources"]
@@ -722,20 +791,8 @@ def build_props(scene_spec: dict[str, Any]) -> PixelCanvas:
         sprite = downsample_prop_fit(ROOT / info["source"], info["target_size"])
         _blit_bottom_centered(sheet, cell_idx, cs, sprite)
 
-    # Cell 12: Wall (36x28 crisp timber-and-stone barricade at 1:1 hero scale)
-    w = PixelCanvas(36, 28)
-    w.rect(2, 4, 32, 22, (28, 25, 23, 255))
-    w.rect(3, 5, 30, 11, (124, 82, 44, 255))
-    w.rect(3, 16, 30, 9, (100, 116, 139, 255))
-    for bx in (4, 14, 24):
-        w.rect(bx, 6, 8, 9, (156, 108, 60, 255))
-        w.rect(bx + 1, 7, 6, 2, (180, 128, 74, 255))
-    w.rect(4, 17, 13, 3, (148, 163, 184, 255))
-    w.rect(19, 17, 13, 3, (120, 136, 158, 255))
-    w.rect(4, 21, 9, 3, (71, 85, 105, 255))
-    w.rect(15, 21, 16, 3, (120, 136, 158, 255))
-    _blit_bottom_centered(sheet, cf_count + 4, cs, w)
-
+    # Cell 12: Wall — 木石围墙（48x42），造型与配色取自 PixelLab 新围墙素材的碎片
+    _blit_bottom_centered(sheet, cf_count + 4, cs, build_wall_sprite())
     # Cell 13: Turret (production asset from assets/pixellab/props/turret.png, transparent bg)
     turret_info = psrc["turret"]
     turret_sprite = downsample_prop_fit(ROOT / turret_info["source"], turret_info["target_size"])
