@@ -24,6 +24,7 @@
     BUILD_REACH,
     STATION_RADIUS,
     BUILDINGS,
+    BUILDING_BOTTOM_GAP,
     RECIPES,
     ENEMIES,
     BUFFS,
@@ -1070,11 +1071,11 @@
     let px = x;
     let py = y;
     const colliders = [
-      { x: state.campfire.x, y: state.campfire.y, r: 20, bottomGap: 0 }
+      { x: state.campfire.x, y: state.campfire.y, r: 20, bottomGap: BUILDING_BOTTOM_GAP }
     ];
     for (let i = 0; i < state.nodes.length; i++) {
       const n = state.nodes[i];
-      if (n.hp > 0) colliders.push({ x: n.x, y: n.y, r: 13, bottomGap: 0 });
+      if (n.hp > 0) colliders.push({ x: n.x, y: n.y, r: 13, bottomGap: BUILDING_BOTTOM_GAP });
     }
     for (let i = 0; i < state.buildings.length; i++) {
       const b = state.buildings[i];
