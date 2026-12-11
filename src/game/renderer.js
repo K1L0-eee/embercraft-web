@@ -15,6 +15,8 @@
   // 前后切换点不再有约 6px 的系统性错位。
   const SORT_FEET_OFFSET = 9; // 玩家 / NPC
   const SORT_BASE_OFFSET = 3; // 建筑 / 资源 / 怪物 / 篝火
+// 右上角时钟占位：雷达右移让出这段宽度的逻辑像素
+const MINIMAP_CLOCK_GAP = 88;
 
   const ASSET_FILES = [
     "tileset.png",
@@ -482,7 +484,8 @@
 
     function drawMiniMap(state) {
       const r = 46;
-      const mx = canvas.width - r - 14;
+      // 给右上角的饥荒式时钟让出位置：雷达整体左移，时钟落在它右边
+      const mx = canvas.width - r - 14 - MINIMAP_CLOCK_GAP;
       const my = r + 14;
       const ws = state.worldSize || 960;
       const scale = (r * 2) / ws;
