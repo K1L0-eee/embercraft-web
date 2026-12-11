@@ -26,6 +26,7 @@
     anvilOpen: false,
     invOpen: false,
     gachaOpen: false,
+    buffOpen: false,
     gachaPicked: -1,
     gachaLast: null,
     craftTab: "build",
@@ -57,6 +58,7 @@
     ui.anvilOpen = false;
     ui.invOpen = false;
     ui.gachaOpen = false;
+    ui.buffOpen = false;
     ui.gachaPicked = -1;
     ui.gachaLast = null;
     ui.cheatOpen = false;
@@ -70,6 +72,7 @@
     document.getElementById("overlay-anvil").classList.add("hidden");
     document.getElementById("overlay-inventory").classList.add("hidden");
     document.getElementById("overlay-gacha").classList.add("hidden");
+    document.getElementById("overlay-buffs").classList.add("hidden");
     document.getElementById("cheat-console").classList.add("hidden");
     document.getElementById("dialogue-banner").classList.add("hidden");
     ui.dlgKey = "";
@@ -114,7 +117,7 @@
       const dt = Math.min((nowMs - lastMs) / 1000, 0.05);
       lastMs = nowMs;
 
-      if (state.status === "playing" && !ui.paused && !ui.craftOpen && !ui.anvilOpen && !ui.cheatOpen && !ui.invOpen && !ui.gachaOpen) {
+      if (state.status === "playing" && !ui.paused && !ui.craftOpen && !ui.anvilOpen && !ui.cheatOpen && !ui.invOpen && !ui.gachaOpen && !ui.buffOpen) {
         let moveX = 0;
         let moveY = 0;
         if (ui.keys.has("w") || ui.keys.has("arrowup")) moveY -= 1;
@@ -645,7 +648,7 @@
   }
 
   function toggleBuild(kind) {
-    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.invOpen || ui.gachaOpen) return;
+    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.invOpen || ui.gachaOpen || ui.buffOpen) return;
     AudioMgr.unlock();
     if (ui.buildKind === kind) {
       ui.buildKind = null;
@@ -721,6 +724,44 @@
     }
   }
 
+  /* ==================== BUFF LIST PANEL (P) ==================== */
+
+  function setBuffOpen(open) {
+    if (!state || state.status !== "playing") return;
+    ui.buffOpen = Boolean(open);
+    if (ui.buffOpen) {
+      ui.paused = false;
+      ui.craftOpen = false;
+      ui.anvilOpen = false;
+      ui.invOpen = false;
+      ui.gachaOpen = false;
+      ui.buildKind = null;
+      clearTransientInputs();
+      ["overlay-pause", "overlay-craft", "overlay-anvil", "overlay-inventory", "overlay-gacha"].forEach((id) => {
+        document.getElementById(id).classList.add("hidden");
+      });
+      renderBuffPanel();
+    }
+    document.getElementById("overlay-buffs").classList.toggle("hidden", !ui.buffOpen);
+  }
+
+  function renderBuffPanel() {
+    const list = Engine.getActiveBuffDetails(state);
+    const box = document.getElementById("buff-list");
+    const emptyEl = document.getElementById("buff-empty");
+    box.innerHTML = "";
+    if (emptyEl) emptyEl.style.display = list.length ? "none" : "block";
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      const row = document.createElement("div");
+      row.className = `buff-row ${b.kind}`;
+      const stack = b.stacks > 1 ? `<span class="buff-row-stack">×${b.stacks}</span>` : "";
+      const icon = b.kind === "nerf" ? "☠" : "✦";
+      row.innerHTML = `<span class="buff-row-name">${icon} ${b.name}</span>${stack}<span class="buff-row-desc">${b.desc}</span>`;
+      box.appendChild(row);
+    }
+  }
+
   // Active buff / debuff chips (top-left). Six are shown, the rest are summarized.
   function syncBuffHud() {
     const el = document.getElementById("hud-buffs");
@@ -740,6 +781,7 @@
       html += `<span class="buff-chip ${b.kind}" title="${def ? def.desc : ""}">${icon} ${b.name}${stacks}</span>`;
     }
     if (list.length > 6) html += `<span class="buff-chip">+${list.length - 6}</span>`;
+    html += `<button class="buff-chip buff-more" data-buff-open="1" title="查看全部 buff 说明">P 查看全部</button>`;
     if (el.innerHTML !== html) el.innerHTML = html;
   }
 
@@ -1139,7 +1181,7 @@
   canvas.addEventListener("mousedown", (e) => {
     AudioMgr.unlock();
     updateCursor(e);
-    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.cheatOpen || ui.invOpen || ui.gachaOpen) return;
+    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.cheatOpen || ui.invOpen || ui.gachaOpen || ui.buffOpen) return;
     if (Engine.isDialogueActive(state)) {
       if (e.button === 0) advanceDialogue();
       return;
@@ -1168,7 +1210,7 @@
   });
 
   canvas.addEventListener("wheel", (e) => {
-    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.cheatOpen || ui.invOpen || ui.gachaOpen) return;
+    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.cheatOpen || ui.invOpen || ui.gachaOpen || ui.buffOpen) return;
     e.preventDefault();
     ui.queuedCycle = e.deltaY > 0 ? 1 : -1;
   }, { passive: false });
@@ -1215,6 +1257,8 @@
     if (k === "escape") {
       if (ui.buildKind) {
         ui.buildKind = null;
+      } else if (ui.buffOpen) {
+        setBuffOpen(false);
       } else if (ui.gachaOpen) {
         setGachaOpen(false);
       } else if (ui.invOpen) {
@@ -1252,6 +1296,11 @@
       else setCraftOpen(true);
       return;
     }
+    if (k === "p") {
+      // P：查看当前所有 buff / debuff 的详细说明（左上角也有按钮）
+      setBuffOpen(!ui.buffOpen);
+      return;
+    }
     if (k === "m") {
       toggleMute();
       return;
@@ -1275,7 +1324,7 @@
       renderCraftModal();
       return;
     }
-    if (ui.paused || ui.craftOpen || ui.anvilOpen || ui.invOpen || ui.gachaOpen) return;
+    if (ui.paused || ui.craftOpen || ui.anvilOpen || ui.invOpen || ui.gachaOpen || ui.buffOpen) return;
 
     ui.keys.add(k);
     if (k === "1") toggleBuild("workbench");
@@ -1393,6 +1442,13 @@
   });
   document.getElementById("btn-close-inv").addEventListener("click", () => setInvOpen(false));
   document.getElementById("btn-close-gacha").addEventListener("click", () => setGachaOpen(false));
+  document.getElementById("btn-close-buffs").addEventListener("click", () => setBuffOpen(false));
+  document.getElementById("hud-buffs").addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-buff-open]")) {
+      AudioMgr.unlock();
+      setBuffOpen(true);
+    }
+  });
   document.getElementById("btn-draw-gacha").addEventListener("click", () => {
     AudioMgr.unlock();
     const res = Engine.startGacha(state);

@@ -84,6 +84,26 @@
 
   /* ==================== Roguelike buffs / modifiers (SYS-006) ==================== */
 
+  /** 当前所有 buff / debuff 的明细（给左上角列表用） */
+  function getActiveBuffDetails(state) {
+    const list = state.buffs || [];
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      const entry = list[i];
+      const def = BUFFS[entry.id];
+      if (!def) continue;
+      out.push({
+        id: entry.id,
+        kind: def.kind,
+        name: def.name,
+        desc: def.desc,
+        stacks: entry.stacks || 1
+      });
+    }
+    out.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : (a.kind === "buff" ? -1 : 1)));
+    return out;
+  }
+
   function getBuffStacks(state, id) {
     const list = state.buffs || [];
     for (let i = 0; i < list.length; i++) {
@@ -2187,6 +2207,7 @@
     getTurretStats,
     getBuffMods,
     getBuffStacks,
+    getActiveBuffDetails,
     addBuff,
     removeBuff,
     clearBuffs,

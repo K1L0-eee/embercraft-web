@@ -688,6 +688,18 @@
 
     .gacha-foot { display: flex; justify-content: center; gap: 10px; }
 
+    /* Buff list panel (P) */
+    .buff-modal { max-width: 470px; width: 100%; text-align: left; }
+    .buff-list { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; }
+    .buff-row { display: flex; align-items: baseline; gap: 8px; padding: 7px 10px; border-radius: 8px; background: #020617; border: 1px solid #334155; }
+    .buff-row.buff { border-color: rgba(16, 185, 129, 0.55); }
+    .buff-row.nerf { border-color: rgba(239, 68, 68, 0.55); }
+    .buff-row-name { font-size: 12.5px; font-weight: 800; color: #f1f5f9; white-space: nowrap; }
+    .buff-row-stack { font-size: 11px; font-weight: 800; color: #fde047; }
+    .buff-row-desc { font-size: 11.5px; color: #94a3b8; }
+    .buff-empty { font-size: 12px; color: #64748b; text-align: center; padding: 18px 8px; }
+    .buff-more { pointer-events: auto; cursor: pointer; font-family: inherit; }
+    .buff-more:hover { border-color: #fdba74; }
     /* Active buff / debuff chips (top-left of the stage) */
     .buff-bar {
       position: absolute;
@@ -1032,6 +1044,7 @@
             <div><b>[1] [2] [3] [4]</b>：近身放置携带设施</div>
             <div><b>滚轮 / [N]</b>：切武器 / 提前入夜</div>
             <div><b>[B] 背包</b>：随时打开 · 查看物品与切换武器</div>
+            <div><b>[P]</b>：查看当前所有 buff / debuff 的详细说明</div>
             <div><b>长按 C</b>：跳过 NPC 对话</div>
             <div><b>[Q] 靠近铁砧</b>：升级 · 弹药 · 修理</div>
             <div><b>[E] 靠近守夜人</b>：抽卡（第二天解锁）</div>
@@ -1106,6 +1119,18 @@
               <div class="inv-grid" id="inv-items"></div>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- BUFF LIST PANEL (P) -->
+      <div class="overlay hidden" id="overlay-buffs">
+        <div class="modal buff-modal">
+          <div class="modal-head">
+            <h2>✦ 当前增益 / 减益</h2>
+            <button class="act-btn" id="btn-close-buffs">关闭 [ESC]</button>
+          </div>
+          <div class="buff-list" id="buff-list"></div>
+          <div class="buff-empty" id="buff-empty">这一局还没有任何 buff。杀怪攒金币、第二天找守夜人抽卡就能拿到。</div>
         </div>
       </div>
 
