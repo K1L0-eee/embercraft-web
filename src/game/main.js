@@ -1321,6 +1321,80 @@
     else setCraftOpen(true);
   }
 
+  /** 左半屏：手指任意位置按下就成为移动摇杆圆心（横屏整片左手区都能走） */
+  function bindMoveZone() {
+    const zone = document.getElementById("move-zone");
+    const stick = document.getElementById("stick-move");
+    const knob = document.getElementById("stick-move-knob");
+    if (!zone || !stick || !knob) return;
+    const MAX = 56;
+    const DEAD = 12;
+    let pid = null;
+    let base = null;
+
+    function update(clientX, clientY) {
+      if (!base) return;
+      let dx = clientX - base.x;
+      let dy = clientY - base.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > MAX) {
+        dx = (dx / dist) * MAX;
+        dy = (dy / dist) * MAX;
+      }
+      const len = Math.hypot(dx, dy);
+      const norm = len < DEAD ? 0 : Math.min(1, len / MAX);
+      const nx = len > 0.0001 ? dx / len : 0;
+      const ny = len > 0.0001 ? dy / len : 0;
+      ui.touchMove = { x: nx * norm, y: ny * norm };
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    }
+
+    function end() {
+      pid = null;
+      base = null;
+      ui.touchMove = { x: 0, y: 0 };
+      knob.style.transform = "translate(0px, 0px)";
+      stick.style.left = "";
+      stick.style.top = "";
+      stick.style.bottom = "";
+    }
+
+    zone.addEventListener("pointerdown", (e) => {
+      if (ui.inputMode !== "touch") return;
+      if (e.pointerType === "mouse") return;
+      e.preventDefault();
+      if (!state) return;
+      // 对话推进 / 建筑放置优先，不当摇杆用
+      if (Engine.isDialogueActive(state)) {
+        advanceDialogue();
+        return;
+      }
+      if (state.status === "playing" && !ui.paused && !ui.craftOpen && !ui.anvilOpen
+        && !ui.invOpen && !ui.gachaOpen && !ui.cheatOpen && ui.buildKind) {
+        updateCursor(e);
+        ui.queuedBuild = { kind: ui.buildKind, x: ui.cursorWorld.x, y: ui.cursorWorld.y };
+        return;
+      }
+      pid = e.pointerId;
+      try { zone.setPointerCapture(pid); } catch (_err) {}
+      const rect = zone.getBoundingClientRect();
+      base = { x: e.clientX, y: e.clientY };
+      stick.style.left = `${e.clientX - rect.left - 64}px`;
+      stick.style.top = `${e.clientY - rect.top - 64}px`;
+      stick.style.bottom = "auto";
+      update(e.clientX, e.clientY);
+    });
+
+    zone.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== pid || !base) return;
+      e.preventDefault();
+      update(e.clientX, e.clientY);
+    });
+    zone.addEventListener("pointerup", (e) => { if (e.pointerId === pid) end(); });
+    zone.addEventListener("pointercancel", (e) => { if (e.pointerId === pid) end(); });
+    window.addEventListener("blur", end);
+  }
+
   /* ==================== TOUCH INPUT ==================== */
 
   // 触屏模式下画布上的点按：对话推进 / 建筑放置（攻击由右摇杆负责）
@@ -1342,6 +1416,7 @@
 
   bindStick("stick-move", "stick-move-knob", "move");
   bindStick("stick-aim", "stick-aim-knob", "aim");
+  bindMoveZone();
 
   document.querySelectorAll("[data-tbtn]").forEach((btn) => {
     btn.addEventListener("click", () => {
