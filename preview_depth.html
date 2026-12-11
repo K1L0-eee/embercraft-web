@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>2.5D 遮挡沙盒 · 《夜火工坊 EmberCraft》</title>
+<style>
+  :root {
+    --bg: #050814;
+    --panel: #0f172a;
+    --border: #334155;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #f97316;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: radial-gradient(circle at 50% 15%, #172036 0%, var(--bg) 72%);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+    user-select: none;
+    padding: 14px;
+  }
+  .stage {
+    position: relative;
+    line-height: 0;
+    border: 2px solid #334155;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+    background: #020617;
+  }
+  canvas#depth-canvas {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  .side {
+    width: 268px;
+    background: linear-gradient(180deg, #131c31 0%, #0b1220 100%);
+    border: 2px solid #475569;
+    border-radius: 12px;
+    padding: 14px;
+    line-height: 1.55;
+  }
+  .side h1 { margin: 0 0 4px; font-size: 15px; }
+  .side .sub { font-size: 11px; color: var(--muted); margin-bottom: 12px; }
+  .mode-btn {
+    display: block;
+    width: 100%;
+    text-align: left;
+    margin-bottom: 7px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid #334155;
+    background: #020617;
+    color: #cbd5e1;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .mode-btn:hover { border-color: #64748b; }
+  .mode-btn.active {
+    border-color: #fdba74;
+    background: linear-gradient(180deg, #ea580c, #c2410c);
+    color: #fff;
+  }
+  .mode-btn small { display: block; font-weight: 600; opacity: 0.8; font-size: 10.5px; margin-top: 2px; }
+  .row { display: flex; align-items: center; gap: 7px; margin: 10px 0; font-size: 12px; color: #cbd5e1; }
+  .row input { accent-color: #f97316; width: 15px; height: 15px; }
+  .keys { margin-top: 12px; font-size: 11px; color: var(--muted); border-top: 1px solid #1e293b; padding-top: 10px; }
+  .keys b { color: #fdba74; }
+  .legend { margin-top: 10px; font-size: 10.5px; color: var(--muted); }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <canvas id="depth-canvas" width="900" height="560"></canvas>
+  </div>
+
+  <div class="side">
+    <h1>2.5D 遮挡沙盒</h1>
+    <div class="sub">只改绘制排序，不动任何判定 · WASD 走动对比</div>
+
+    <button class="mode-btn active" data-mode="1">
+      ① 当前线上算法
+      <small>玩家用 p.y（脚踝）· 建筑用 b.y</small>
+    </button>
+    <button class="mode-btn" data-mode="2">
+      ② 对齐视觉底座（方案 A）
+      <small>玩家 p.y+9 · 建筑 b.y+3</small>
+    </button>
+    <button class="mode-btn" data-mode="3">
+      ③ 身体中线（方案 A2）
+      <small>玩家 p.y−14 · 建筑 b.y+3</small>
+    </button>
+
+    <div class="row">
+      <input type="checkbox" id="xray" />
+      <label for="xray">被完全挡住时画剪影（方案 C）</label>
+    </div>
+    <div class="row">
+      <input type="checkbox" id="debug" checked />
+      <label for="debug">显示排序锚点</label>
+    </div>
+
+    <div class="legend">
+      <span><i style="background:#38bdf8"></i>玩家锚点</span>
+      <span><i style="background:#f97316"></i>建筑锚点</span>
+    </div>
+
+    <div class="keys">
+      <b>WASD</b> 移动　<b>1 / 2 / 3</b> 切换方案<br />
+      <b>C</b> 剪影开关　<b>D</b> 锚点显示<br />
+      红线 = 身体实际上下边界
+    </div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  const canvas = document.getElementById("depth-canvas");
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+
+  const W = canvas.width;
+  const H = canvas.height;
+
+  // ---- 与游戏一致的常量 ----
+  const HERO_SCALE = 0.75;
+  const FRAME_W = 68;
+  const FRAME_H = 68;
+  const PLAYER_FEET_OFFSET = 9;   // 视觉脚底相对 p.y（世界像素）
+  const BUILDING_BASE_OFFSET = 3; // 视觉底座相对 b.y
+  const BUILDING_DRAW_TOP = 61;   // 绘制时向上偏移
+  const PROP_CELL = 64;
+  const PROP_TOTAL = 16;
+
+  const CELL = { tree: 8, stone: 9, rich: 10, workbench: 11, wall: 12, turret: 13, brazier: 14, anvil: 15 };
+
+  const state = {
+    mode: 1,
+    xray: false,
+    debug: true,
+    keys: new Set(),
+    player: { x: 430, y: 400, facing: "south", walkTime: 0, moving: false },
+    buildings: [
+      { kind: "workbench", x: 250, y: 250 },
+      { kind: "anvil", x: 430, y: 240 },
+      { kind: "turret", x: 610, y: 250 },
+      { kind: "wall", x: 180, y: 400 },
+      { kind: "wall", x: 300, y: 420 },
+      { kind: "brazier", x: 700, y: 400 },
+      { kind: "tree", x: 545, y: 150 },
+      { kind: "stone", x: 130, y: 520 },
+      { kind: "rich", x: 760, y: 200 }
+    ]
+  };
+
+  const imgs = {};
+  const files = ["props.png", "hero_spritesheet.png"];
+  let loaded = 0;
+
+  files.forEach((name) => {
+    const im = new Image();
+    im.onload = () => {
+      loaded += 1;
+      if (loaded === files.length) boot();
+    };
+    im.onerror = () => {
+      loaded += 1;
+      if (loaded === files.length) boot();
+    };
+    im.src = "assets/generated/" + name;
+    imgs[name] = im;
+  });
+
+  // ---- 各方案下的排序锚点 ----
+  function playerAnchor() {
+    if (state.mode === 3) return state.player.y - 14;
+    if (state.mode === 2) return state.player.y + PLAYER_FEET_OFFSET;
+    return state.player.y;
+  }
+
+  function buildingAnchor(b) {
+    if (state.mode === 1) return b.y;
+    return b.y + BUILDING_BASE_OFFSET;
+  }
+
+  function propStyle(cell) {
+    return "background-image:url('assets/generated/props.png');background-size:" +
+      (PROP_TOTAL * 100) + "% 100%;background-position:" +
+      ((cell / (PROP_TOTAL - 1)) * 100).toFixed(4) + "% 0%;";
+  }
+
+  function drawGround() {
+    // 简单草地格子，让人能感觉到自己在移动
+    ctx.fillStyle = "#1c2a20";
+    ctx.fillRect(0, 0, W, H);
+    for (let y = 0; y < H; y += 32) {
+      for (let x = 0; x < W; x += 32) {
+        const alt = ((x / 32) + (y / 32)) % 2 === 0;
+        ctx.fillStyle = alt ? "rgba(30, 46, 34, 0.9)" : "rgba(24, 38, 28, 0.9)";
+        ctx.fillRect(x, y, 32, 32);
+      }
+    }
+    // 一条小径，方便看清前后关系
+    ctx.fillStyle = "rgba(120, 100, 70, 0.35)";
+    ctx.fillRect(0, 330, W, 60);
+  }
+
+  function drawBuilding(b) {
+    const cell = CELL[b.kind];
+    // 用 CSS 的方式不方便，这里直接按图集格子裁切绘制
+    const img = imgs["props.png"];
+    if (!img || !img.complete) return;
+    ctx.drawImage(img, cell * PROP_CELL, 0, PROP_CELL, PROP_CELL, b.x - PROP_CELL / 2, b.y - BUILDING_DRAW_TOP, PROP_CELL, PROP_CELL);
+  }
+
+  function drawPlayer(alpha, tint) {
+    const p = state.player;
+    const col = p.moving ? 8 + (Math.floor(p.walkTime * 10) % 8) : Math.floor(p.walkTime * 6) % 8;
+    const row = p.facing === "south" ? 0 : (p.facing === "north" ? 1 : (p.facing === "east" ? 2 : 3));
+    ctx.save();
+    ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+    if (tint) ctx.filter = tint;
+    // 与游戏相同的「围绕脚点缩放」做法
+    ctx.translate(p.x, p.y);
+    ctx.scale(HERO_SCALE, HERO_SCALE);
+    ctx.translate(-p.x, -p.y);
+    ctx.drawImage(
+      imgs["hero_spritesheet.png"],
+      col * FRAME_W,
+      row * FRAME_H,
+      FRAME_W,
+      FRAME_H,
+      p.x - FRAME_W / 2,
+      p.y - FRAME_H + 12,
+      FRAME_W,
+      FRAME_H
+    );
+    ctx.restore();
+  }
+
+  function playerRect() {
+    const p = state.player;
+    const halfW = (FRAME_W * HERO_SCALE) / 2;
+    const bottom = p.y + PLAYER_FEET_OFFSET;
+    const top = bottom - FRAME_H * HERO_SCALE;
+    return { x0: p.x - halfW, x1: p.x + halfW, y0: top, y1: bottom };
+  }
+
+  function buildingRect(b) {
+    return {
+      x0: b.x - PROP_CELL / 2,
+      x1: b.x + PROP_CELL / 2,
+      y0: b.y - BUILDING_DRAW_TOP,
+      y1: b.y + BUILDING_BASE_OFFSET
+    };
+  }
+
+  function overlaps(a, b) {
+    return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+  }
+
+  // 玩家是否“被某栋建筑压在后面且完全被盖住”
+  function fullyHidden() {
+    const pr = playerRect();
+    const pa = playerAnchor();
+    for (let i = 0; i < state.buildings.length; i++) {
+      const b = state.buildings[i];
+      if (buildingAnchor(b) <= pa) continue; // 建筑在前，不算
+      const br = buildingRect(b);
+      if (overlaps(pr, br)) {
+        // 粗略判断：玩家整个矩形都落在建筑矩形内
+        if (pr.x0 > br.x0 && pr.x1 < br.x1 && pr.y0 > br.y0 && pr.y1 < br.y1) return true;
+      }
+    }
+    return false;
+  }
+
+  function drawAnchors(items) {
+    if (!state.debug) return;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      ctx.save();
+      ctx.strokeStyle = it.isPlayer ? "#38bdf8" : "#f97316";
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.lineWidth = 1;
+      // 锚点横线
+      ctx.beginPath();
+      ctx.moveTo(it.x - 14, it.anchor);
+      ctx.lineTo(it.x + 14, it.anchor);
+      ctx.stroke();
+      // 锚点圆点
+      ctx.beginPath();
+      ctx.arc(it.x, it.anchor, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      if (it.isPlayer) {
+        // 身体实际上下边界
+        const r = playerRect();
+        ctx.strokeStyle = "rgba(248, 113, 113, 0.65)";
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(r.x0, r.y0); ctx.lineTo(r.x1, r.y0);
+        ctx.moveTo(r.x0, r.y1); ctx.lineTo(r.x1, r.y1);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+  }
+
+  function update(dt) {
+    const k = state.keys;
+    let mx = 0, my = 0;
+    if (k.has("w") || k.has("arrowup")) my -= 1;
+    if (k.has("s") || k.has("arrowdown")) my += 1;
+    if (k.has("a") || k.has("arrowleft")) mx -= 1;
+    if (k.has("d") || k.has("arrowright")) mx += 1;
+    const p = state.player;
+    if (mx || my) {
+      const mag = Math.hypot(mx, my);
+      const speed = 150;
+      p.x = Math.max(30, Math.min(W - 30, p.x + (mx / mag) * speed * dt));
+      p.y = Math.max(120, Math.min(H - 30, p.y + (my / mag) * speed * dt));
+      p.moving = true;
+      p.walkTime += dt;
+      if (Math.abs(mx) > Math.abs(my)) p.facing = mx > 0 ? "east" : "west";
+      else p.facing = my > 0 ? "south" : "north";
+    } else {
+      p.moving = false;
+      p.walkTime += dt * 0.4;
+    }
+  }
+
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    update(dt);
+
+    drawGround();
+
+    // 收集可排序对象
+    const items = [];
+    for (let i = 0; i < state.buildings.length; i++) {
+      const b = state.buildings[i];
+      items.push({
+        anchor: buildingAnchor(b),
+        x: b.x,
+        isPlayer: false,
+        draw: () => drawBuilding(b)
+      });
+    }
+    items.push({
+      anchor: playerAnchor(),
+      x: state.player.x,
+      isPlayer: true,
+      draw: () => drawPlayer()
+    });
+
+    items.sort((a, b) => a.anchor - b.anchor);
+    for (let i = 0; i < items.length; i++) items[i].draw();
+
+    // 方案 C：完全被挡住时补一层半透明剪影
+    if (state.xray && fullyHidden()) {
+      drawPlayer(0.5, "brightness(1.7) saturate(0.6)");
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.9)";
+      const r = playerRect();
+      ctx.strokeRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+      ctx.restore();
+    }
+
+    drawAnchors(items);
+    drawHud();
+    requestAnimationFrame(frame);
+  }
+
+  function drawHud() {
+    const labels = {
+      1: "① 当前线上算法（p.y / b.y）",
+      2: "② 对齐视觉底座（p.y+9 / b.y+3）",
+      3: "③ 身体中线（p.y−14 / b.y+3）"
+    };
+    ctx.save();
+    ctx.fillStyle = "rgba(2, 6, 23, 0.78)";
+    ctx.fillRect(10, 10, 322, 30);
+    ctx.strokeStyle = "#475569";
+    ctx.strokeRect(10, 10, 322, 30);
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "bold 13px Microsoft YaHei, sans-serif";
+    ctx.fillText(labels[state.mode], 20, 30);
+    ctx.restore();
+  }
+
+  function boot() {
+    // 控件
+    document.querySelectorAll("[data-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.mode = Number(btn.dataset.mode);
+        document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+      });
+    });
+    document.getElementById("xray").addEventListener("change", (e) => { state.xray = e.target.checked; });
+    document.getElementById("debug").addEventListener("change", (e) => { state.debug = e.target.checked; });
+
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      if (k === "1" || k === "2" || k === "3") {
+        state.mode = Number(k);
+        document.querySelectorAll("[data-mode]").forEach((b) => {
+          b.classList.toggle("active", b.dataset.mode === k);
+        });
+        return;
+      }
+      if (k === "c") {
+        state.xray = !state.xray;
+        document.getElementById("xray").checked = state.xray;
+        return;
+      }
+      if (k === "d") {
+        state.debug = !state.debug;
+        document.getElementById("debug").checked = state.debug;
+        return;
+      }
+      if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].indexOf(k) >= 0) {
+        e.preventDefault();
+        state.keys.add(k);
+      }
+    });
+    window.addEventListener("keyup", (e) => state.keys.delete(e.key.toLowerCase()));
+    window.addEventListener("blur", () => state.keys.clear());
+
+    requestAnimationFrame(frame);
+  }
+})();
+</script>
+</body>
+</html>
