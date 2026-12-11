@@ -82,7 +82,7 @@
 | `src/core/engine.js` | 纯无头模拟内核 `step(state, input, dt)`、建造/制作/战斗/波次/胜负逻辑（UMD：`EmberCraft.Engine`） | **严禁引用 `window`/`document`/`AudioContext`** |
 | `src/game/audio.js` | Web Audio API 复古音效合成器 + `assets/sfx/` 实采样播放池（采伐音效），含音量滑块与 `localStorage` 记忆（UMD：`EmberCraft.Audio`） | 其余事件仍为纯程序化合成；`Audio` 不可用时采样自动回退合成音 |
 | `assets/sfx/` | 采伐实采样：`impactWood_000.ogg`（砍树）/ `stone_1.wav`（挖石）/ `impactMetal_000.ogg`（挖铁）。`chop.wav` / `hit_metal_1.wav` 为上一版遗留、已无引用 | 仅供 `harvest_hit` 使用，**拾取与击破音效不得替换**；`<audio>` 在 `file://` 下可正常加载（`.ogg` 用 Ogg Vorbis），不要改成 `fetch()+decodeAudioData`（会被 CORS 拦） |
-| `src/game/renderer.js` | 60FPS Canvas 像素渲染器（`ZOOM=2`，`HERO_SCALE=0.75`，`1024×600` 逻辑画布，Y 轴排序、迷雾遮罩、小地图、手长圈） | 保持 `imageSmoothingEnabled = false` |
+| `src/game/renderer.js` | 60FPS Canvas 像素渲染器（`ZOOM=2`，`HERO_SCALE=0.75`，`1024×600` 逻辑画布，Y 轴排序、迷雾遮罩、手长圈） | 保持 `imageSmoothingEnabled = false`；排序锚点用视觉底座（玩家 `y+9`、建筑/怪物 `y+3`），见 `SORT_FEET_OFFSET` / `SORT_BASE_OFFSET` |
 | `src/game/main.js` | 游戏主循环、键盘/鼠标事件、HUD 同步、全屏自适应 `fitCanvas()`、`ESC` 暂停弹窗、`[E]` 三栏像素工坊渲染 | 与 `index.html` DOM ID 一一对应 |
 | `index.html` | 游戏主入口、CSS 样式、顶部数值栏、底栏、标题/工坊/暂停/胜负弹窗 | 按固定顺序加载 7 个 `<script>`，**严禁改 `type="module"`** |
 | `preview_stage1.html` | Stage 1 资产与动作挂点独立预览台 | 保持可独立双击打开 |

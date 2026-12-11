@@ -10,6 +10,11 @@
 
   const ZOOM = 2; // 1024x600 canvas -> 512x300 crisp world pixels at 1:1 sprite density
   const HERO_SCALE = 0.75; // Slightly smaller hero & held weapon relative to trees/world
+  // 2.5D 深度排序锚点（UI-010 方案 A）：按「视觉脚底 / 视觉底座」排序，而不是实体坐标。
+  // 玩家贴图 68×0.75 的底边落在 y+9，道具 64 格的底边落在 y+3，两边都用视觉底座后，
+  // 前后切换点不再有约 6px 的系统性错位。
+  const SORT_FEET_OFFSET = 9; // 玩家 / NPC
+  const SORT_BASE_OFFSET = 3; // 建筑 / 资源 / 怪物 / 篝火
 
   const ASSET_FILES = [
     "tileset.png",
@@ -713,7 +718,7 @@
         if (n.x < camLeft - 48 || n.x > camLeft + vw.w + 48 || n.y < camTop - 48 || n.y > camTop + vw.h + 48) continue;
         const cell = n.kind === "tree" ? cells.tree : (n.kind === "stone" ? cells.stone : cells.rich_ore);
         drawables.push({
-          y: n.y,
+          y: n.y + SORT_BASE_OFFSET,
           draw: () => {
             const jx = n.shake > 0 ? Math.sin(state.timeSec * 65) * 1.5 : 0;
             ctx.save();
@@ -733,7 +738,7 @@
       // 8-Frame Animated Campfire
       const fireCell = cfAnim.start_cell + (Math.floor(state.timeSec * cfAnim.fps) % cfAnim.frames);
       drawables.push({
-        y: state.campfire.y,
+        y: state.campfire.y + SORT_BASE_OFFSET,
         draw: () => {
           ctx.drawImage(propImg, fireCell * pcs, 0, pcs, pcs, state.campfire.x - pcs / 2, state.campfire.y - 61, pcs, pcs);
         }
@@ -743,7 +748,7 @@
       for (let i = 0; i < state.buildings.length; i++) {
         const b = state.buildings[i];
         drawables.push({
-          y: b.y,
+          y: b.y + SORT_BASE_OFFSET,
           draw: () => {
             ctx.save();
             if (b.hitFlash > 0) ctx.filter = "brightness(1.9)";
@@ -803,7 +808,7 @@
         const sz = e.isBoss ? 34 : 24;
         const flyLift = e.row === 3 ? (4 + Math.sin(state.timeSec * 8 + i) * 2) : 0;
         drawables.push({
-          y: e.y,
+          y: e.y + SORT_BASE_OFFSET,
           draw: () => {
             ctx.save();
             ctx.fillStyle = "rgba(2, 6, 23, 0.45)";
@@ -838,7 +843,7 @@
       const npc = state.npc;
       if (npc && npc.visible && npc.fade > 0.01) {
         drawables.push({
-          y: npc.y,
+          y: npc.y + SORT_FEET_OFFSET,
           draw: () => {
             const dirSpec = rigData.hero_sources.south;
             const frames = rigData.states.idle.frames;
@@ -878,7 +883,7 @@
 
       // Hero + Socket Weapon
       drawables.push({
-        y: state.player.y,
+        y: state.player.y + SORT_FEET_OFFSET,
         draw: () => drawHeroAndWeapon(state)
       });
 
