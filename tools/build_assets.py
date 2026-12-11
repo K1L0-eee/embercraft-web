@@ -736,18 +736,10 @@ def build_props(scene_spec: dict[str, Any]) -> PixelCanvas:
     w.rect(15, 21, 16, 3, (120, 136, 158, 255))
     _blit_bottom_centered(sheet, cf_count + 4, cs, w)
 
-    # Cell 13: Turret (34x40 crossbow watchtower at 1:1 hero scale)
-    tu = PixelCanvas(34, 40)
-    tu.rect(6, 17, 22, 21, (28, 25, 23, 255))
-    tu.rect(7, 18, 20, 19, (71, 85, 105, 255))
-    tu.rect(9, 20, 16, 15, (100, 116, 139, 255))
-    tu.rect(10, 11, 14, 10, (124, 82, 41, 255))
-    tu.rect(5, 8, 24, 5, (28, 25, 23, 255))
-    tu.rect(6, 9, 22, 3, (180, 120, 62, 255))
-    tu.rect(15, 2, 4, 10, (28, 25, 23, 255))
-    tu.rect(16, 3, 2, 8, (226, 232, 240, 255))
-    tu.rect(16, 3, 2, 2, (249, 115, 22, 255))
-    _blit_bottom_centered(sheet, cf_count + 5, cs, tu)
+    # Cell 13: Turret (production asset from assets/pixellab/props/turret.png, transparent bg)
+    turret_info = psrc["turret"]
+    turret_sprite = downsample_prop_fit(ROOT / turret_info["source"], turret_info["target_size"])
+    _blit_bottom_centered(sheet, cf_count + 5, cs, turret_sprite)
 
     # Cell 14: Warmth Brazier (30x34 cast-iron heating brazier at 1:1 hero scale)
     br = PixelCanvas(30, 34)
