@@ -21,7 +21,7 @@
     "stone_ore": { "source": "assets/pixellab/props/stone_ore.png", "target_size": 34 },
     "rich_ore": { "source": "assets/pixellab/props/rich_ore.png", "target_size": 36 },
     "workbench": { "source": "assets/pixellab/props/workbench.png", "target_size": 34 },
-    "anvil": { "source": "assets/pixellab/props/anvil.png", "target_size": 44 }
+    "anvil": { "source": "assets/pixellab/props/anvil.png", "target_size": 34 }
   },
   "campfire_mode": "always_bright",
   "fog_progression": {

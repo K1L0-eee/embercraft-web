@@ -196,7 +196,7 @@
       hotkey: "5",
       cost: { wood: 5, stone: 3, iron: 2 },
       maxHp: 120,
-      radius: 19,
+      radius: 16,
       solid: true
     },
     wall: {
