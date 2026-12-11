@@ -937,6 +937,7 @@
       maxHp: spec.maxHp,
       radius: spec.radius,
       solid: spec.solid,
+      bottomGap: spec.bottomGap || 0,
       cooldown: 0,
       lightBonus: spec.lightBonus || 0,
       hitFlash: 0
@@ -1069,21 +1070,40 @@
     let px = x;
     let py = y;
     const colliders = [
-      { x: state.campfire.x, y: state.campfire.y, r: 20 }
+      { x: state.campfire.x, y: state.campfire.y, r: 20, bottomGap: 0 }
     ];
     for (let i = 0; i < state.nodes.length; i++) {
       const n = state.nodes[i];
-      if (n.hp > 0) colliders.push({ x: n.x, y: n.y, r: 13 });
+      if (n.hp > 0) colliders.push({ x: n.x, y: n.y, r: 13, bottomGap: 0 });
     }
     for (let i = 0; i < state.buildings.length; i++) {
       const b = state.buildings[i];
-      if (b.hp > 0 && b.solid) colliders.push({ x: b.x, y: b.y, r: b.radius });
+      if (b.hp > 0 && b.solid) {
+        colliders.push({ x: b.x, y: b.y, r: b.radius, bottomGap: b.bottomGap || 0 });
+      }
     }
     for (let i = 0; i < colliders.length; i++) {
       const c = colliders[i];
-      const minD = radius + c.r;
       const dx = px - c.x;
       const dy = py - c.y;
+
+      // 站桩建筑（工作台 / 铁砧 / 火盆）：玩家从下方接近时改用扁椭圆，
+      // 纵向阻挡半径收到 bottomGap，于是能再往上贴 (r - bottomGap) 像素。
+      // 上方与左右仍然是原来的圆，围墙 / 箭塔 bottomGap = 0 完全不受影响。
+      if (c.bottomGap > 0 && dy > 0) {
+        const ex = radius + c.r;
+        const ey = radius + c.bottomGap;
+        const nx = dx / ex;
+        const ny = dy / ey;
+        const nl = Math.hypot(nx, ny);
+        if (nl > 0.0001 && nl < 1) {
+          px = c.x + (nx / nl) * ex;
+          py = c.y + (ny / nl) * ey;
+        }
+        continue;
+      }
+
+      const minD = radius + c.r;
       const d2 = dx * dx + dy * dy;
       if (d2 > 0 && d2 < minD * minD) {
         const d = Math.sqrt(d2);

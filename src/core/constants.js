@@ -180,6 +180,13 @@
   // Max distance (px) from player to a crafting station (workbench / campfire)
   const STATION_RADIUS = 90;
 
+  /**
+   * 站桩类建筑（工作台 / 铁砧 / 火盆）的「下方贴边」允许量。
+   * 玩家从这些建筑的下方接近时，纵向阻挡半径从 radius 收到 bottomGap，
+   * 于是可以再往上走 (radius - bottomGap) 像素。围墙与箭塔保持原样（bottomGap = 0）。
+   */
+  const BUILDING_BOTTOM_GAP = 5;
+
   const BUILDINGS = {
     workbench: {
       kind: "workbench",
@@ -188,7 +195,8 @@
       cost: { wood: 4, stone: 2 },
       maxHp: 150,
       radius: 16,
-      solid: true
+      solid: true,
+      bottomGap: BUILDING_BOTTOM_GAP
     },
     anvil: {
       kind: "anvil",
@@ -197,7 +205,8 @@
       cost: { wood: 5, stone: 3, iron: 2 },
       maxHp: 120,
       radius: 16,
-      solid: true
+      solid: true,
+      bottomGap: BUILDING_BOTTOM_GAP
     },
     wall: {
       kind: "wall",
@@ -230,7 +239,8 @@
       maxHp: 80,
       radius: 13,
       solid: true,
-      lightBonus: 75
+      lightBonus: 75,
+      bottomGap: BUILDING_BOTTOM_GAP
     }
   };
 
@@ -406,6 +416,7 @@
     BUILD_REACH,
     STATION_RADIUS,
     BUILDINGS,
+    BUILDING_BOTTOM_GAP,
     RECIPES,
     ENEMIES,
     WAVES,
