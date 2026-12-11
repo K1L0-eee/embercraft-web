@@ -10,15 +10,15 @@
     "weapons": 3
   },
   "source_sha256": {
-    "scene_spec.json": "c7b357bdac3cca30ea11411671a405a50448e2d3d5a6a0596a3612305907b6de",
+    "scene_spec.json": "e74ba13b358ff4d87d067e82044818adf62420163e35c7f3eb0d2faec520b42b",
     "character_rig.json": "86da6c43320dcd1e0353f0ebbb788934513a154e3247421575d31c3412558754"
   },
   "asset_sha256": {
-    "enemies.png": "eb82c0f97225a1422a9b28d692281db06ae126c9acfb40377f91fa982f74b8ad",
+    "enemies.png": "dacc9fb4335e0149e7fbc9dd6c1e28e5ff2aa1e166d0181f0178de00dcac7afa",
     "hero_spritesheet.png": "7db89dc01e614292f9b00d234ed72faea277e03b5cd637238086d829733b31a2",
     "icons.png": "a3439b70eb45f907637f06f13dd5d6ac2aa07e6d71e54c3fd2c54752949234b1",
     "projectiles.png": "2b7d616e39ba5d77e17403bc34ef2c80d55d8581d29accf4ce26addd23b69548",
-    "props.png": "ac4424d4c4adb0b98dc1cd2483fdc9a94b31d02e31219bb6a1f90a9824bdc886",
+    "props.png": "5e132d23b14c6f93b06c237e964d3e9b4a10f90e7a1850f150d07ff7dcdb96b4",
     "tileset.png": "a30e0c92917f30e8e13ee9485d152b240910cfb2c2b344d6ab6c011a0c6a8687",
     "tools_harvest.png": "f44d4d791f8781974e5a1580a1dd3d2dd6ba55faa28a145ea39a5162aa53173f",
     "vfx_hit.png": "9c33db9a7a55a53e431c95bd479744b04fed5b0772e00001375b99c0494144be",

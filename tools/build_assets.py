@@ -741,18 +741,10 @@ def build_props(scene_spec: dict[str, Any]) -> PixelCanvas:
     turret_sprite = downsample_prop_fit(ROOT / turret_info["source"], turret_info["target_size"])
     _blit_bottom_centered(sheet, cf_count + 5, cs, turret_sprite)
 
-    # Cell 14: Warmth Brazier (30x34 cast-iron heating brazier at 1:1 hero scale)
-    br = PixelCanvas(30, 34)
-    br.rect(8, 24, 14, 8, (28, 25, 23, 255))
-    br.rect(9, 25, 12, 6, (51, 65, 85, 255))
-    br.rect(4, 15, 22, 10, (28, 25, 23, 255))
-    br.rect(5, 16, 20, 8, (71, 85, 105, 255))
-    br.rect(7, 17, 16, 3, (100, 116, 139, 255))
-    br.circle(15, 13, 6.5, (234, 88, 12, 255))
-    br.circle(15, 11, 4.5, (249, 115, 22, 255))
-    br.circle(15, 10, 2.5, (254, 240, 138, 255))
-    _blit_bottom_centered(sheet, cf_count + 6, cs, br)
-
+    # Cell 14: Warmth Brazier (from assets/pixellab/props/brazier.png)
+    bra_info = psrc["brazier"]
+    bra_sprite = downsample_prop_fit(ROOT / bra_info["source"], bra_info["target_size"])
+    _blit_bottom_centered(sheet, cf_count + 6, cs, bra_sprite)
     # Cell 15: Anvil (production asset from assets/pixellab/props/anvil.png, transparent bg)
     anvil_info = psrc["anvil"]
     anvil_sprite = downsample_prop_fit(ROOT / anvil_info["source"], anvil_info["target_size"])
@@ -927,27 +919,12 @@ def build_enemies() -> PixelCanvas:
     cs = 24
     sheet = PixelCanvas(cs * 5, cs * 4)
 
-    # Row 0: Night Slime (2-frame loop tiled across 5 cols)
-    for col in range(5):
-        c = PixelCanvas(cs, cs)
-        dy = 1 if (col % 2) == 1 else 0
-        c.circle(12, 14 + dy, 6.5, (109, 40, 217, 255))
-        c.circle(12, 13 + dy, 4.8, (139, 92, 246, 255))
-        c.set_px(10, 13 + dy, (253, 224, 71, 255))
-        c.set_px(14, 13 + dy, (253, 224, 71, 255))
-        sheet.blit(c, col * cs, 0)
-
-    # Row 1: Shadow Stalker (2-frame loop tiled across 5 cols)
-    for col in range(5):
-        c = PixelCanvas(cs, cs)
-        dx = 1 if (col % 2) == 1 else -1
-        c.rect(7, 10, 10, 6, (30, 41, 59, 255))
-        c.rect(6, 8, 4, 4, (51, 65, 85, 255))
-        c.set_px(7, 9, (244, 63, 94, 255))
-        c.rect(7 + dx, 16, 2, 4, (15, 23, 42, 255))
-        c.rect(14 - dx, 16, 2, 4, (15, 23, 42, 255))
-        sheet.blit(c, col * cs, cs)
-
+    # Row 0: Night Slime / Row 1: Shadow Wolf — 5-frame strips from art (24x24 each, A/B/A/B/A)
+    for row_idx, fname in ((0, "slime.png"), (1, "wolf.png")):
+        p_strip = ROOT / "assets" / "pixellab" / "enemies" / fname
+        frames = slice_horizontal_strip(decode_png_to_canvas(p_strip), 5, p_strip)
+        for col, fr in enumerate(frames):
+            sheet.blit(fr, col * cs, cs * row_idx)
     # Row 2: Elite Night Boss (2-frame loop tiled across 5 cols)
     for col in range(5):
         c = PixelCanvas(cs, cs)

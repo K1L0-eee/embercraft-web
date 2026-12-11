@@ -22,7 +22,8 @@
     "rich_ore": { "source": "assets/pixellab/props/rich_ore.png", "target_size": 36 },
     "workbench": { "source": "assets/pixellab/props/workbench.png", "target_size": 34 },
     "anvil": { "source": "assets/pixellab/props/anvil.png", "target_size": 34 },
-    "turret": { "source": "assets/pixellab/props/turret.png", "target_size": 30 }
+    "turret": { "source": "assets/pixellab/props/turret.png", "target_size": 30 },
+    "brazier": { "source": "assets/pixellab/props/brazier.png", "target_size": 34 }
   },
   "campfire_mode": "always_bright",
   "fog_progression": {
