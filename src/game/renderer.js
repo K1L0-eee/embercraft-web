@@ -295,6 +295,30 @@
       };
     }
 
+    /** 角色头顶血条：世界坐标绘制，随缩放保持一致 */
+    function drawHeroHpBar(state) {
+      const p = state.player;
+      const ratio = Math.max(0, Math.min(1, p.hp / p.maxHp));
+      const w = 22;
+      const h = 3.5;
+      const x = p.x - w / 2;
+      const y = p.y - 50;
+      ctx.save();
+      // 底槽
+      ctx.fillStyle = "rgba(2, 6, 23, 0.8)";
+      ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(x, y, w, h);
+      // 血量填充
+      const color = ratio > 0.5 ? "#4ade80" : (ratio > 0.25 ? "#fbbf24" : "#ef4444");
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w * ratio, h);
+      // 边框
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.6)";
+      ctx.lineWidth = 0.5;
+      ctx.strokeRect(x - 0.5, y - 0.5, w + 1, h + 1);
+      ctx.restore();
+    }
     function drawHeroAndWeapon(state) {
       const p = state.player;
       const fw = rigData.frame_width;
@@ -919,7 +943,10 @@
       // Hero + Socket Weapon
       drawables.push({
         y: state.player.y + SORT_FEET_OFFSET,
-        draw: () => drawHeroAndWeapon(state)
+        draw: () => {
+          drawHeroAndWeapon(state);
+          drawHeroHpBar(state);
+        }
       });
 
       // 地面危险区（史莱姆粘液）——画在实体之前，作为地面贴花
