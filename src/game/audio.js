@@ -48,9 +48,9 @@
     // ---- Real sampled hit SFX (harvest swing only) ----
     // Only the chopping/mining impact is sampled; pickup & node-break stay procedural.
     const SAMPLE_SRC = {
-      chop: "assets/sfx/chop.wav",
+      wood: "assets/sfx/impactWood_000.ogg",
       stone: "assets/sfx/stone_1.wav",
-      metal: "assets/sfx/hit_metal_1.wav"
+      metal: "assets/sfx/impactMetal_000.ogg"
     };
     const SAMPLE_POOL_SIZE = 4;
     const samplePools = {};
@@ -117,7 +117,7 @@
           tone(360, 140, 0.09, "triangle", 0.08);
           break;
         case "harvest_hit": {
-          const sampleName = ev.kind === "tree" ? "chop" : (ev.kind === "rich_ore" ? "metal" : "stone");
+          const sampleName = ev.kind === "tree" ? "wood" : (ev.kind === "rich_ore" ? "metal" : "stone");
           if (!playSample(sampleName, 0.85)) {
             tone(ev.kind === "tree" ? 190 : 520, ev.kind === "tree" ? 110 : 320, 0.07, ev.kind === "tree" ? "triangle" : "square", 0.07);
           }
@@ -215,7 +215,7 @@
 
     function unlock() {
       const ac = ensureContext();
-      samplePool("chop");
+      samplePool("wood");
       samplePool("stone");
       samplePool("metal");
       return ac;
