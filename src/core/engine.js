@@ -23,6 +23,7 @@
     HARVEST,
     BUILD_REACH,
     STATION_RADIUS,
+    NPC_TALK_RADIUS,
     BUILDINGS,
     BUILDING_BOTTOM_GAP,
     RECIPES,
@@ -706,7 +707,7 @@
   function isNearNpc(state) {
     if (!state.npc || !state.npc.visible) return false;
     const p = state.player;
-    return Math.hypot(p.x - state.npc.x, p.y - state.npc.y) <= 70;
+    return Math.hypot(p.x - state.npc.x, p.y - state.npc.y) <= NPC_TALK_RADIUS;
   }
 
   function getGachaStatus(state) {
@@ -861,7 +862,7 @@
       else if (b.kind === "workbench") consider("workbench", b.x, b.y, STATION_RADIUS);
     }
     if (state.npc && state.npc.visible && state.npc.gachaUnlocked) {
-      consider("npc", state.npc.x, state.npc.y, 70);
+      consider("npc", state.npc.x, state.npc.y, NPC_TALK_RADIUS);
     }
     return best;
   }

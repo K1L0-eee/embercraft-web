@@ -179,6 +179,8 @@
   const BUILD_REACH = 64;
   // Max distance (px) from player to a crafting station (workbench / campfire)
   const STATION_RADIUS = 90;
+  // 靠近 NPC 才能用 E 抽卡的距离（比站点更近，避免隔老远就弹面板）
+  const NPC_TALK_RADIUS = 40;
 
   /**
    * 站桩类建筑（工作台 / 铁砧 / 火盆）的「下方贴边」允许量。
@@ -396,7 +398,7 @@
    * 权重、保底、池子都在这里改，内核只负责按种子随机与结算。
    */
   const GACHA = {
-    cost: 10,
+    cost: 2,
     cards: 3,
     pity: 5, // 连续 4 张没出增益 → 第 5 张强制增益
     weights: [
@@ -440,6 +442,7 @@
     HARVEST,
     BUILD_REACH,
     STATION_RADIUS,
+    NPC_TALK_RADIUS,
     BUILDINGS,
     BUILDING_BOTTOM_GAP,
     RECIPES,

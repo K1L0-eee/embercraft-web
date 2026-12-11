@@ -1248,7 +1248,8 @@
       if (target === "anvil") setAnvilOpen(true);
       else if (target === "workbench") setCraftOpen(true);
       else if (target === "npc") setGachaOpen(true);
-      // 附近没东西 → E 不做任何事（背包固定用 B）
+      // 附近没东西 → 打开自己的背包工作台（背包仍用 B）
+      else setCraftOpen(true);
       return;
     }
     if (k === "m") {
