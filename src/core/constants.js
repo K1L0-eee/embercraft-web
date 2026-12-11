@@ -8,22 +8,26 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
+  const FINAL_DAY = 5;
+
   const DAY_SCHEDULE = {
     1: { day: 45, dusk: 15, night: 30, fogRadius: 220, label: "第一日 · 营火初燃" },
     2: { day: 45, dusk: 15, night: 35, fogRadius: 320, label: "第二日 · 林间扩域" },
-    3: { day: 55, dusk: 20, night: 45, fogRadius: 440, label: "第三日 · 矿脉全开" }
+    3: { day: 55, dusk: 20, night: 45, fogRadius: 440, label: "第三日 · 矿脉全开" },
+    4: { day: 45, dusk: 15, night: 40, fogRadius: 500, label: "第四日 · 林线外扩" },
+    5: { day: 55, dusk: 20, night: 50, fogRadius: 560, label: "第五日 · 长夜决战" }
   };
 
   function getDayConfig(day) {
     if (DAY_SCHEDULE[day]) {
       return DAY_SCHEDULE[day];
     }
-    const extra = Math.max(0, day - 3);
+    const extra = Math.max(0, day - FINAL_DAY);
     return {
       day: 50,
       dusk: 15,
-      night: 45 + extra * 5,
-      fogRadius: 440,
+      night: 50 + extra * 5,
+      fogRadius: 560,
       label: `无尽第 ${day} 日`
     };
   }
@@ -327,25 +331,47 @@
       isBoss: true,
       goldMin: 20,
       goldMax: 30
+    },
+    overlord: {
+      kind: "overlord",
+      name: "深渊夜魔领主",
+      row: 2,
+      hp: 1200,
+      speed: 46,
+      damage: 30,
+      attackCd: 1.0,
+      rangedCd: 2.8,
+      attackRange: 190,
+      projSpeed: 235,
+      projCell: 3,
+      radius: 22,
+      score: 400,
+      isBoss: true,
+      ringBarrage: true,
+      goldMin: 40,
+      goldMax: 60
     }
   };
 
   const WAVES = {
     1: { slime: 7, bat: 2, stalker: 0, boss: 0 },
     2: { slime: 8, stalker: 5, bat: 3, boss: 0 },
-    3: { slime: 10, stalker: 8, bat: 4, boss: 1 }
+    3: { slime: 10, stalker: 8, bat: 4, boss: 1 },
+    4: { slime: 12, stalker: 10, bat: 6, boss: 0 },
+    5: { slime: 12, stalker: 10, bat: 8, boss: 0, overlord: 1 }
   };
 
   function getWavePlan(day) {
     if (WAVES[day]) {
       return Object.assign({}, WAVES[day]);
     }
-    const extra = Math.max(1, day - 3);
+    const extra = Math.max(1, day - FINAL_DAY);
     return {
       slime: 10 + extra * 3,
       stalker: 8 + extra * 3,
       bat: 6 + extra * 2,
-      boss: 1 + Math.floor(extra / 2)
+      boss: 1,
+      overlord: extra >= 2 ? 1 : 0
     };
   }
 
@@ -423,7 +449,7 @@
     first_build: { id: "first_build", title: "营地雏形", desc: "在安全区内建起第一座防御建筑" },
     night_1: { id: "night_1", title: "第一夜幸存者", desc: "守住第 1 夜的暗夜怪物进攻" },
     fire_workshop: { id: "fire_workshop", title: "火力工坊", desc: "建造自动箭塔或解锁 Lv.2 猎魔连弩" },
-    dawn_watcher: { id: "dawn_watcher", title: "黎明守望者", desc: "守过 3 个漫长黑夜并击败夜魔首领" },
+    dawn_watcher: { id: "dawn_watcher", title: "黎明守望者", desc: "守过 5 个漫长黑夜并击败深渊夜魔领主" },
 
     first_kill: { id: "first_kill", title: "第一滴血", desc: "第一次击倒暗夜怪物" },
     kill_50: { id: "kill_50", title: "夜行猎手", desc: "单局累计击杀 50 只怪物" },
@@ -455,6 +481,7 @@
     BUILD_REACH,
     STATION_RADIUS,
     NPC_TALK_RADIUS,
+    FINAL_DAY,
     BUILDINGS,
     BUILDING_BOTTOM_GAP,
     RECIPES,

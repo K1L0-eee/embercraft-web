@@ -24,6 +24,7 @@
     BUILD_REACH,
     STATION_RADIUS,
     NPC_TALK_RADIUS,
+    FINAL_DAY,
     BUILDINGS,
     BUILDING_BOTTOM_GAP,
     RECIPES,
@@ -1171,6 +1172,7 @@
     for (let i = 0; i < (plan.stalker || 0); i++) queue.push("stalker");
     for (let i = 0; i < (plan.bat || 0); i++) queue.push("bat");
     for (let i = 0; i < (plan.boss || 0); i++) queue.push("boss");
+    for (let i = 0; i < (plan.overlord || 0); i++) queue.push("overlord");
     // Interleave slimes & stalkers deterministically, saving Boss slightly after wave start
     for (let i = queue.length - 1; i > 0; i--) {
       if (queue[i] === "boss") continue;
@@ -1250,7 +1252,7 @@
       diving: 0,
       diveAim: 0,
       meleeImmune: 0,
-      summonTimer: kind === "boss" ? 6 : 0
+      summonTimer: kind === "boss" ? 6 : (kind === "overlord" ? 5 : 0)
     };
     state.enemies.push(e);
     return e;
@@ -1621,7 +1623,7 @@
       if (state.day === 1) {
         unlockAchievement(state, "night_1");
       }
-      if (state.day === 3 && !state.endless) {
+      if (state.day >= FINAL_DAY && !state.endless) {
         unlockAchievement(state, "dawn_watcher");
         state.status = "victory";
         state.events.push({ type: "victory", day: state.day });
@@ -2035,11 +2037,13 @@
       }
 
       // ===== BAL-004：夜魔首领 · 召唤 =====
-      if (e.kind === "boss") {
+      if (e.kind === "boss" || e.kind === "overlord") {
         e.summonTimer = Math.max(0, e.summonTimer - dt);
         if (e.summonTimer <= 0) {
-          e.summonTimer = 10;
-          for (let s = 0; s < 2; s++) {
+          const isLord = e.kind === "overlord";
+          e.summonTimer = isLord ? 8 : 10;
+          const summonCount = isLord ? 3 : 2;
+          for (let s = 0; s < summonCount; s++) {
             const ang = state._rng.range(0, Math.PI * 2);
             const child = createEnemy(state, "slime", e.x + Math.cos(ang) * 30, e.y + Math.sin(ang) * 30);
             state.events.push({ type: "summon", x: child.x, y: child.y });
@@ -2052,7 +2056,15 @@
         if (e.rangedTimer <= 0 && dPlayer <= e.attackRange && dPlayer > 52) {
           e.rangedTimer = e.rangedCd;
           const bossAim = Math.atan2(p.y - e.y, p.x - e.x);
-          fireEnemyProjectile(state, e, bossAim, [-0.24, 0, 0.24]);
+          if (e.ringBarrage) {
+            // 深渊领主：8 发环形弹幕，逼玩家走位
+            const ring = [];
+            for (let k = 0; k < 8; k++) ring.push((k * Math.PI) / 4);
+            fireEnemyProjectile(state, e, bossAim, ring);
+            state.events.push({ type: "ring_barrage", x: e.x, y: e.y });
+          } else {
+            fireEnemyProjectile(state, e, bossAim, [-0.24, 0, 0.24]);
+          }
         }
       }
 
@@ -2108,8 +2120,9 @@
       } else if (dPlayer > 1) {
         const nx = (p.x - e.x) / dPlayer;
         const ny = (p.y - e.y) / dPlayer;
-        e.vx = nx * e.speed * (1 + buffMods.enemySpeedPct);
-        e.vy = ny * e.speed * (1 + buffMods.enemySpeedPct);
+        const rageMul = (e.kind === "overlord" && e.hp < e.maxHp * 0.5) ? 1.3 : 1;
+        e.vx = nx * e.speed * rageMul * (1 + buffMods.enemySpeedPct);
+        e.vy = ny * e.speed * rageMul * (1 + buffMods.enemySpeedPct);
         e.x = Math.max(12, Math.min(state.worldSize - 12, e.x + e.vx * dt));
         e.y = Math.max(12, Math.min(state.worldSize - 12, e.y + e.vy * dt));
       }
