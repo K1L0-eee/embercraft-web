@@ -481,43 +481,99 @@
     }
 
     /** 饥荒式时钟：画在小地图左侧（同一行），三段圆环 + 指针 + 放大的日月图标 */
-    function drawClockIconShape(cx, cy, r, phase) {
+    /* ---------- 像素风圆盘底板（时钟与小地图共用） ---------- */
+    function drawPixelPlate(cx, cy, radius, innerFill) {
+      ctx.save();
+      // 外圈深色描边
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius + 3, 0, Math.PI * 2);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = "#1c1a17";
+      ctx.stroke();
+      // 受光边（左上亮、右下暗），像素金属感
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius + 1, Math.PI * 0.95, Math.PI * 1.75);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#8c97a6";
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius + 1, Math.PI * 1.85, Math.PI * 0.75);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#3a4150";
+      ctx.stroke();
+      // 盘面
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fillStyle = innerFill || "rgba(12, 10, 9, 0.92)";
+      ctx.fill();
+      // 内圈凹槽
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius - 3, 0, Math.PI * 2);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(60, 54, 48, 0.9)";
+      ctx.stroke();
+      ctx.restore();
+    }
+
+
+    function drawClockIconShape(cx, cy, r, phase, outlined) {
+      const outline = outlined ? "#1c1a17" : null;
+      const strokeW = outlined ? 3 : 0;
       if (phase === "day") {
+        if (outline) {
+          ctx.fillStyle = outline;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r * 0.58 + strokeW, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.fillStyle = "#fde047";
         ctx.beginPath();
         ctx.arc(cx, cy, r * 0.58, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "#fde047";
         for (let i = 0; i < 4; i++) {
           const a = (i * Math.PI) / 2 + Math.PI / 4;
-          ctx.fillRect(
-            Math.round(cx + Math.cos(a) * r * 0.82) - 1,
-            Math.round(cy + Math.sin(a) * r * 0.82) - 1,
-            3,
-            3
-          );
+          const rx = Math.round(cx + Math.cos(a) * r * 0.86);
+          const ry = Math.round(cy + Math.sin(a) * r * 0.86);
+          if (outline) {
+            ctx.fillStyle = outline;
+            ctx.fillRect(rx - 3, ry - 3, 7, 7);
+          }
+          ctx.fillStyle = "#fde047";
+          ctx.fillRect(rx - 1, ry - 1, 4, 4);
         }
       } else if (phase === "dusk") {
+        if (outline) {
+          ctx.fillStyle = outline;
+          ctx.beginPath();
+          ctx.arc(cx, cy + 4, r * 0.68, Math.PI, Math.PI * 2);
+          ctx.fill();
+          ctx.fillRect(cx - r * 0.95, cy + 3, r * 1.9, 7);
+        }
         ctx.fillStyle = "#fbbf24";
         ctx.beginPath();
-        ctx.arc(cx, cy + 4, r * 0.66, Math.PI, Math.PI * 2);
+        ctx.arc(cx, cy + 4, r * 0.64, Math.PI, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = "#e07a3a";
-        ctx.fillRect(cx - r * 0.9, cy + 5, r * 1.8, 3);
+        ctx.fillRect(cx - r * 0.86, cy + 6, r * 1.72, 3);
       } else {
+        if (outline) {
+          ctx.fillStyle = outline;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r * 0.62 + strokeW, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.fillStyle = "#e2e8f0";
         ctx.beginPath();
-        ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
+        ctx.arc(cx, cy, r * 0.6, 0, Math.PI * 2);
         ctx.fill();
         ctx.save();
         ctx.globalCompositeOperation = "destination-out";
         ctx.beginPath();
-        ctx.arc(cx + r * 0.36, cy - r * 0.2, r * 0.52, 0, Math.PI * 2);
+        ctx.arc(cx + r * 0.4, cy - r * 0.22, r * 0.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
     }
-
     function drawClock(state) {
       const R = 52;                 // 底盘半径（比小地图略大）
       const radarR = 46;
@@ -532,29 +588,52 @@
       ];
 
       ctx.save();
-      // 底盘
-      ctx.beginPath();
-      ctx.arc(cx, cy, R, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(2, 6, 23, 0.78)";
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.5)";
-      ctx.stroke();
+      drawPixelPlate(cx, cy, R, "rgba(12, 10, 9, 0.92)");
 
       // 三段环
-      const ringMid = R - 9;
+      const ringMid = R - 10;
       for (let i = 0; i < segs.length; i++) {
         const s = segs[i];
         const a0 = ((s.start - 90) * Math.PI) / 180;
         const a1 = ((s.start + s.span - 90) * Math.PI) / 180;
         ctx.beginPath();
         ctx.arc(cx, cy, ringMid, a0, a1);
-        ctx.lineWidth = 13;
-        ctx.strokeStyle = s.phase === state.phase ? s.color : s.dim;
+        const active = s.phase === state.phase;
+        if (active) {
+          ctx.lineWidth = 17;
+          ctx.strokeStyle = s.dim;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(cx, cy, ringMid, a0, a1);
+        }
+        ctx.lineWidth = 12;
+        ctx.strokeStyle = active ? s.color : s.dim;
         ctx.stroke();
+        if (active) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, ringMid - 4, a0, a1);
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = "rgba(255,255,255,0.45)";
+          ctx.stroke();
+        }
       }
 
-      // 指针
+      // 段分隔铆钉（12 点 / 6 点 / 9 点方向）
+      for (let i = 0; i < segs.length; i++) {
+        const a = ((segs[i].start - 90) * Math.PI) / 180;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(a);
+        ctx.fillStyle = "#1c1a17";
+        ctx.fillRect(ringMid - 8, -8, 10, 16);
+        ctx.fillStyle = "#8c97a6";
+        ctx.fillRect(ringMid - 7, -6, 8, 12);
+        ctx.fillStyle = "#3a4150";
+        ctx.fillRect(ringMid - 5, -2, 4, 4);
+        ctx.restore();
+      }
+
+      // 指针：深色描边 + 亮芯 + 橙色箭尖 + 中心轴
       const seg = segs.find((s) => s.phase === state.phase) || segs[0];
       const dur = Math.max(0.001, state.phaseDuration || 1);
       const t = Math.max(0, Math.min(1, 1 - state.phaseTimer / dur));
@@ -562,14 +641,26 @@
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(ang);
+      ctx.fillStyle = "#1c1a17";
+      ctx.fillRect(-4, -4, ringMid - 6, 8);
       ctx.fillStyle = "#f8fafc";
-      ctx.fillRect(0, -2, ringMid - 10, 4);
+      ctx.fillRect(-2, -2, ringMid - 12, 4);
       ctx.fillStyle = "#f97316";
-      ctx.fillRect(ringMid - 16, -3, 8, 6);
+      ctx.fillRect(ringMid - 18, -5, 10, 10);
+      ctx.fillStyle = "#1c1a17";
+      ctx.fillRect(ringMid - 14, -3, 6, 6);
       ctx.restore();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+      ctx.fillStyle = "#1c1a17";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+      ctx.fillStyle = "#8c97a6";
+      ctx.fill();
 
-      // 中心图标（放大）
-      drawClockIconShape(cx, cy - 6, 22, state.phase);
+      // 中心图标（放大，带深色描边模拟像素轮廓）
+      drawClockIconShape(cx, cy - 6, 24, state.phase, true);
 
       // 天数
       ctx.fillStyle = "#f1e7d8";
@@ -601,13 +692,10 @@
       });
 
       ctx.save();
+      drawPixelPlate(mx, my, r, "rgba(8, 12, 22, 0.88)");
+      // 裁剪到盘面（留出外圈边框不被擦掉）
       ctx.beginPath();
-      ctx.arc(mx, my, r, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(2, 6, 23, 0.78)";
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.5)";
-      ctx.stroke();
+      ctx.arc(mx, my, r - 2, 0, Math.PI * 2);
       ctx.clip();
 
       // Safe zone circle
@@ -646,28 +734,37 @@
         ctx.fillRect(np.x - 1, np.y - 1, 2, 2);
       }
 
-      // Campfire dot
+      // Campfire dot（深色描边方块 + 外发光 + 高光芯）
+      ctx.fillStyle = "rgba(249, 115, 22, 0.22)";
+      ctx.beginPath();
+      ctx.arc(cp.x, cp.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#1c1a17";
+      ctx.fillRect(cp.x - 3, cp.y - 3, 6, 6);
       ctx.fillStyle = "#f97316";
       ctx.fillRect(cp.x - 2, cp.y - 2, 4, 4);
+      ctx.fillStyle = "#fde047";
+      ctx.fillRect(cp.x - 1, cp.y - 1, 2, 2);
 
-      // Enemies
+      // Enemies（深色描边方块，Boss 更大）
       for (let i = 0; i < state.enemies.length; i++) {
         const e = state.enemies[i];
         const ep = mapPt(e.x, e.y);
+        const sz = e.isBoss ? 5 : 3;
+        ctx.fillStyle = "#1c1a17";
+        ctx.fillRect(ep.x - sz / 2 - 1, ep.y - sz / 2 - 1, sz + 2, sz + 2);
         ctx.fillStyle = e.isBoss ? "#facc15" : (e.isRanged ? "#c084fc" : "#ef4444");
-        const sz = e.isBoss ? 4 : 2.5;
         ctx.fillRect(ep.x - sz / 2, ep.y - sz / 2, sz, sz);
       }
 
-      // Player
+      // Player：带描边的方块 + 高光芯
       const pp = mapPt(state.player.x, state.player.y);
+      ctx.fillStyle = "#1c1a17";
+      ctx.fillRect(pp.x - 4, pp.y - 4, 8, 8);
       ctx.fillStyle = "#38bdf8";
-      ctx.beginPath();
-      ctx.arc(pp.x, pp.y, 3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      ctx.fillRect(pp.x - 3, pp.y - 3, 6, 6);
+      ctx.fillStyle = "#e0f2fe";
+      ctx.fillRect(pp.x - 1, pp.y - 1, 2, 2);
 
       ctx.restore();
     }
