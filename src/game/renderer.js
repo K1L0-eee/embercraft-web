@@ -532,6 +532,26 @@
       ctx.restore();
     }
 
+    /**
+     * ONE place that maps a building kind to its sprite.
+     * Used by both the placement ghost and the placed-building pass, so adding a
+     * new building can never show the wrong art in only one of the two.
+     */
+    function drawBuildingSprite(kind, x, y) {
+      const pcs = sceneData.prop_cell_size || 64;
+      const cells = sceneData.prop_cells || {};
+      if (kind === "anvil") {
+        // Anvil has no prop sprite yet: icons.png cell 6 (anvil icon), drawn at 40px
+        const sz = 40;
+        ctx.drawImage(imgs["icons.png"], 6 * 16, 0, 16, 16, Math.round(x - sz / 2), Math.round(y - sz + 10), sz, sz);
+        return;
+      }
+      const cell = kind === "workbench"
+        ? cells.workbench
+        : (kind === "wall" ? cells.wall : (kind === "turret" ? cells.turret : cells.brazier));
+      ctx.drawImage(imgs["props.png"], cell * pcs, 0, pcs, pcs, x - pcs / 2, y - 61, pcs, pcs);
+    }
+
     function render(state, uiState, dt) {
       updateCamera(state, dt);
       stepFx(dt);
@@ -594,10 +614,6 @@
         const bx = Math.round(uiState.cursorWorld.x);
         const by = Math.round(uiState.cursorWorld.y);
         const check = Engine.canPlaceBuilding(state, uiState.buildKind, bx, by);
-        const cells = sceneData.prop_cells;
-        const bCell = uiState.buildKind === "workbench"
-          ? cells.workbench
-          : (uiState.buildKind === "wall" ? cells.wall : (uiState.buildKind === "turret" ? cells.turret : cells.brazier));
         const pcs = sceneData.prop_cell_size || 64;
         ctx.save();
         // Hand-reach circle centered on player so the player sees placement range
@@ -610,7 +626,7 @@
         ctx.setLineDash([]);
 
         ctx.globalAlpha = 0.65;
-        ctx.drawImage(imgs["props.png"], bCell * pcs, 0, pcs, pcs, bx - pcs / 2, by - 61, pcs, pcs);
+        drawBuildingSprite(uiState.buildKind, bx, by);
         ctx.globalAlpha = 1;
         ctx.strokeStyle = check.ok ? "#34d399" : "#ef4444";
         ctx.fillStyle = check.ok ? "rgba(16, 185, 129, 0.18)" : "rgba(239, 68, 68, 0.22)";
@@ -674,25 +690,15 @@
         }
       });
 
-      // Buildings (including placed workbenches / anvils)
+      // Buildings (sprite mapping shared with the placement ghost)
       for (let i = 0; i < state.buildings.length; i++) {
         const b = state.buildings[i];
-        const isAnvil = b.kind === "anvil";
-        const cell = b.kind === "workbench"
-          ? cells.workbench
-          : (b.kind === "wall" ? cells.wall : (b.kind === "turret" ? cells.turret : cells.brazier));
         drawables.push({
           y: b.y,
           draw: () => {
             ctx.save();
             if (b.hitFlash > 0) ctx.filter = "brightness(1.9)";
-            if (isAnvil) {
-              // No anvil prop sprite yet: draw icons.png cell 6 (anvil) at a building-ish size
-              const sz = 40;
-              ctx.drawImage(imgs["icons.png"], 6 * 16, 0, 16, 16, Math.round(b.x - sz / 2), Math.round(b.y - sz + 10), sz, sz);
-            } else {
-              ctx.drawImage(propImg, cell * pcs, 0, pcs, pcs, b.x - pcs / 2, b.y - 61, pcs, pcs);
-            }
+            drawBuildingSprite(b.kind, b.x, b.y);
             ctx.restore();
             if (b.hp < b.maxHp) {
               ctx.fillStyle = "rgba(2, 6, 23, 0.8)";
