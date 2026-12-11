@@ -93,8 +93,8 @@
       <small>排序 p.y+9 / b.y+3 · 碰撞不变</small>
     </button>
     <button class="mode-btn" data-mode="3">
-      ③ 身体中线 + 碰撞下移（方案 A2）
-      <small>排序 p.y−14 / b.y+3 · 碰撞圆心 +6、半径 13</small>
+      ③ 身体中线 + 椭圆脚印（方案 A2）
+      <small>排序 p.y−14 / b.y+3 · 碰撞：扁椭圆 ry=4</small>
     </button>
 
     <div class="row">
@@ -109,11 +109,19 @@
       <input type="checkbox" id="debug" checked />
       <label for="debug">显示锚点 / 碰撞圈（D）</label>
     </div>
+    <div class="row" style="display:block;">
+      <label for="footprint" style="font-size:11.5px;color:#cbd5e1;">
+        ③ 脚印厚度 ry：<b id="footprint-val">4</b>px
+      </label>
+      <input type="range" id="footprint" min="0" max="12" step="1" value="4" style="width:100%;accent-color:#f97316;margin-top:4px;" />
+      <div style="font-size:10px;color:#64748b;margin-top:2px;">越小＝能往上走越多；0 时大腿关节正好贴到建筑底边</div>
+    </div>
 
     <div class="legend">
       <span><i style="background:#38bdf8"></i>玩家锚点 + 碰撞圈</span><br />
-      <span><i style="background:#f97316"></i>建筑锚点 + 碰撞圈</span><br />
-      红线 = 玩家身体真实上下边界
+      <span><i style="background:#f97316"></i>建筑锚点 + 碰撞体（③为扁椭圆）</span><br />
+      红线 = 玩家身体真实上下边界　绿线 = 大腿关节<br />
+      ③ 模式下：绿线贴到建筑底部，就再也走不上去
     </div>
 
     <div class="keys">
@@ -165,6 +173,7 @@
     collide: true,
     xray: false,
     debug: true,
+    footprintRy: 4,
     keys: new Set(),
     player: { x: scene.campfire.x, y: scene.campfire.y + 70, facing: "south", walkTime: 0, moving: false },
     buildings: [],
@@ -211,11 +220,16 @@
   }
 
   // ---------------- 碰撞 ----------------
-  // 方案③把碰撞圆下移 6px 并收小 3px，允许玩家上半身与建筑下部重叠
+  // 方案③：建筑碰撞从「圆」改成「扁椭圆脚印」——横向仍按建筑宽度挡人，
+  // 纵向只留很薄的一层，于是玩家从下方接近时可以一直走到「大腿关节贴住建筑底部」。
+  const THIGH_OFFSET = 11; // 大腿关节相对脚点的像素高度（用于调试线与文案）
+
   function buildingCollider(b) {
     const baseR = BUILDING_RADIUS[b.kind] || 14;
-    if (state.mode === 3) return { x: b.x, y: b.y + 6, r: Math.max(9, baseR - 3) };
-    return { x: b.x, y: b.y, r: baseR };
+    if (state.mode === 3) {
+      return { x: b.x, y: b.y + BUILDING_BASE_OFFSET, rx: baseR, ry: state.footprintRy };
+    }
+    return { x: b.x, y: b.y, rx: baseR, ry: baseR };
   }
 
   function resolveCollisions() {
@@ -223,14 +237,17 @@
     for (let pass = 0; pass < 2; pass++) {
       for (let i = 0; i < state.buildings.length; i++) {
         const c = buildingCollider(state.buildings[i]);
+        const ex = c.rx + PLAYER_RADIUS;
+        const ey = c.ry + PLAYER_RADIUS;
         const dx = p.x - c.x;
         const dy = p.y - c.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        const minDist = c.r + PLAYER_RADIUS;
-        if (dist < minDist) {
-          const push = (minDist - dist) + 0.01;
-          p.x += (dx / dist) * push;
-          p.y += (dy / dist) * push;
+        const nx = dx / ex;
+        const ny = dy / ey;
+        const d = Math.hypot(nx, ny);
+        if (d > 0.0001 && d < 1) {
+          // 把点推到椭圆外沿
+          p.x = c.x + (nx / d) * ex;
+          p.y = c.y + (ny / d) * ey;
         }
       }
     }
@@ -364,7 +381,7 @@
   function drawDebug(items) {
     if (!state.debug) return;
     const lw = 1 / ZOOM;
-    // 建筑锚点 + 碰撞圈
+    // 建筑锚点 + 碰撞体
     for (let i = 0; i < state.buildings.length; i++) {
       const b = state.buildings[i];
       const c = buildingCollider(b);
@@ -372,7 +389,11 @@
       ctx.lineWidth = lw;
       ctx.strokeStyle = "rgba(249, 115, 22, 0.75)";
       ctx.beginPath();
-      ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+      if (c.ry === c.rx) {
+        ctx.arc(c.x, c.y, c.rx, 0, Math.PI * 2);
+      } else {
+        ctx.ellipse(c.x, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
+      }
       ctx.stroke();
       ctx.strokeStyle = "#f97316";
       ctx.beginPath();
@@ -402,6 +423,13 @@
     ctx.moveTo(r.x0, r.y0); ctx.lineTo(r.x1, r.y0);
     ctx.moveTo(r.x0, r.y1); ctx.lineTo(r.x1, r.y1);
     ctx.stroke();
+    // 大腿关节线（方案③的碰撞参考点）
+    ctx.strokeStyle = "rgba(74, 222, 128, 0.85)";
+    const thighY = p.y - THIGH_OFFSET;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 12, thighY);
+    ctx.lineTo(p.x + 12, thighY);
+    ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
     void items;
@@ -411,7 +439,7 @@
     const labels = {
       1: "① 当前线上算法（排序 p.y / b.y · 碰撞在脚底 r16）",
       2: "② 对齐视觉底座（排序 p.y+9 / b.y+3 · 碰撞不变）",
-      3: "③ 身体中线 + 碰撞下移（排序 p.y−14 / b.y+3 · 圆心+6 r13）"
+      3: "③ 身体中线 + 椭圆脚印（排序 p.y−14 / b.y+3 · 椭圆 rx16 ry4）"
     };
     ctx.save();
     ctx.fillStyle = "rgba(2, 6, 23, 0.8)";
@@ -490,6 +518,11 @@
     document.getElementById("collide").addEventListener("change", (e) => { state.collide = e.target.checked; });
     document.getElementById("xray").addEventListener("change", (e) => { state.xray = e.target.checked; });
     document.getElementById("debug").addEventListener("change", (e) => { state.debug = e.target.checked; });
+    document.getElementById("footprint").addEventListener("input", (e) => {
+      state.footprintRy = Number(e.target.value);
+      document.getElementById("footprint-val").textContent = String(state.footprintRy);
+      if (state.collide) resolveCollisions();
+    });
 
     window.addEventListener("keydown", (e) => {
       const k = e.key.toLowerCase();
