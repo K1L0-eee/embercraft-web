@@ -479,6 +479,96 @@
     .upg-cost { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
     .upg-side .tile-btn { width: 112px; padding: 6px 4px; font-size: 11.5px; }
 
+    /* Inventory ([B]) */
+    .inv-wrap { display: flex; gap: 14px; align-items: flex-start; }
+
+    .inv-hand { width: 190px; flex-shrink: 0; }
+    .inv-bag { flex: 1; min-width: 0; }
+
+    .inv-col-title {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #fdba74;
+      margin: 0 0 8px;
+      letter-spacing: 0.3px;
+    }
+
+    .inv-grid + .inv-col-title { margin-top: 14px; }
+
+    .inv-slot {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border: 2px solid #334155;
+      border-radius: 12px;
+      background: radial-gradient(circle, #1e293b 0%, #050a14 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px;
+      text-align: center;
+    }
+
+    .inv-slot.filled { border-color: #f59e0b; box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.25); }
+    .inv-slot .slot-name { font-size: 14px; font-weight: 800; color: #f8fafc; }
+    .inv-slot .slot-lv {
+      font-size: 11px;
+      font-weight: 800;
+      color: #0b1220;
+      background: #fbbf24;
+      border-radius: 4px;
+      padding: 1px 6px;
+    }
+    .inv-slot .slot-sub { font-size: 11px; color: #94a3b8; }
+
+    .inv-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+      gap: 8px;
+    }
+
+    .inv-cell {
+      position: relative;
+      border: 2px solid #334155;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #0b1220 0%, #020617 100%);
+      padding: 10px 6px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      font-family: inherit;
+      color: inherit;
+      transition: border-color 0.12s ease, transform 0.1s ease;
+    }
+
+    .inv-cell:hover:not(.locked) { border-color: #64748b; transform: translateY(-1px); }
+    .inv-cell.active { border-color: #f59e0b; box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.28); }
+    .inv-cell.locked { opacity: 0.42; cursor: not-allowed; }
+    .inv-cell .px-sprite { width: 44px; height: 44px; }
+    .inv-cell .cell-name { font-size: 11.5px; font-weight: 800; text-align: center; line-height: 1.2; }
+    .inv-cell .cell-sub { font-size: 10.5px; color: #94a3b8; }
+    .inv-cell .cell-count {
+      position: absolute;
+      top: 4px;
+      right: 6px;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #86efac;
+    }
+
+    .inv-coin { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
+    .inv-coin i {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #fde68a, #d97706 70%);
+      border: 2px solid #92400e;
+      display: block;
+    }
+
     /* Active buff / debuff chips (top-left of the stage) */
     .buff-bar {
       position: absolute;
@@ -815,6 +905,7 @@
             <div><b>[E] 打开背包工作台</b>：造工作台/武器/补给</div>
             <div><b>[1] [2] [3] [4]</b>：近身放置携带设施</div>
             <div><b>滚轮 / [N]</b>：切武器 / 提前入夜</div>
+            <div><b>[B] 物品栏</b>：查看背包 · 切换手持武器</div>
             <div><b>[Q] 靠近铁砧</b>：升级 · 弹药 · 修理</div>
             <div><b>[P] 调试</b>：随机获得一个 buff（开发期，Shift+P 清空）</div>
             <div><b>[~] 作弊控制台</b>：输入代码补材料 / 解锁武器（开发期）</div>
@@ -855,6 +946,39 @@
           </div>
           <div class="station-row" id="craft-stations"></div>
           <div class="craft-grid" id="craft-sections"></div>
+        </div>
+      </div>
+
+      <!-- INVENTORY MODAL ([B]) -->
+      <div class="overlay hidden" id="overlay-inventory">
+        <div class="modal-wide">
+          <div class="modal-head">
+            <h2>
+              <span>🎒 物品栏</span>
+              <span class="modal-subhint">[B / ESC] 关闭 · 点武器切换手持</span>
+            </h2>
+            <div class="hud-group">
+              <div class="hud-pill" title="木材"><span class="px-sprite px-icon" style="background-position: 0% 0%;"></span><span id="inv-wood">0</span></div>
+              <div class="hud-pill" title="石块"><span class="px-sprite px-icon" style="background-position: 16.6667% 0%;"></span><span id="inv-stone">0</span></div>
+              <div class="hud-pill" title="铁矿"><span class="px-sprite px-icon" style="background-position: 33.3333% 0%;"></span><span id="inv-iron">0</span></div>
+              <div class="hud-pill" title="金币">🪙 <span id="inv-gold">0</span></div>
+              <button class="act-btn" id="btn-close-inv">关闭 [ESC]</button>
+            </div>
+          </div>
+          <div class="inv-wrap">
+            <div class="inv-hand">
+              <div class="inv-col-title">手持武器（只能持 1 件）</div>
+              <div class="inv-slot" id="inv-hand-slot"></div>
+            </div>
+            <div class="inv-bag">
+              <div class="inv-col-title">武器（点击切换手持）</div>
+              <div class="inv-grid" id="inv-weapons"></div>
+              <div class="inv-col-title">资源（消耗品 · 不可手持）</div>
+              <div class="inv-grid" id="inv-resources"></div>
+              <div class="inv-col-title">设施道具（点击进入放置）</div>
+              <div class="inv-grid" id="inv-items"></div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -951,6 +1075,7 @@
       </div>
       <div class="bar-section">
         <button class="act-btn craft-highlight" id="btn-open-craft">🎒 [E] 背包工作台</button>
+        <button class="act-btn" id="btn-open-inv">🎒 [B] 物品栏</button>
         <button class="act-btn" data-build="workbench">[1] 工作台 ×0</button>
         <button class="act-btn" data-build="wall">[2] 围墙 ×0</button>
         <button class="act-btn" data-build="turret">[3] 箭塔 ×0</button>

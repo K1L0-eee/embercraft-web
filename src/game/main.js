@@ -24,6 +24,7 @@
     paused: false,
     craftOpen: false,
     anvilOpen: false,
+    invOpen: false,
     craftTab: "build",
     cursorScreen: { x: canvas.width * 0.6, y: canvas.height * 0.5 },
     cursorWorld: { x: 480, y: 480 },
@@ -48,6 +49,7 @@
     ui.paused = false;
     ui.craftOpen = false;
     ui.anvilOpen = false;
+    ui.invOpen = false;
     ui.cheatOpen = false;
     ui.godMode = false;
     ui.queuedAttack = false;
@@ -57,6 +59,7 @@
     document.getElementById("overlay-title").classList.toggle("hidden", Boolean(startPlaying));
     document.getElementById("overlay-craft").classList.add("hidden");
     document.getElementById("overlay-anvil").classList.add("hidden");
+    document.getElementById("overlay-inventory").classList.add("hidden");
     document.getElementById("cheat-console").classList.add("hidden");
     document.getElementById("overlay-pause").classList.add("hidden");
     document.getElementById("overlay-victory").classList.add("hidden");
@@ -97,7 +100,7 @@
       const dt = Math.min((nowMs - lastMs) / 1000, 0.05);
       lastMs = nowMs;
 
-      if (state.status === "playing" && !ui.paused && !ui.craftOpen && !ui.anvilOpen && !ui.cheatOpen) {
+      if (state.status === "playing" && !ui.paused && !ui.craftOpen && !ui.anvilOpen && !ui.cheatOpen && !ui.invOpen) {
         let moveX = 0;
         let moveY = 0;
         if (ui.keys.has("w") || ui.keys.has("arrowup")) moveY -= 1;
@@ -224,6 +227,141 @@
       renderAnvilModal();
     }
     document.getElementById("overlay-anvil").classList.toggle("hidden", !ui.anvilOpen);
+  }
+
+  function setInvOpen(open) {
+    if (!state || state.status !== "playing") return;
+    ui.invOpen = Boolean(open);
+    if (ui.invOpen) {
+      ui.paused = false;
+      ui.craftOpen = false;
+      ui.anvilOpen = false;
+      ui.buildKind = null;
+      clearTransientInputs();
+      document.getElementById("overlay-pause").classList.add("hidden");
+      document.getElementById("overlay-craft").classList.add("hidden");
+      document.getElementById("overlay-anvil").classList.add("hidden");
+      renderInventory();
+    }
+    document.getElementById("overlay-inventory").classList.toggle("hidden", !ui.invOpen);
+  }
+
+  /**
+   * Inventory panel: one held-weapon slot on the left (always exactly one),
+   * bag on the right (weapons / consumable resources / placeable items).
+   */
+  function renderInventory() {
+    if (!state) return;
+    const p = state.player;
+    document.getElementById("inv-wood").textContent = state.inventory.wood;
+    document.getElementById("inv-stone").textContent = state.inventory.stone;
+    document.getElementById("inv-iron").textContent = state.inventory.iron;
+    document.getElementById("inv-gold").textContent = state.inventory.gold || 0;
+
+    // ---- Held slot (never more than one) ----
+    const hand = document.getElementById("inv-hand-slot");
+    const w = p.equipped ? Constants.WEAPONS[p.equipped] : null;
+    if (w) {
+      const lv = Engine.getWeaponLevel(state, w.id);
+      const dmg = Engine.getWeaponDamage(state, w.id);
+      const sub = w.consumeType === "durability"
+        ? `耐久 ${p.durability[w.id] || 0}/${Engine.getMaxDurability(state, w.id)}`
+        : `${w.ammoName} ${p.ammo[w.ammoKey] || 0}`;
+      hand.className = "inv-slot filled";
+      hand.innerHTML = `
+        <span class="px-sprite" style="width:84px;height:84px;background-image:url('${WEAPON_ICONS[w.id] || ""}');background-size:contain;background-position:center;"></span>
+        <span class="slot-name">${w.name}</span>
+        <span class="slot-lv">Lv.${lv} · 伤害 ${dmg}</span>
+        <span class="slot-sub">${sub}</span>
+      `;
+    } else {
+      hand.className = "inv-slot";
+      hand.innerHTML = `
+        <span class="slot-name">空手</span>
+        <span class="slot-sub">伤害 8 · 按 E 打造大刀</span>
+      `;
+    }
+
+    // ---- Weapons in bag ----
+    const wg = document.getElementById("inv-weapons");
+    wg.innerHTML = "";
+    Constants.WEAPON_ORDER.forEach((wid) => {
+      const spec = Constants.WEAPONS[wid];
+      const unlocked = p.unlockedWeapons.indexOf(wid) >= 0;
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = `inv-cell${p.equipped === wid ? " active" : ""}${unlocked ? "" : " locked"}`;
+      cell.title = unlocked ? `${spec.name} Lv.${Engine.getWeaponLevel(state, wid)} · 伤害 ${Engine.getWeaponDamage(state, wid)}` : "尚未解锁";
+      cell.innerHTML = `
+        <span class="px-sprite" style="width:44px;height:44px;background-image:url('${WEAPON_ICONS[wid] || ""}');background-size:contain;background-position:center;"></span>
+        <span class="cell-name">${spec.name}</span>
+        <span class="cell-sub">${unlocked ? `Lv.${Engine.getWeaponLevel(state, wid)} · 伤害 ${Engine.getWeaponDamage(state, wid)}` : "未解锁"}</span>
+      `;
+      if (unlocked) {
+        cell.addEventListener("click", () => {
+          AudioMgr.unlock();
+          Engine.selectWeapon(state, wid);
+          handleEngineEvents(state.events);
+          state.events = [];
+          renderInventory();
+          syncHud();
+        });
+      } else {
+        cell.disabled = true;
+      }
+      wg.appendChild(cell);
+    });
+
+    // ---- Consumable resources (never held) ----
+    const rg = document.getElementById("inv-resources");
+    rg.innerHTML = "";
+    const resList = [
+      { key: "wood", name: "木材", cell: 0 },
+      { key: "stone", name: "石块", cell: 1 },
+      { key: "iron", name: "铁矿", cell: 2 },
+      { key: "gold", name: "金币", coin: true }
+    ];
+    resList.forEach((r) => {
+      const cell = document.createElement("div");
+      cell.className = "inv-cell";
+      cell.style.cursor = "default";
+      const art = r.coin
+        ? `<span class="inv-coin"><i></i></span>`
+        : `<span class="px-sprite" style="width:44px;height:44px;background-image:url('assets/generated/icons.png');background-size:700% 100%;background-position:${spritePos(r.cell, 7)};"></span>`;
+      cell.innerHTML = `${art}
+        <span class="cell-name">${r.name}</span>
+        <span class="cell-count">×${state.inventory[r.key] || 0}</span>`;
+      rg.appendChild(cell);
+    });
+
+    // ---- Placeable items in bag ----
+    const ig = document.getElementById("inv-items");
+    ig.innerHTML = "";
+    ["workbench", "anvil", "wall", "turret", "brazier"].forEach((kind) => {
+      const spec = Constants.BUILDINGS[kind];
+      if (!spec) return;
+      const count = p.items[kind] || 0;
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = `inv-cell${count > 0 ? "" : " locked"}`;
+      cell.innerHTML = `
+        ${count > 0 ? `<span class="cell-count">×${count}</span>` : ""}
+        <div style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;">${renderRecipePreviewHtml(kind)}</div>
+        <span class="cell-name">${spec.name}</span>
+        <span class="cell-sub">${count > 0 ? "点击进入放置" : "背包暂无"}</span>
+      `;
+      if (count > 0) {
+        cell.addEventListener("click", () => {
+          AudioMgr.unlock();
+          setInvOpen(false);
+          ui.buildKind = kind;
+          syncHud();
+        });
+      } else {
+        cell.disabled = true;
+      }
+      ig.appendChild(cell);
+    });
   }
 
   function renderAnvilModal() {
@@ -489,7 +627,7 @@
   }
 
   function toggleBuild(kind) {
-    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen) return;
+    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.invOpen) return;
     AudioMgr.unlock();
     if (ui.buildKind === kind) {
       ui.buildKind = null;
@@ -833,7 +971,7 @@
   canvas.addEventListener("mousedown", (e) => {
     AudioMgr.unlock();
     updateCursor(e);
-    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.cheatOpen) return;
+    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.cheatOpen || ui.invOpen) return;
     if (e.button === 2) {
       ui.buildKind = null;
       return;
@@ -858,7 +996,7 @@
   });
 
   canvas.addEventListener("wheel", (e) => {
-    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.cheatOpen) return;
+    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.cheatOpen || ui.invOpen) return;
     e.preventDefault();
     ui.queuedCycle = e.deltaY > 0 ? 1 : -1;
   }, { passive: false });
@@ -891,6 +1029,8 @@
     if (k === "escape") {
       if (ui.buildKind) {
         ui.buildKind = null;
+      } else if (ui.invOpen) {
+        setInvOpen(false);
       } else if (ui.anvilOpen) {
         setAnvilOpen(false);
       } else if (ui.craftOpen) {
@@ -900,8 +1040,16 @@
       }
       return;
     }
+    if (k === "b" && !ui.paused) {
+      // Inventory (SYS-002): the main weapon-switching entrance
+      if (ui.craftOpen) setCraftOpen(false);
+      if (ui.anvilOpen) setAnvilOpen(false);
+      setInvOpen(!ui.invOpen);
+      return;
+    }
     if (k === "e" && !ui.paused) {
       if (ui.anvilOpen) setAnvilOpen(false);
+      if (ui.invOpen) setInvOpen(false);
       setCraftOpen(!ui.craftOpen);
       return;
     }
@@ -936,7 +1084,7 @@
       renderCraftModal();
       return;
     }
-    if (ui.paused || ui.craftOpen || ui.anvilOpen) return;
+    if (ui.paused || ui.craftOpen || ui.anvilOpen || ui.invOpen) return;
 
     ui.keys.add(k);
     if (k === "1") toggleBuild("workbench");
@@ -1046,6 +1194,11 @@
   });
   document.getElementById("btn-close-craft").addEventListener("click", () => setCraftOpen(false));
   document.getElementById("btn-close-anvil").addEventListener("click", () => setAnvilOpen(false));
+  document.getElementById("btn-open-inv").addEventListener("click", () => {
+    AudioMgr.unlock();
+    setInvOpen(!ui.invOpen);
+  });
+  document.getElementById("btn-close-inv").addEventListener("click", () => setInvOpen(false));
   document.querySelectorAll("[data-craft-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       AudioMgr.unlock();
