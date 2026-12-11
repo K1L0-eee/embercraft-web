@@ -376,6 +376,18 @@
     return out;
   }
 
+  /** 站在史莱姆粘液上 → 移速 ×0.6（取最强的那摊） */
+  function getHazardSlow(state) {
+    const p = state.player;
+    let slow = 1;
+    for (let i = 0; i < state.hazards.length; i++) {
+      const h = state.hazards[i];
+      if (h.kind !== "goo") continue;
+      if (Math.hypot(p.x - h.x, p.y - h.y) <= h.radius) slow = Math.min(slow, 0.6);
+    }
+    return slow;
+  }
+
   function isNextShotFree(state, player) {
     const mods = getBuffMods(state);
     const every = mods.ammoFreeEvery || 0;
@@ -572,6 +584,7 @@
       },
       dialogue: { active: false, id: null, index: 0, lines: [] },
       gacha: { pity: 0, pending: null, nerfs: 0 },
+      hazards: [],
       nightDamageTaken: false,
       stats: {
         kills: 0,
@@ -623,6 +636,10 @@
     unlockAchievement(state, "first_kill");
     if (state.player.equipped === null) unlockAchievement(state, "fist_kill");
     if (enemy.isBoss) unlockAchievement(state, "boss_down");
+    // 史莱姆死亡留一摊减速粘液（3 秒）
+    if (enemy.kind === "slime") {
+      state.hazards.push({ id: "hz_" + state.nextEntityId++, kind: "goo", x: enemy.x, y: enemy.y, radius: 26, ttl: 3, maxTtl: 3 });
+    }
     const spec = ENEMIES[enemy.kind];
     if (!spec) return;
     const min = spec.goldMin || 0;
@@ -1193,13 +1210,9 @@
     return true;
   }
 
-  function spawnEnemy(state, kind) {
+  /** 在指定坐标造一只怪（Boss 召唤 / 波次生成共用） */
+  function createEnemy(state, kind, ex, ey) {
     const spec = ENEMIES[kind] || ENEMIES.slime;
-    const angle = state._rng.range(0, Math.PI * 2);
-    const campR = getCampfireRadius(state);
-    const dist = campR + 30;
-    const ex = Math.max(24, Math.min(state.worldSize - 24, state.campfire.x + Math.cos(angle) * dist));
-    const ey = Math.max(24, Math.min(state.worldSize - 24, state.campfire.y + Math.sin(angle) * dist));
     const e = {
       id: `mob_${state.nextEntityId++}`,
       kind,
@@ -1225,10 +1238,31 @@
       rangedTimer: spec.rangedCd ? spec.rangedCd * 0.7 : 0,
       hitFlash: 0,
       knockVx: 0,
-      knockVy: 0
+      knockVy: 0,
+      // BAL-004 技能字段（按种类初始化，其余保持 0）
+      contactAcc: 0,
+      chargeTimer: kind === "stalker" ? state._rng.range(1.6, 3.0) : 0,
+      chargeWindup: 0,
+      chargeTime: 0,
+      chargeAim: 0,
+      stunned: 0,
+      diveTimer: kind === "bat" ? state._rng.range(2.5, 4.5) : 0,
+      diving: 0,
+      diveAim: 0,
+      meleeImmune: 0,
+      summonTimer: kind === "boss" ? 6 : 0
     };
     state.enemies.push(e);
     return e;
+  }
+
+  function spawnEnemy(state, kind) {
+    const angle = state._rng.range(0, Math.PI * 2);
+    const campR = getCampfireRadius(state);
+    const dist = campR + 30;
+    const ex = Math.max(24, Math.min(state.worldSize - 24, state.campfire.x + Math.cos(angle) * dist));
+    const ey = Math.max(24, Math.min(state.worldSize - 24, state.campfire.y + Math.sin(angle) * dist));
+    return createEnemy(state, kind, ex, ey);
   }
 
   function fireEnemyProjectile(state, enemy, aimAngle, spreadOffsets) {
@@ -1455,6 +1489,7 @@
       for (let i = state.enemies.length - 1; i >= 0; i--) {
         const e = state.enemies[i];
         if (e.hp <= 0) continue;
+        if (e.meleeImmune > 0) continue; // 妖蝠俯冲拉升期间免疫近战
         const dx = e.x - p.x;
         const dy = e.y - p.y;
         const d = Math.hypot(dx, dy);
@@ -1652,6 +1687,12 @@
 
     if (state.fogToastCd > 0) state.fogToastCd = Math.max(0, state.fogToastCd - dt);
     if (state.unarmedHintCd > 0) state.unarmedHintCd = Math.max(0, state.unarmedHintCd - dt);
+
+    // 地面危险区（史莱姆粘液）计时
+    for (let hi = state.hazards.length - 1; hi >= 0; hi--) {
+      state.hazards[hi].ttl -= dt;
+      if (state.hazards[hi].ttl <= 0) state.hazards.splice(hi, 1);
+    }
     if (state.player.hurtTimer > 0) state.player.hurtTimer = Math.max(0, state.player.hurtTimer - dt);
     if (state.player.cooldown > 0) state.player.cooldown = Math.max(0, state.player.cooldown - dt);
 
@@ -1689,8 +1730,9 @@
       const ny = my / mag;
       p.moving = true;
       p.walkTime += dt;
-      p.vx = nx * PLAYER.speed * (1 + buffMods.speedPct);
-      p.vy = ny * PLAYER.speed * (1 + buffMods.speedPct);
+      const hazardSlow = getHazardSlow(state);
+      p.vx = nx * PLAYER.speed * (1 + buffMods.speedPct) * hazardSlow;
+      p.vy = ny * PLAYER.speed * (1 + buffMods.speedPct) * hazardSlow;
       p.facing = resolveStardewFacing(mx, my, p.facing);
       let nextX = p.x + p.vx * dt;
       let nextY = p.y + p.vy * dt;
@@ -1875,6 +1917,15 @@
       if (e.hp <= 0) continue;
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
       if (e.cooldown > 0) e.cooldown = Math.max(0, e.cooldown - dt);
+      if (e.meleeImmune > 0) e.meleeImmune = Math.max(0, e.meleeImmune - dt);
+
+      // 影狼撞墙眩晕：期间完全不动也不攻击
+      if (e.stunned > 0) {
+        e.stunned -= dt;
+        e.vx = 0;
+        e.vy = 0;
+        continue;
+      }
 
       // Apply knockback decay
       if (Math.abs(e.knockVx) > 1 || Math.abs(e.knockVy) > 1) {
@@ -1899,6 +1950,103 @@
       }
 
       const dPlayer = Math.hypot(p.x - e.x, p.y - e.y);
+
+      // ===== BAL-004：影狼 · 蓄力冲锋状态机 =====
+      if (e.kind === "stalker") {
+        if (e.chargeWindup > 0) {
+          e.chargeWindup -= dt;
+          e.vx = 0;
+          e.vy = 0;
+          if (e.chargeWindup <= 0) e.chargeTime = 0.45;
+          continue;
+        }
+        if (e.chargeTime > 0) {
+          e.chargeTime -= dt;
+          const dash = e.speed * 2.5;
+          e.x = Math.max(12, Math.min(state.worldSize - 12, e.x + Math.cos(e.chargeAim) * dash * dt));
+          e.y = Math.max(12, Math.min(state.worldSize - 12, e.y + Math.sin(e.chargeAim) * dash * dt));
+          // 撞到建筑：自伤 10 + 眩晕 1 秒
+          for (let bi = 0; bi < state.buildings.length; bi++) {
+            const b = state.buildings[bi];
+            if (b.hp <= 0) continue;
+            if (Math.hypot(b.x - e.x, b.y - e.y) <= e.radius + b.radius + 2) {
+              e.hp -= 10;
+              e.hitFlash = 0.2;
+              e.chargeTime = 0;
+              e.stunned = 1.0;
+              b.hp -= 6;
+              b.hitFlash = 0.16;
+              state.events.push({ type: "charge_crash", x: e.x, y: e.y });
+              break;
+            }
+          }
+          if (e.chargeTime > 0 && dPlayer <= e.radius + p.radius + 2 && p.hurtTimer <= 0) {
+            p.hurtTimer = PLAYER.hurtInvuln;
+            p.hp = Math.max(0, p.hp - e.damage);
+            if (state.phase === "night") state.nightDamageTaken = true;
+            state.events.push({ type: "player_hurt", damage: e.damage, x: p.x, y: p.y });
+            if (p.hp <= 0) {
+              state.status = "defeat";
+              state.events.push({ type: "defeat", day: state.day });
+              return state;
+            }
+          }
+          if (e.chargeTime <= 0) e.chargeTimer = state._rng.range(2.4, 4.0);
+          continue;
+        }
+        e.chargeTimer = Math.max(0, e.chargeTimer - dt);
+        if (e.chargeTimer <= 0 && dPlayer > 40 && dPlayer < 220) {
+          e.chargeWindup = 0.6;
+          e.chargeAim = Math.atan2(p.y - e.y, p.x - e.x);
+          state.events.push({ type: "charge_windup", x: e.x, y: e.y, angle: e.chargeAim });
+          continue;
+        }
+      }
+
+      // ===== BAL-004：妖蝠 · 俯冲掠击 =====
+      if (e.kind === "bat") {
+        if (e.diving > 0) {
+          e.diving -= dt;
+          const dash = e.speed * 2.2;
+          e.x = Math.max(12, Math.min(state.worldSize - 12, e.x + Math.cos(e.diveAim) * dash * dt));
+          e.y = Math.max(12, Math.min(state.worldSize - 12, e.y + Math.sin(e.diveAim) * dash * dt));
+          if (dPlayer <= e.radius + p.radius + 4 && p.hurtTimer <= 0) {
+            p.hurtTimer = PLAYER.hurtInvuln;
+            p.hp = Math.max(0, p.hp - 6);
+            if (state.phase === "night") state.nightDamageTaken = true;
+            state.events.push({ type: "player_hurt", damage: 6, x: p.x, y: p.y });
+            if (p.hp <= 0) {
+              state.status = "defeat";
+              state.events.push({ type: "defeat", day: state.day });
+              return state;
+            }
+          }
+          if (e.diving <= 0) e.meleeImmune = 0.8;
+          continue;
+        }
+        e.diveTimer = Math.max(0, e.diveTimer - dt);
+        if (e.diveTimer <= 0 && dPlayer <= 170 && dPlayer > 20) {
+          e.diving = 0.5;
+          e.diveAim = Math.atan2(p.y - e.y, p.x - e.x);
+          e.diveTimer = 6;
+          state.events.push({ type: "bat_dive", x: e.x, y: e.y });
+          continue;
+        }
+      }
+
+      // ===== BAL-004：夜魔首领 · 召唤 =====
+      if (e.kind === "boss") {
+        e.summonTimer = Math.max(0, e.summonTimer - dt);
+        if (e.summonTimer <= 0) {
+          e.summonTimer = 10;
+          for (let s = 0; s < 2; s++) {
+            const ang = state._rng.range(0, Math.PI * 2);
+            const child = createEnemy(state, "slime", e.x + Math.cos(ang) * 30, e.y + Math.sin(ang) * 30);
+            state.events.push({ type: "summon", x: child.x, y: child.y });
+          }
+        }
+      }
+
       if (e.isBoss && e.rangedCd > 0) {
         if (e.rangedTimer > 0) e.rangedTimer = Math.max(0, e.rangedTimer - dt);
         if (e.rangedTimer <= 0 && dPlayer <= e.attackRange && dPlayer > 52) {
@@ -1931,7 +2079,21 @@
       } else if (dPlayer <= e.radius + p.radius + 6) {
         e.vx = 0;
         e.vy = 0;
-        if (e.cooldown <= 0 && p.hurtTimer <= 0) {
+        if (e.kind === "slime") {
+          // ===== BAL-004：史莱姆 · 贴身持续扣血（6/秒，不等抬手）=====
+          e.contactAcc += dt;
+          if (e.contactAcc >= 0.5) {
+            e.contactAcc -= 0.5;
+            p.hp = Math.max(0, p.hp - 3);
+            if (state.phase === "night") state.nightDamageTaken = true;
+            state.events.push({ type: "player_hurt", damage: 3, x: p.x, y: p.y });
+            if (p.hp <= 0) {
+              state.status = "defeat";
+              state.events.push({ type: "defeat", day: state.day });
+              return state;
+            }
+          }
+        } else if (e.cooldown <= 0 && p.hurtTimer <= 0) {
           e.cooldown = e.attackCd;
           p.hurtTimer = PLAYER.hurtInvuln;
           p.hp = Math.max(0, p.hp - e.damage);

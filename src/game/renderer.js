@@ -539,6 +539,27 @@
       ctx.restore();
     }
 
+    /** 史莱姆死亡留下的减速粘液（地面贴花） */
+    function drawHazards(state) {
+      const hazards = state.hazards || [];
+      for (let i = 0; i < hazards.length; i++) {
+        const h = hazards[i];
+        if (h.kind !== "goo") continue;
+        const k = Math.max(0, Math.min(1, h.ttl / (h.maxTtl || 3)));
+        ctx.save();
+        ctx.globalAlpha = 0.28 + 0.3 * k;
+        ctx.fillStyle = "#4ade80";
+        ctx.beginPath();
+        ctx.ellipse(h.x, h.y + 2, h.radius, h.radius * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.55 * k;
+        ctx.strokeStyle = "#86efac";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     function roundRectPath(c, x, y, w, h, r) {
       c.beginPath();
       c.moveTo(x + r, y);
@@ -810,6 +831,19 @@
         drawables.push({
           y: e.y + SORT_BASE_OFFSET,
           draw: () => {
+            // 影狼蓄力：地面红色预警线（起手 0.6 秒内可见）
+            if (e.chargeWindup > 0) {
+              ctx.save();
+              ctx.strokeStyle = "rgba(248, 113, 113, 0.85)";
+              ctx.lineWidth = 2;
+              ctx.setLineDash([5, 4]);
+              ctx.beginPath();
+              ctx.moveTo(e.x, e.y - 4);
+              ctx.lineTo(e.x + Math.cos(e.chargeAim) * 120, e.y - 4 + Math.sin(e.chargeAim) * 120);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.restore();
+            }
             ctx.save();
             ctx.fillStyle = "rgba(2, 6, 23, 0.45)";
             ctx.beginPath();
@@ -886,6 +920,9 @@
         y: state.player.y + SORT_FEET_OFFSET,
         draw: () => drawHeroAndWeapon(state)
       });
+
+      // 地面危险区（史莱姆粘液）——画在实体之前，作为地面贴花
+      drawHazards(state);
 
       drawables.sort((a, b) => a.y - b.y);
       for (let i = 0; i < drawables.length; i++) {
