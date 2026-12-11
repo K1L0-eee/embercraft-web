@@ -1332,11 +1332,11 @@
     else setCraftOpen(true);
   }
 
-  /** 左半屏：手指任意位置按下就成为移动摇杆圆心（横屏整片左手区都能走） */
-  function bindMoveZone() {
-    const zone = document.getElementById("move-zone");
-    const stick = document.getElementById("stick-move");
-    const knob = document.getElementById("stick-move-knob");
+  /** 半屏浮动摇杆：手指任意位置按下就成为圆心（左半屏=移动，右半屏=瞄准开火） */
+  function bindFloatZone(zoneId, stickId, knobId, which) {
+    const zone = document.getElementById(zoneId);
+    const stick = document.getElementById(stickId);
+    const knob = document.getElementById(knobId);
     if (!zone || !stick || !knob) return;
     const MAX = 56;
     const DEAD = 12;
@@ -1357,14 +1357,16 @@
       const norm = len < DEAD ? 0 : Math.min(1, len / MAX);
       const nx = len > 0.0001 ? local.x / len : 0;
       const ny = len > 0.0001 ? local.y / len : 0;
-      ui.touchMove = { x: nx * norm, y: ny * norm };
+      if (which === "move") ui.touchMove = { x: nx * norm, y: ny * norm };
+      else ui.touchAim = { x: nx * norm, y: ny * norm };
       knob.style.transform = `translate(${local.x}px, ${local.y}px)`;
     }
 
     function end() {
       pid = null;
       base = null;
-      ui.touchMove = { x: 0, y: 0 };
+      if (which === "move") ui.touchMove = { x: 0, y: 0 };
+      else ui.touchAim = { x: 0, y: 0 };
       knob.style.transform = "translate(0px, 0px)";
       stick.style.left = "";
       stick.style.top = "";
@@ -1461,7 +1463,8 @@
 
   bindStick("stick-move", "stick-move-knob", "move");
   bindStick("stick-aim", "stick-aim-knob", "aim");
-  bindMoveZone();
+  bindFloatZone("move-zone", "stick-move", "stick-move-knob", "move");
+  bindFloatZone("aim-zone", "stick-aim", "stick-aim-knob", "aim");
 
   document.querySelectorAll("[data-tbtn]").forEach((btn) => {
     // 用 pointerdown 而不是 click：左手摇杆按住时，多指触控下 click 会被浏览器吞掉
@@ -1480,9 +1483,6 @@
         if (state && state.status === "playing" && !ui.paused && state.phase !== "night") {
           ui.queuedSkipNight = true;
         }
-      } else if (action === "fullscreen") {
-        AudioMgr.unlock();
-        toggleFullscreen();
       } else if (action === "pause") {
         setPaused(!ui.paused);
       }

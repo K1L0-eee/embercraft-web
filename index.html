@@ -845,6 +845,7 @@
     }
 
     body.touch-mode .touch-zone { pointer-events: auto; }
+    .touch-zone.right { left: auto; right: 0; }
 
     /* ===== 触屏模式：所有面板紧凑化，尽量一屏放下（横屏手机） ===== */
     body.touch-mode .modal-wide { padding: 8px 10px; max-height: calc(100vh - 10px); }
@@ -1278,13 +1279,13 @@
 
       <!-- LEFT HALF = FLOATING MOVE STICK (touch mode only) -->
       <div class="touch-zone" id="move-zone"></div>
+      <div class="touch-zone right" id="aim-zone"></div>
 
       <!-- TOUCH CONTROLS (visible only in mobile mode) -->
       <div class="touch-ui hidden" id="touch-ui">
         <div class="stick" id="stick-move"><div class="stick-knob" id="stick-move-knob"></div></div>
         <div class="stick right" id="stick-aim"><div class="stick-knob" id="stick-aim-knob"></div></div>
         <div class="touch-buttons">
-          <button class="tbtn" type="button" data-tbtn="fullscreen" title="全屏并横屏">全屏</button>
           <button class="tbtn" type="button" id="tbtn-interact" data-tbtn="interact" title="交互">工作台</button>
           <button class="tbtn" type="button" data-tbtn="bag" title="背包">背包</button>
           <button class="tbtn" type="button" data-tbtn="weapon" title="切换武器">武器</button>
