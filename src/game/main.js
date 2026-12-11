@@ -37,7 +37,9 @@
     toastQueue: [],
     toastActive: null,
     toastTimer: 0,
-    anvilHintCd: 0
+    anvilHintCd: 0,
+    cheatOpen: false,
+    godMode: false
   };
 
   function newRun(startPlaying) {
@@ -46,6 +48,8 @@
     ui.paused = false;
     ui.craftOpen = false;
     ui.anvilOpen = false;
+    ui.cheatOpen = false;
+    ui.godMode = false;
     ui.queuedAttack = false;
     ui.queuedBuild = null;
     ui.mouseDown = false;
@@ -53,6 +57,7 @@
     document.getElementById("overlay-title").classList.toggle("hidden", Boolean(startPlaying));
     document.getElementById("overlay-craft").classList.add("hidden");
     document.getElementById("overlay-anvil").classList.add("hidden");
+    document.getElementById("cheat-console").classList.add("hidden");
     document.getElementById("overlay-pause").classList.add("hidden");
     document.getElementById("overlay-victory").classList.add("hidden");
     document.getElementById("overlay-defeat").classList.add("hidden");
@@ -92,7 +97,7 @@
       const dt = Math.min((nowMs - lastMs) / 1000, 0.05);
       lastMs = nowMs;
 
-      if (state.status === "playing" && !ui.paused && !ui.craftOpen && !ui.anvilOpen) {
+      if (state.status === "playing" && !ui.paused && !ui.craftOpen && !ui.anvilOpen && !ui.cheatOpen) {
         let moveX = 0;
         let moveY = 0;
         if (ui.keys.has("w") || ui.keys.has("arrowup")) moveY -= 1;
@@ -122,6 +127,7 @@
         ui.queuedSkipNight = false;
 
         Engine.step(state, input, dt);
+        if (ui.godMode && state.player.hp < state.player.maxHp) state.player.hp = state.player.maxHp;
 
         if (ui.buildKind && (state.player.items[ui.buildKind] || 0) <= 0) {
           ui.buildKind = null;
@@ -565,6 +571,167 @@
     });
   }
 
+  /* ==================== DEV CHEAT CONSOLE (~) ==================== */
+
+  const CHEAT_HELP = [
+    "help / ?              显示本帮助",
+    "mats [n]              木材 · 石块 · 铁矿 各 +n（默认 9999）",
+    "gold [n]              金币 +n（默认 9999）",
+    "wood|stone|iron [n]   单项材料 +n",
+    "weapon <blade|crossbow|cannon>   解锁并装备（附赠弹药）",
+    "buff <id>             施加一个 buff / debuff",
+    "buffs                 列出全部 buff id",
+    "clear                 清空 buff",
+    "heal                  回满生命",
+    "kill                  清空当夜所有怪物",
+    "night                 立刻跳到黑夜",
+    "god                   无敌开 / 关",
+    "close                 关闭控制台"
+  ];
+
+  function cheatLog(text, cls) {
+    const el = document.getElementById("cheat-log");
+    if (!el) return;
+    const line = document.createElement("div");
+    if (cls) line.className = cls;
+    line.textContent = text;
+    el.appendChild(line);
+    while (el.children.length > 10) el.removeChild(el.firstChild);
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function setCheatOpen(open) {
+    if (!state) return;
+    ui.cheatOpen = Boolean(open);
+    const el = document.getElementById("cheat-console");
+    const input = document.getElementById("cheat-input");
+    el.classList.toggle("hidden", !ui.cheatOpen);
+    if (ui.cheatOpen) {
+      ui.paused = false;
+      ui.craftOpen = false;
+      ui.anvilOpen = false;
+      ui.buildKind = null;
+      clearTransientInputs();
+      document.getElementById("overlay-craft").classList.add("hidden");
+      document.getElementById("overlay-anvil").classList.add("hidden");
+      document.getElementById("overlay-pause").classList.add("hidden");
+      cheatLog("输入 help 查看指令", "cc-dim");
+      input.value = "";
+      input.focus();
+    } else {
+      input.blur();
+    }
+  }
+
+  function cheatWeapon(rawId) {
+    const alias = {
+      blade: "broad_blade",
+      broad: "broad_blade",
+      broad_blade: "broad_blade",
+      crossbow: "crossbow",
+      bow: "crossbow",
+      cannon: "sun_cannon",
+      sun_cannon: "sun_cannon"
+    };
+    const w = Constants.WEAPONS[alias[rawId] || rawId];
+    if (!w || w.id === "unarmed") return "没有这把武器：blade / crossbow / cannon";
+    if (state.player.unlockedWeapons.indexOf(w.id) === -1) state.player.unlockedWeapons.push(w.id);
+    if (w.consumeType === "durability") state.player.durability[w.id] = w.maxDurability;
+    if (w.consumeType === "ammo") state.player.ammo[w.ammoKey] = (state.player.ammo[w.ammoKey] || 0) + (w.unlockAmmo || 16);
+    Engine.selectWeapon(state, w.id);
+    return `已解锁并装备 ${w.name}`;
+  }
+
+  function runCheatCommand(raw) {
+    const text = String(raw || "").trim();
+    if (!text) return;
+    cheatLog("> " + text, "cc-dim");
+    const parts = text.split(/\s+/);
+    const cmd = parts[0].toLowerCase();
+    const arg = parts[1];
+    const amount = (() => {
+      const v = Number(arg);
+      return Number.isFinite(v) && v > 0 ? Math.floor(v) : 9999;
+    })();
+
+    let msg = "";
+    let err = false;
+
+    if (cmd === "help" || cmd === "?" || cmd === "帮助") {
+      CHEAT_HELP.forEach((line) => cheatLog(line, "cc-dim"));
+    } else if (cmd === "mats" || cmd === "材料" || cmd === "资源") {
+      ["wood", "stone", "iron"].forEach((k) => { state.inventory[k] = (state.inventory[k] || 0) + amount; });
+      msg = `木材 / 石块 / 铁矿 各 +${amount}`;
+    } else if (cmd === "gold" || cmd === "金币") {
+      state.inventory.gold = (state.inventory.gold || 0) + amount;
+      msg = `金币 +${amount}`;
+    } else if (cmd === "wood" || cmd === "木") {
+      state.inventory.wood = (state.inventory.wood || 0) + amount;
+      msg = `木材 +${amount}`;
+    } else if (cmd === "stone" || cmd === "石") {
+      state.inventory.stone = (state.inventory.stone || 0) + amount;
+      msg = `石块 +${amount}`;
+    } else if (cmd === "iron" || cmd === "铁") {
+      state.inventory.iron = (state.inventory.iron || 0) + amount;
+      msg = `铁矿 +${amount}`;
+    } else if (cmd === "weapon" || cmd === "武器") {
+      msg = cheatWeapon(arg || "");
+    } else if (cmd === "buff") {
+      const def = arg ? Constants.BUFFS[arg] : null;
+      if (!def) {
+        msg = "用法：buff <id>（可用 id 见 buffs）";
+        err = true;
+      } else {
+        Engine.addBuff(state, arg);
+        msg = `获得「${def.name}」`;
+      }
+    } else if (cmd === "buffs") {
+      cheatLog(Object.keys(Constants.BUFFS)
+        .map((id) => `${id}（${Constants.BUFFS[id].name}·${Constants.BUFFS[id].kind === "nerf" ? "减益" : "增益"}）`)
+        .join("、"), "cc-dim");
+    } else if (cmd === "clear") {
+      Engine.clearBuffs(state);
+      msg = "已清空全部 buff / debuff";
+    } else if (cmd === "heal" || cmd === "回血") {
+      state.player.hp = state.player.maxHp;
+      msg = "生命已回满";
+    } else if (cmd === "kill" || cmd === "清怪") {
+      const n = state.enemies.length + state.waveQueue.length;
+      state.enemies.length = 0;
+      state.waveQueue.length = 0;
+      msg = `已清空 ${n} 只怪物`;
+    } else if (cmd === "night" || cmd === "入夜") {
+      Engine.skipToNight(state);
+      msg = "已跳到黑夜";
+    } else if (cmd === "god" || cmd === "无敌") {
+      ui.godMode = !ui.godMode;
+      msg = ui.godMode ? "无敌已开启" : "无敌已关闭";
+    } else if (cmd === "close" || cmd === "exit" || cmd === "关闭") {
+      setCheatOpen(false);
+      return;
+    } else {
+      msg = `未知指令：${cmd}（输入 help 查看）`;
+      err = true;
+    }
+
+    if (msg) cheatLog(msg, err ? "cc-err" : "cc-ok");
+    handleEngineEvents(state.events);
+    state.events = [];
+    syncHud();
+  }
+
+  document.getElementById("cheat-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const input = e.target;
+      runCheatCommand(input.value);
+      input.value = "";
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      setCheatOpen(false);
+    }
+  });
+
   /* ==================== INPUT LISTENERS ==================== */
 
   function updateCursor(e) {
@@ -581,7 +748,7 @@
   canvas.addEventListener("mousedown", (e) => {
     AudioMgr.unlock();
     updateCursor(e);
-    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen) return;
+    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.cheatOpen) return;
     if (e.button === 2) {
       ui.buildKind = null;
       return;
@@ -606,13 +773,24 @@
   });
 
   canvas.addEventListener("wheel", (e) => {
-    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen) return;
+    if (!state || state.status !== "playing" || ui.paused || ui.craftOpen || ui.anvilOpen || ui.cheatOpen) return;
     e.preventDefault();
     ui.queuedCycle = e.deltaY > 0 ? 1 : -1;
   }, { passive: false });
 
   window.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
+    if (ui.cheatOpen) {
+      if (k === "escape") setCheatOpen(false);
+      return;
+    }
+    if (k === "`" || k === "~") {
+      if (state && state.status === "playing") {
+        e.preventDefault();
+        setCheatOpen(true);
+      }
+      return;
+    }
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) {
       e.preventDefault();
     }

@@ -415,6 +415,61 @@
     .buff-chip.nerf { border-color: #ef4444; color: #fca5a5; }
     .buff-chip .st { color: #fde047; }
 
+    /* DEV cheat console (~) */
+    .cheat-console {
+      position: absolute;
+      left: 50%;
+      bottom: 12px;
+      transform: translateX(-50%);
+      width: min(660px, 94%);
+      z-index: 25;
+      background: rgba(2, 6, 23, 0.95);
+      border: 2px solid #22d3ee;
+      border-radius: 10px;
+      padding: 8px 10px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(34, 211, 238, 0.25);
+      font-family: Consolas, "Courier New", monospace;
+      text-align: left;
+    }
+
+    .cheat-console.hidden { display: none; }
+
+    .cc-log {
+      max-height: 92px;
+      overflow-y: auto;
+      font-size: 11px;
+      line-height: 1.55;
+      color: #a5f3fc;
+      white-space: pre-wrap;
+    }
+
+    .cc-ok { color: #86efac; }
+    .cc-err { color: #fca5a5; }
+    .cc-dim { color: #64748b; }
+
+    .cc-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid #164e63;
+    }
+
+    .cc-prompt { color: #22d3ee; font-weight: 800; font-size: 13px; }
+
+    .cc-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #f0fdff;
+      font-family: inherit;
+      font-size: 12.5px;
+    }
+
+    .cc-input::placeholder { color: #475569; }
+
     .craft-tabs {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -624,6 +679,16 @@
       <!-- ACTIVE BUFFS (top-left) -->
       <div class="buff-bar" id="hud-buffs"></div>
 
+      <!-- DEV CHEAT CONSOLE (~) -->
+      <div class="cheat-console hidden" id="cheat-console">
+        <div class="cc-log" id="cheat-log"></div>
+        <div class="cc-row">
+          <span class="cc-prompt">~</span>
+          <input class="cc-input" id="cheat-input" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="输入 help 查看指令 · Enter 执行 · ESC 关闭" />
+        </div>
+      </div>
+
       <!-- WEAPON STATUS CORNER (bottom-right · pointer-events: none) -->
       <div class="weapon-corner hidden" id="hud-weapon-corner">
         <div class="wc-icon px-sprite" id="wc-icon"></div>
@@ -646,6 +711,7 @@
             <div><b>滚轮 / [N]</b>：切武器 / 提前入夜</div>
             <div><b>[Q] 靠近铁砧</b>：升级 · 弹药 · 修理</div>
             <div><b>[P] 调试</b>：随机获得一个 buff（开发期，Shift+P 清空）</div>
+            <div><b>[~] 作弊控制台</b>：输入代码补材料 / 解锁武器（开发期）</div>
             <div><b>ESC</b>：取消放置 / 暂停与选项</div>
           </div>
           <button class="btn-primary" id="btn-start">开始守夜（按 Enter）</button>
