@@ -3,15 +3,13 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>2.5D 遮挡沙盒 · 《夜火工坊 EmberCraft》</title>
+<title>2.5D 遮挡与碰撞沙盒 · 《夜火工坊 EmberCraft》</title>
 <style>
   :root {
     --bg: #050814;
-    --panel: #0f172a;
     --border: #334155;
     --text: #f8fafc;
     --muted: #94a3b8;
-    --accent: #f97316;
   }
   * { box-sizing: border-box; }
   body {
@@ -36,13 +34,9 @@
     box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
     background: #020617;
   }
-  canvas#depth-canvas {
-    display: block;
-    image-rendering: pixelated;
-    image-rendering: crisp-edges;
-  }
+  canvas#depth-canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
   .side {
-    width: 268px;
+    width: 272px;
     background: linear-gradient(180deg, #131c31 0%, #0b1220 100%);
     border: 2px solid #475569;
     border-radius: 12px;
@@ -72,58 +66,63 @@
     background: linear-gradient(180deg, #ea580c, #c2410c);
     color: #fff;
   }
-  .mode-btn small { display: block; font-weight: 600; opacity: 0.8; font-size: 10.5px; margin-top: 2px; }
-  .row { display: flex; align-items: center; gap: 7px; margin: 10px 0; font-size: 12px; color: #cbd5e1; }
+  .mode-btn small { display: block; font-weight: 600; opacity: 0.82; font-size: 10.5px; margin-top: 2px; }
+  .row { display: flex; align-items: center; gap: 7px; margin: 9px 0; font-size: 12px; color: #cbd5e1; }
   .row input { accent-color: #f97316; width: 15px; height: 15px; }
-  .keys { margin-top: 12px; font-size: 11px; color: var(--muted); border-top: 1px solid #1e293b; padding-top: 10px; }
+  .keys { margin-top: 11px; font-size: 11px; color: var(--muted); border-top: 1px solid #1e293b; padding-top: 10px; }
   .keys b { color: #fdba74; }
-  .legend { margin-top: 10px; font-size: 10.5px; color: var(--muted); }
+  .legend { margin-top: 9px; font-size: 10.5px; color: var(--muted); line-height: 1.7; }
   .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; }
 </style>
 </head>
 <body>
   <div class="stage">
-    <canvas id="depth-canvas" width="900" height="560"></canvas>
+    <canvas id="depth-canvas" width="1024" height="600"></canvas>
   </div>
 
   <div class="side">
-    <h1>2.5D 遮挡沙盒</h1>
-    <div class="sub">只改绘制排序，不动任何判定 · WASD 走动对比</div>
+    <h1>2.5D 遮挡 + 碰撞沙盒</h1>
+    <div class="sub">同一张地形 / 同一个篝火 / 同样的 2× 缩放 · WASD 走动</div>
 
     <button class="mode-btn active" data-mode="1">
       ① 当前线上算法
-      <small>玩家用 p.y（脚踝）· 建筑用 b.y</small>
+      <small>排序 p.y / b.y · 碰撞在脚底半径 16</small>
     </button>
     <button class="mode-btn" data-mode="2">
       ② 对齐视觉底座（方案 A）
-      <small>玩家 p.y+9 · 建筑 b.y+3</small>
+      <small>排序 p.y+9 / b.y+3 · 碰撞不变</small>
     </button>
     <button class="mode-btn" data-mode="3">
-      ③ 身体中线（方案 A2）
-      <small>玩家 p.y−14 · 建筑 b.y+3</small>
+      ③ 身体中线 + 碰撞下移（方案 A2）
+      <small>排序 p.y−14 / b.y+3 · 碰撞圆心 +6、半径 13</small>
     </button>
 
     <div class="row">
+      <input type="checkbox" id="collide" checked />
+      <label for="collide">开启碰撞（按 K 切换）</label>
+    </div>
+    <div class="row">
       <input type="checkbox" id="xray" />
-      <label for="xray">被完全挡住时画剪影（方案 C）</label>
+      <label for="xray">完全被挡时画剪影（C）</label>
     </div>
     <div class="row">
       <input type="checkbox" id="debug" checked />
-      <label for="debug">显示排序锚点</label>
+      <label for="debug">显示锚点 / 碰撞圈（D）</label>
     </div>
 
     <div class="legend">
-      <span><i style="background:#38bdf8"></i>玩家锚点</span>
-      <span><i style="background:#f97316"></i>建筑锚点</span>
+      <span><i style="background:#38bdf8"></i>玩家锚点 + 碰撞圈</span><br />
+      <span><i style="background:#f97316"></i>建筑锚点 + 碰撞圈</span><br />
+      红线 = 玩家身体真实上下边界
     </div>
 
     <div class="keys">
-      <b>WASD</b> 移动　<b>1 / 2 / 3</b> 切换方案<br />
-      <b>C</b> 剪影开关　<b>D</b> 锚点显示<br />
-      红线 = 身体实际上下边界
+      <b>WASD</b> 移动　<b>1 / 2 / 3</b> 切方案<br />
+      <b>K</b> 碰撞　<b>C</b> 剪影　<b>D</b> 调试线
     </div>
   </div>
 
+<script src="assets/generated/compiled_data.js"></script>
 <script>
 (function () {
   "use strict";
@@ -132,59 +131,75 @@
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = false;
 
-  const W = canvas.width;
-  const H = canvas.height;
-
-  // ---- 与游戏一致的常量 ----
+  // ---- 与游戏完全一致的参数 ----
+  const ZOOM = 2;
   const HERO_SCALE = 0.75;
   const FRAME_W = 68;
   const FRAME_H = 68;
-  const PLAYER_FEET_OFFSET = 9;   // 视觉脚底相对 p.y（世界像素）
-  const BUILDING_BASE_OFFSET = 3; // 视觉底座相对 b.y
-  const BUILDING_DRAW_TOP = 61;   // 绘制时向上偏移
-  const PROP_CELL = 64;
-  const PROP_TOTAL = 16;
+  const PLAYER_RADIUS = 11;
+  const PLAYER_FEET_OFFSET = 9;
+  const BUILDING_BASE_OFFSET = 3;
+  const BUILDING_DRAW_TOP = 61;
 
-  const CELL = { tree: 8, stone: 9, rich: 10, workbench: 11, wall: 12, turret: 13, brazier: 14, anvil: 15 };
+  const ASSETS = window.EMBERCRAFT_ASSETS || {};
+  const scene = ASSETS.scene || null;
+  if (!scene) {
+    document.body.innerHTML = "<div style='padding:20px;color:#fca5a5'>compiled_data.js 没加载成功，先跑一次 python tools/build_assets.py</div>";
+    return;
+  }
+
+  const WORLD = scene.world_size || 960;
+  const TS = scene.tile_size || 16;
+  const PCS = scene.prop_cell_size || 64;
+  const PROP_TOTAL = 16;
+  const CELLS = scene.prop_cells || {};
+  const cfAnim = scene.campfire_anim || { start_cell: 0, frames: 8, fps: 10 };
+
+  // 建筑碰撞半径与游戏保持一致（BUILDINGS.*.radius）
+  const BUILDING_RADIUS = { workbench: 16, anvil: 16, wall: 15, turret: 15, brazier: 13 };
+  // 道具格（不可穿过，但不参与碰撞判定，和游戏一致）
+  const NODE_KINDS = { pine_tree: 8, stone_ore: 9, rich_ore: 10 };
 
   const state = {
     mode: 1,
+    collide: true,
     xray: false,
     debug: true,
     keys: new Set(),
-    player: { x: 430, y: 400, facing: "south", walkTime: 0, moving: false },
-    buildings: [
-      { kind: "workbench", x: 250, y: 250 },
-      { kind: "anvil", x: 430, y: 240 },
-      { kind: "turret", x: 610, y: 250 },
-      { kind: "wall", x: 180, y: 400 },
-      { kind: "wall", x: 300, y: 420 },
-      { kind: "brazier", x: 700, y: 400 },
-      { kind: "tree", x: 545, y: 150 },
-      { kind: "stone", x: 130, y: 520 },
-      { kind: "rich", x: 760, y: 200 }
-    ]
+    player: { x: scene.campfire.x, y: scene.campfire.y + 70, facing: "south", walkTime: 0, moving: false },
+    buildings: [],
+    nodes: []
   };
 
+  // 布置一组建筑与道具：都在篝火附近，方便走两步就对比
+  const cf = scene.campfire;
+  state.buildings = [
+    { kind: "workbench", x: cf.x - 150, y: cf.y - 120 },
+    { kind: "anvil", x: cf.x - 20, y: cf.y - 140 },
+    { kind: "turret", x: cf.x + 120, y: cf.y - 120 },
+    { kind: "wall", x: cf.x - 110, y: cf.y + 10 },
+    { kind: "wall", x: cf.x + 40, y: cf.y + 30 },
+    { kind: "brazier", x: cf.x + 150, y: cf.y + 40 }
+  ];
+  state.nodes = [
+    { kind: "pine_tree", x: cf.x - 210, y: cf.y - 20 },
+    { kind: "stone_ore", x: cf.x + 205, y: cf.y - 60 },
+    { kind: "pine_tree", x: cf.x + 170, y: cf.y + 130 }
+  ];
+
   const imgs = {};
-  const files = ["props.png", "hero_spritesheet.png"];
+  const files = ["tileset.png", "props.png", "hero_spritesheet.png"];
   let loaded = 0;
 
   files.forEach((name) => {
     const im = new Image();
-    im.onload = () => {
-      loaded += 1;
-      if (loaded === files.length) boot();
-    };
-    im.onerror = () => {
-      loaded += 1;
-      if (loaded === files.length) boot();
-    };
+    im.onload = () => { loaded += 1; if (loaded === files.length) boot(); };
+    im.onerror = () => { loaded += 1; if (loaded === files.length) boot(); };
     im.src = "assets/generated/" + name;
     imgs[name] = im;
   });
 
-  // ---- 各方案下的排序锚点 ----
+  // ---------------- 排序锚点（三档方案） ----------------
   function playerAnchor() {
     if (state.mode === 3) return state.player.y - 14;
     if (state.mode === 2) return state.player.y + PLAYER_FEET_OFFSET;
@@ -192,38 +207,113 @@
   }
 
   function buildingAnchor(b) {
-    if (state.mode === 1) return b.y;
-    return b.y + BUILDING_BASE_OFFSET;
+    return state.mode === 1 ? b.y : b.y + BUILDING_BASE_OFFSET;
   }
 
-  function propStyle(cell) {
-    return "background-image:url('assets/generated/props.png');background-size:" +
-      (PROP_TOTAL * 100) + "% 100%;background-position:" +
-      ((cell / (PROP_TOTAL - 1)) * 100).toFixed(4) + "% 0%;";
+  // ---------------- 碰撞 ----------------
+  // 方案③把碰撞圆下移 6px 并收小 3px，允许玩家上半身与建筑下部重叠
+  function buildingCollider(b) {
+    const baseR = BUILDING_RADIUS[b.kind] || 14;
+    if (state.mode === 3) return { x: b.x, y: b.y + 6, r: Math.max(9, baseR - 3) };
+    return { x: b.x, y: b.y, r: baseR };
   }
 
-  function drawGround() {
-    // 简单草地格子，让人能感觉到自己在移动
-    ctx.fillStyle = "#1c2a20";
-    ctx.fillRect(0, 0, W, H);
-    for (let y = 0; y < H; y += 32) {
-      for (let x = 0; x < W; x += 32) {
-        const alt = ((x / 32) + (y / 32)) % 2 === 0;
-        ctx.fillStyle = alt ? "rgba(30, 46, 34, 0.9)" : "rgba(24, 38, 28, 0.9)";
-        ctx.fillRect(x, y, 32, 32);
+  function resolveCollisions() {
+    const p = state.player;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < state.buildings.length; i++) {
+        const c = buildingCollider(state.buildings[i]);
+        const dx = p.x - c.x;
+        const dy = p.y - c.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const minDist = c.r + PLAYER_RADIUS;
+        if (dist < minDist) {
+          const push = (minDist - dist) + 0.01;
+          p.x += (dx / dist) * push;
+          p.y += (dy / dist) * push;
+        }
       }
     }
-    // 一条小径，方便看清前后关系
-    ctx.fillStyle = "rgba(120, 100, 70, 0.35)";
-    ctx.fillRect(0, 330, W, 60);
+    p.x = Math.max(24, Math.min(WORLD - 24, p.x));
+    p.y = Math.max(24, Math.min(WORLD - 24, p.y));
   }
 
-  function drawBuilding(b) {
-    const cell = CELL[b.kind];
-    // 用 CSS 的方式不方便，这里直接按图集格子裁切绘制
+  // ---------------- 更新 ----------------
+  function update(dt) {
+    const k = state.keys;
+    let mx = 0, my = 0;
+    if (k.has("w") || k.has("arrowup")) my -= 1;
+    if (k.has("s") || k.has("arrowdown")) my += 1;
+    if (k.has("a") || k.has("arrowleft")) mx -= 1;
+    if (k.has("d") || k.has("arrowright")) mx += 1;
+    const p = state.player;
+    if (mx || my) {
+      const mag = Math.hypot(mx, my);
+      const speed = 108; // 与 PLAYER.speed 一致
+      p.x += (mx / mag) * speed * dt;
+      p.y += (my / mag) * speed * dt;
+      p.moving = true;
+      p.walkTime += dt;
+      if (Math.abs(mx) > Math.abs(my)) p.facing = mx > 0 ? "east" : "west";
+      else p.facing = my > 0 ? "south" : "north";
+    } else {
+      p.moving = false;
+      p.walkTime += dt * 0.5;
+    }
+    if (state.collide) resolveCollisions();
+  }
+
+  // ---------------- 摄像机 ----------------
+  function viewport() {
+    return { w: canvas.width / ZOOM, h: canvas.height / ZOOM };
+  }
+  function camera() {
+    const vw = viewport();
+    const p = state.player;
+    return {
+      x: Math.max(vw.w / 2, Math.min(WORLD - vw.w / 2, p.x)),
+      y: Math.max(vw.h / 2, Math.min(WORLD - vw.h / 2, p.y))
+    };
+  }
+
+  // ---------------- 绘制 ----------------
+  function drawGround(camLeft, camTop, vw) {
+    const rows = scene.tile_rows;
+    const tileImg = imgs["tileset.png"];
+    if (!rows || !tileImg.complete) return;
+    const tx0 = Math.max(0, Math.floor(camLeft / TS));
+    const tx1 = Math.min(rows[0].length - 1, Math.ceil((camLeft + vw.w) / TS));
+    const ty0 = Math.max(0, Math.floor(camTop / TS));
+    const ty1 = Math.min(rows.length - 1, Math.ceil((camTop + vw.h) / TS));
+    for (let ty = ty0; ty <= ty1; ty++) {
+      for (let tx = tx0; tx <= tx1; tx++) {
+        const tid = rows[ty][tx];
+        ctx.drawImage(tileImg, tid * TS, 0, TS, TS, tx * TS, ty * TS, TS, TS);
+      }
+    }
+  }
+
+  function drawCampfireGlow(t) {
+    const lightCfg = (scene.lighting && scene.lighting.day) || {};
+    const r = 220 + Math.sin(t * 4.2) * 2.5;
+    const glow = ctx.createRadialGradient(cf.x, cf.y, 12, cf.x, cf.y, r * 0.72);
+    glow.addColorStop(0, lightCfg.glow_color || "rgba(255, 196, 110, 0.28)");
+    glow.addColorStop(1, "rgba(255, 196, 110, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cf.x, cf.y, r * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawPropCell(cell, x, y) {
     const img = imgs["props.png"];
-    if (!img || !img.complete) return;
-    ctx.drawImage(img, cell * PROP_CELL, 0, PROP_CELL, PROP_CELL, b.x - PROP_CELL / 2, b.y - BUILDING_DRAW_TOP, PROP_CELL, PROP_CELL);
+    if (!img.complete) return;
+    ctx.drawImage(img, cell * PCS, 0, PCS, PCS, x - PCS / 2, y - BUILDING_DRAW_TOP, PCS, PCS);
+  }
+
+  function drawCampfire(t) {
+    const frame = cfAnim.start_cell + (Math.floor(t * (cfAnim.fps || 10)) % (cfAnim.frames || 8));
+    drawPropCell(frame, cf.x, cf.y);
   }
 
   function drawPlayer(alpha, tint) {
@@ -231,9 +321,8 @@
     const col = p.moving ? 8 + (Math.floor(p.walkTime * 10) % 8) : Math.floor(p.walkTime * 6) % 8;
     const row = p.facing === "south" ? 0 : (p.facing === "north" ? 1 : (p.facing === "east" ? 2 : 3));
     ctx.save();
-    ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+    if (alpha !== undefined) ctx.globalAlpha = alpha;
     if (tint) ctx.filter = tint;
-    // 与游戏相同的「围绕脚点缩放」做法
     ctx.translate(p.x, p.y);
     ctx.scale(HERO_SCALE, HERO_SCALE);
     ctx.translate(-p.x, -p.y);
@@ -255,164 +344,150 @@
     const p = state.player;
     const halfW = (FRAME_W * HERO_SCALE) / 2;
     const bottom = p.y + PLAYER_FEET_OFFSET;
-    const top = bottom - FRAME_H * HERO_SCALE;
-    return { x0: p.x - halfW, x1: p.x + halfW, y0: top, y1: bottom };
+    return { x0: p.x - halfW, x1: p.x + halfW, y0: bottom - FRAME_H * HERO_SCALE, y1: bottom };
   }
 
-  function buildingRect(b) {
-    return {
-      x0: b.x - PROP_CELL / 2,
-      x1: b.x + PROP_CELL / 2,
-      y0: b.y - BUILDING_DRAW_TOP,
-      y1: b.y + BUILDING_BASE_OFFSET
-    };
-  }
-
-  function overlaps(a, b) {
-    return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
-  }
-
-  // 玩家是否“被某栋建筑压在后面且完全被盖住”
-  function fullyHidden() {
+  function hiddenBehindBuilding() {
     const pr = playerRect();
     const pa = playerAnchor();
     for (let i = 0; i < state.buildings.length; i++) {
       const b = state.buildings[i];
-      if (buildingAnchor(b) <= pa) continue; // 建筑在前，不算
-      const br = buildingRect(b);
-      if (overlaps(pr, br)) {
-        // 粗略判断：玩家整个矩形都落在建筑矩形内
-        if (pr.x0 > br.x0 && pr.x1 < br.x1 && pr.y0 > br.y0 && pr.y1 < br.y1) return true;
-      }
+      if (buildingAnchor(b) <= pa) continue;
+      const bx0 = b.x - PCS / 2, bx1 = b.x + PCS / 2;
+      const by0 = b.y - BUILDING_DRAW_TOP, by1 = b.y + BUILDING_BASE_OFFSET;
+      const overlap = pr.x0 < bx1 && pr.x1 > bx0 && pr.y0 < by1 && pr.y1 > by0;
+      if (overlap && pr.x0 > bx0 && pr.x1 < bx1 && pr.y0 > by0) return true;
     }
     return false;
   }
 
-  function drawAnchors(items) {
+  function drawDebug(items) {
     if (!state.debug) return;
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i];
-      ctx.save();
-      ctx.strokeStyle = it.isPlayer ? "#38bdf8" : "#f97316";
-      ctx.fillStyle = ctx.strokeStyle;
-      ctx.lineWidth = 1;
-      // 锚点横线
-      ctx.beginPath();
-      ctx.moveTo(it.x - 14, it.anchor);
-      ctx.lineTo(it.x + 14, it.anchor);
-      ctx.stroke();
-      // 锚点圆点
-      ctx.beginPath();
-      ctx.arc(it.x, it.anchor, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-      if (it.isPlayer) {
-        // 身体实际上下边界
-        const r = playerRect();
-        ctx.strokeStyle = "rgba(248, 113, 113, 0.65)";
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.moveTo(r.x0, r.y0); ctx.lineTo(r.x1, r.y0);
-        ctx.moveTo(r.x0, r.y1); ctx.lineTo(r.x1, r.y1);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      ctx.restore();
-    }
-  }
-
-  function update(dt) {
-    const k = state.keys;
-    let mx = 0, my = 0;
-    if (k.has("w") || k.has("arrowup")) my -= 1;
-    if (k.has("s") || k.has("arrowdown")) my += 1;
-    if (k.has("a") || k.has("arrowleft")) mx -= 1;
-    if (k.has("d") || k.has("arrowright")) mx += 1;
-    const p = state.player;
-    if (mx || my) {
-      const mag = Math.hypot(mx, my);
-      const speed = 150;
-      p.x = Math.max(30, Math.min(W - 30, p.x + (mx / mag) * speed * dt));
-      p.y = Math.max(120, Math.min(H - 30, p.y + (my / mag) * speed * dt));
-      p.moving = true;
-      p.walkTime += dt;
-      if (Math.abs(mx) > Math.abs(my)) p.facing = mx > 0 ? "east" : "west";
-      else p.facing = my > 0 ? "south" : "north";
-    } else {
-      p.moving = false;
-      p.walkTime += dt * 0.4;
-    }
-  }
-
-  let last = performance.now();
-  function frame(now) {
-    const dt = Math.min((now - last) / 1000, 0.05);
-    last = now;
-    update(dt);
-
-    drawGround();
-
-    // 收集可排序对象
-    const items = [];
+    const lw = 1 / ZOOM;
+    // 建筑锚点 + 碰撞圈
     for (let i = 0; i < state.buildings.length; i++) {
       const b = state.buildings[i];
-      items.push({
-        anchor: buildingAnchor(b),
-        x: b.x,
-        isPlayer: false,
-        draw: () => drawBuilding(b)
-      });
-    }
-    items.push({
-      anchor: playerAnchor(),
-      x: state.player.x,
-      isPlayer: true,
-      draw: () => drawPlayer()
-    });
-
-    items.sort((a, b) => a.anchor - b.anchor);
-    for (let i = 0; i < items.length; i++) items[i].draw();
-
-    // 方案 C：完全被挡住时补一层半透明剪影
-    if (state.xray && fullyHidden()) {
-      drawPlayer(0.5, "brightness(1.7) saturate(0.6)");
+      const c = buildingCollider(b);
       ctx.save();
-      ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.9)";
-      const r = playerRect();
-      ctx.strokeRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+      ctx.lineWidth = lw;
+      ctx.strokeStyle = "rgba(249, 115, 22, 0.75)";
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#f97316";
+      ctx.beginPath();
+      ctx.moveTo(b.x - 14, buildingAnchor(b));
+      ctx.lineTo(b.x + 14, buildingAnchor(b));
+      ctx.stroke();
       ctx.restore();
     }
-
-    drawAnchors(items);
-    drawHud();
-    requestAnimationFrame(frame);
+    // 玩家锚点 + 碰撞圈 + 身体边界
+    const p = state.player;
+    const pa = playerAnchor();
+    ctx.save();
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, PLAYER_RADIUS, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.moveTo(p.x - 16, pa);
+    ctx.lineTo(p.x + 16, pa);
+    ctx.stroke();
+    const r = playerRect();
+    ctx.strokeStyle = "rgba(248, 113, 113, 0.7)";
+    ctx.setLineDash([3 / ZOOM, 3 / ZOOM]);
+    ctx.beginPath();
+    ctx.moveTo(r.x0, r.y0); ctx.lineTo(r.x1, r.y0);
+    ctx.moveTo(r.x0, r.y1); ctx.lineTo(r.x1, r.y1);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+    void items;
   }
 
   function drawHud() {
     const labels = {
-      1: "① 当前线上算法（p.y / b.y）",
-      2: "② 对齐视觉底座（p.y+9 / b.y+3）",
-      3: "③ 身体中线（p.y−14 / b.y+3）"
+      1: "① 当前线上算法（排序 p.y / b.y · 碰撞在脚底 r16）",
+      2: "② 对齐视觉底座（排序 p.y+9 / b.y+3 · 碰撞不变）",
+      3: "③ 身体中线 + 碰撞下移（排序 p.y−14 / b.y+3 · 圆心+6 r13）"
     };
     ctx.save();
-    ctx.fillStyle = "rgba(2, 6, 23, 0.78)";
-    ctx.fillRect(10, 10, 322, 30);
+    ctx.fillStyle = "rgba(2, 6, 23, 0.8)";
+    ctx.fillRect(10, 10, 430, 30);
     ctx.strokeStyle = "#475569";
-    ctx.strokeRect(10, 10, 322, 30);
+    ctx.strokeRect(10, 10, 430, 30);
     ctx.fillStyle = "#f8fafc";
     ctx.font = "bold 13px Microsoft YaHei, sans-serif";
     ctx.fillText(labels[state.mode], 20, 30);
+    ctx.fillStyle = state.collide ? "#6ee7b7" : "#fca5a5";
+    ctx.font = "bold 12px Microsoft YaHei, sans-serif";
+    ctx.fillText(state.collide ? "碰撞：开" : "碰撞：关", 452, 30);
     ctx.restore();
   }
 
+  // ---------------- 主循环 ----------------
+  let last = performance.now();
+  let elapsed = 0;
+
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    elapsed += dt;
+    update(dt);
+
+    const vw = viewport();
+    const cam = camera();
+    const camLeft = cam.x - vw.w / 2;
+    const camTop = cam.y - vw.h / 2;
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.scale(ZOOM, ZOOM);
+    ctx.translate(-camLeft, -camTop);
+
+    drawGround(camLeft, camTop, vw);
+    drawCampfireGlow(elapsed);
+
+    // 深度排序：建筑 + 道具 + 玩家
+    const items = [];
+    for (let i = 0; i < state.nodes.length; i++) {
+      const n = state.nodes[i];
+      items.push({ anchor: n.y, draw: () => drawPropCell(NODE_KINDS[n.kind], n.x, n.y) });
+    }
+    for (let i = 0; i < state.buildings.length; i++) {
+      const b = state.buildings[i];
+      items.push({ anchor: buildingAnchor(b), draw: () => drawPropCell(CELLS[b.kind === "anvil" ? "anvil" : b.kind], b.x, b.y) });
+    }
+    items.push({ anchor: cf.y, draw: () => drawCampfire(elapsed) });
+    items.push({ anchor: playerAnchor(), draw: () => drawPlayer() });
+
+    items.sort((a, b) => a.anchor - b.anchor);
+    for (let i = 0; i < items.length; i++) items[i].draw();
+
+    if (state.xray && hiddenBehindBuilding()) {
+      drawPlayer(0.5, "brightness(1.7) saturate(0.6)");
+    }
+
+    drawDebug(items);
+    ctx.restore();
+
+    drawHud();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------------- 控件 ----------------
   function boot() {
-    // 控件
     document.querySelectorAll("[data-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.mode = Number(btn.dataset.mode);
         document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+        if (state.collide) resolveCollisions();
       });
     });
+    document.getElementById("collide").addEventListener("change", (e) => { state.collide = e.target.checked; });
     document.getElementById("xray").addEventListener("change", (e) => { state.xray = e.target.checked; });
     document.getElementById("debug").addEventListener("change", (e) => { state.debug = e.target.checked; });
 
@@ -420,9 +495,13 @@
       const k = e.key.toLowerCase();
       if (k === "1" || k === "2" || k === "3") {
         state.mode = Number(k);
-        document.querySelectorAll("[data-mode]").forEach((b) => {
-          b.classList.toggle("active", b.dataset.mode === k);
-        });
+        document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mode === k));
+        return;
+      }
+      if (k === "k") {
+        state.collide = !state.collide;
+        document.getElementById("collide").checked = state.collide;
+        if (state.collide) resolveCollisions();
         return;
       }
       if (k === "c") {
