@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>抽卡 Demo · 《夜火工坊 EmberCraft》</title>
+<style>
+  :root {
+    --bg: #050814;
+    --panel: #0f172a;
+    --deep: #020617;
+    --border: #334155;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --gold: #facc15;
+    --buff: #34d399;
+    --nerf: #f87171;
+    --rare: #fbbf24;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 20%, #172036 0%, var(--bg) 70%);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+    user-select: none;
+    padding: 16px;
+  }
+
+  /* ---------- 小面板：尺寸对齐游戏内 [E] 弹窗，不铺满屏 ---------- */
+  .panel {
+    width: 468px;
+    max-width: 100%;
+    background: linear-gradient(180deg, #131c31 0%, #0b1220 100%);
+    border: 3px solid #475569;
+    box-shadow: inset 0 0 0 2px var(--deep), 0 20px 50px rgba(0, 0, 0, 0.8);
+    border-radius: 12px;
+    padding: 14px 16px 12px;
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid #1e293b;
+  }
+
+  .head h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tag {
+    font-size: 10px;
+    font-weight: 800;
+    color: #0b1220;
+    background: var(--gold);
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+
+  .wallet {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--deep);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 4px 9px;
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--gold);
+  }
+
+  .coin {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fde68a, #d97706 70%);
+    border: 1px solid #92400e;
+    display: inline-block;
+  }
+
+  .stage {
+    padding: 14px 0 6px;
+    min-height: 196px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ---------- 三张卡 ---------- */
+  .cards {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    width: 100%;
+  }
+
+  .card {
+    width: 112px;
+    height: 156px;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+    perspective: 700px;
+    flex-shrink: 0;
+  }
+
+  .card-inner {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    transition: transform 0.42s cubic-bezier(0.3, 1.3, 0.5, 1);
+  }
+
+  .card.flipped .card-inner { transform: rotateY(180deg); }
+  .card.dim { opacity: 0.32; filter: grayscale(0.7); pointer-events: none; }
+  .card.dim .card-inner { transform: rotateY(180deg) scale(0.92); }
+
+  .face {
+    position: absolute;
+    inset: 0;
+    border-radius: 10px;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    overflow: hidden;
+  }
+
+  .back {
+    background:
+      repeating-linear-gradient(45deg, #1e293b 0 6px, #16203a 6px 12px);
+    border: 2px solid #475569;
+    box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.7);
+  }
+
+  .back .rune {
+    font-size: 30px;
+    filter: drop-shadow(0 0 8px rgba(249, 115, 22, 0.75));
+  }
+
+  .back .hint { font-size: 10px; color: var(--muted); font-weight: 700; }
+
+  .card:not(.flipped):hover .back { border-color: #fdba74; }
+  .card:not(.flipped):hover .card-inner { transform: translateY(-4px); }
+
+  .front {
+    transform: rotateY(180deg);
+    background: linear-gradient(180deg, #0b1220, #020617);
+    border: 2px solid var(--border);
+    padding: 8px 6px;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .front.buff { border-color: var(--buff); box-shadow: 0 0 14px rgba(52, 211, 153, 0.28); }
+  .front.nerf { border-color: var(--nerf); box-shadow: 0 0 14px rgba(248, 113, 113, 0.28); }
+  .front.supply { border-color: #60a5fa; box-shadow: 0 0 14px rgba(96, 165, 250, 0.25); }
+  .front.weapon { border-color: var(--rare); box-shadow: 0 0 14px rgba(251, 191, 36, 0.28); }
+
+  .art {
+    width: 46px;
+    height: 46px;
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    image-rendering: pixelated;
+    background-repeat: no-repeat;
+    background-position: center;
+  }
+
+  .cname { font-size: 11.5px; font-weight: 800; text-align: center; line-height: 1.2; }
+  .cdesc { font-size: 9.5px; color: var(--muted); text-align: center; line-height: 1.3; padding: 0 2px; }
+
+  .kind {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    font-size: 9px;
+    font-weight: 800;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgba(2, 6, 23, 0.8);
+  }
+  .kind.buff { color: var(--buff); border: 1px solid rgba(52, 211, 153, 0.5); }
+  .kind.nerf { color: var(--nerf); border: 1px solid rgba(248, 113, 113, 0.5); }
+  .kind.supply { color: #93c5fd; border: 1px solid rgba(96, 165, 250, 0.5); }
+  .kind.weapon { color: var(--rare); border: 1px solid rgba(251, 191, 36, 0.55); }
+
+  /* ---------- 底部操作区 ---------- */
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 2px solid #1e293b;
+  }
+
+  .btn {
+    border: 1px solid #475569;
+    background: #1e293b;
+    color: var(--text);
+    border-radius: 8px;
+    padding: 9px 16px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    font-family: inherit;
+    transition: filter 0.12s ease, transform 0.1s ease;
+  }
+
+  .btn:hover:not(:disabled) { filter: brightness(1.12); transform: translateY(-1px); }
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+
+  .btn.primary {
+    background: linear-gradient(180deg, #ea580c, #c2410c);
+    border-color: #fdba74;
+    color: #fff;
+    box-shadow: 0 5px 16px rgba(234, 88, 12, 0.35);
+  }
+
+  .meta { font-size: 10.5px; color: var(--muted); line-height: 1.55; font-weight: 600; }
+  .meta b { color: #cbd5e1; }
+
+  .pity { display: flex; align-items: center; gap: 4px; }
+  .pity i {
+    width: 14px;
+    height: 6px;
+    border-radius: 3px;
+    background: #1e293b;
+    border: 1px solid #334155;
+    display: inline-block;
+  }
+  .pity i.on { background: linear-gradient(90deg, #ea580c, #fbbf24); border-color: #fdba74; }
+
+  .log {
+    margin-top: 8px;
+    font-size: 10.5px;
+    color: var(--muted);
+    min-height: 15px;
+    text-align: center;
+  }
+  .log.buff { color: #6ee7b7; font-weight: 700; }
+  .log.nerf { color: #fca5a5; font-weight: 700; }
+
+  .note {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px dashed #334155;
+    font-size: 10px;
+    color: #64748b;
+    line-height: 1.6;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+  <div class="panel">
+    <div class="head">
+      <h1>🎲 抽卡 <span class="tag">DEMO</span></h1>
+      <div class="wallet"><span class="coin"></span><span id="gold">40</span></div>
+    </div>
+
+    <div class="stage">
+      <div class="cards" id="cards"></div>
+    </div>
+
+    <div class="log" id="log">点「开始抽卡」，翻开你想要的那一张</div>
+
+    <div class="foot">
+      <div class="meta">
+        花费 <b>10</b> 金币 / 张 · 保底
+        <span class="pity" id="pity"><i></i><i></i><i></i><i></i><i></i></span>
+        <span id="pityText">0/5</span>
+      </div>
+      <button class="btn primary" id="draw">开始抽卡</button>
+    </div>
+
+    <div class="note">
+      假数据演示 · 不进游戏本体 · 池子权重：增益 50% / 补给 25% / 武器 10% / 减益 15%<br />
+      种子 <span id="seed"></span>（点这里换种子，同种子结果一致）
+    </div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------------- 假数据池 ---------------- */
+  var KIND_WEIGHT = [
+    { kind: "buff", weight: 50 },
+    { kind: "supply", weight: 25 },
+    { kind: "weapon", weight: 10 },
+    { kind: "nerf", weight: 15 }
+  ];
+
+  var KIND_LABEL = { buff: "增益", supply: "补给", weapon: "武器", nerf: "减益" };
+
+  var POOL = [
+    // 增益 8
+    { id: "regen", kind: "buff", name: "篝火余温", desc: "每 3 秒回复 2 点生命", art: { mode: "icon", cell: 5 } },
+    { id: "power", kind: "buff", name: "刃上添火", desc: "武器伤害 +15%", art: { mode: "weapon", file: "weapon_broad_blade.png" } },
+    { id: "swift", kind: "buff", name: "轻身步法", desc: "移动速度 +12%", art: { mode: "emoji", char: "👟" } },
+    { id: "vigor", kind: "buff", name: "夜行体魄", desc: "生命上限 +20", art: { mode: "emoji", char: "🍖" } },
+    { id: "light", kind: "buff", name: "旺火", desc: "安全光圈 +40px", art: { mode: "prop", cell: 3 } },
+    { id: "ammo", kind: "buff", name: "省着点打", desc: "每 5 次射击免 1 发弹药", art: { mode: "icon", cell: 3 } },
+    { id: "chop", kind: "buff", name: "老木匠手", desc: "采伐速度 +20%", art: { mode: "emoji", char: "🪓" } },
+    { id: "thrift", kind: "buff", name: "精打细算", desc: "建造耗材 −20%", art: { mode: "prop", cell: 11 } },
+
+    // 补给 4
+    { id: "wood", kind: "supply", name: "木材 ×20", desc: "直接进背包", art: { mode: "icon", cell: 0 } },
+    { id: "stone", kind: "supply", name: "石块 ×12", desc: "直接进背包", art: { mode: "icon", cell: 1 } },
+    { id: "iron", kind: "supply", name: "铁矿 ×6", desc: "直接进背包", art: { mode: "icon", cell: 2 } },
+    { id: "bolt", kind: "supply", name: "雷光弩箭 ×12", desc: "直接进背包", art: { mode: "icon", cell: 3 } },
+
+    // 强力武器 3
+    { id: "blade", kind: "weapon", name: "铁血大刀 · 空投", desc: "立刻解锁并装备", art: { mode: "weapon", file: "weapon_broad_blade.png" } },
+    { id: "crossbow", kind: "weapon", name: "猎魔连弩 · 空投", desc: "附赠 20 枚弩箭", art: { mode: "weapon", file: "weapon_crossbow.png" } },
+    { id: "cannon", kind: "weapon", name: "炎阳三连炮 · 空投", desc: "附赠 18 枚火弹", art: { mode: "weapon", file: "weapon_sun_cannon.png" } },
+
+    // 减益 4
+    { id: "slow", kind: "nerf", name: "湿透的靴子", desc: "移动速度 −10%", art: { mode: "enemy", row: 3, col: 0 } },
+    { id: "bleed", kind: "nerf", name: "暗影侵体", desc: "每秒 −0.5 生命（最低留 1）", art: { mode: "enemy", row: 0, col: 0 } },
+    { id: "hunt", kind: "nerf", name: "被盯上了", desc: "怪物移速 +10%", art: { mode: "enemy", row: 1, col: 0 } },
+    { id: "gloom", kind: "nerf", name: "阴云压顶", desc: "安全光圈 −30px", art: { mode: "emoji", char: "🌫️" } }
+  ];
+
+  /* ---------------- 假数据状态 ---------------- */
+  var COST = 10;
+  var PITY_MAX = 5;
+  var state = { gold: 40, dealt: null, picked: -1, pity: 0, seed: 20261211, log: "" };
+
+  var elGold = document.getElementById("gold");
+  var elCards = document.getElementById("cards");
+  var elLog = document.getElementById("log");
+  var elDraw = document.getElementById("draw");
+  var elSeed = document.getElementById("seed");
+  var elPity = document.getElementById("pity");
+  var elPityText = document.getElementById("pityText");
+
+  /* ---------------- 种子 PRNG（与游戏内 mulberry32 同款思路，便于复现） ---------------- */
+  var rngState = state.seed >>> 0;
+  function rngNext() {
+    rngState = (rngState + 0x6d2b79f5) >>> 0;
+    var t = rngState;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  function resetSeed(seed) {
+    state.seed = seed >>> 0;
+    rngState = state.seed;
+    elSeed.textContent = String(state.seed);
+  }
+
+  function pickKind() {
+    var total = 0, i;
+    for (i = 0; i < KIND_WEIGHT.length; i++) total += KIND_WEIGHT[i].weight;
+    var r = rngNext() * total;
+    for (i = 0; i < KIND_WEIGHT.length; i++) {
+      r -= KIND_WEIGHT[i].weight;
+      if (r <= 0) return KIND_WEIGHT[i].kind;
+    }
+    return "buff";
+  }
+
+  function pickItem(kind) {
+    var bucket = POOL.filter(function (p) { return p.kind === kind; });
+    var idx = Math.floor(rngNext() * bucket.length);
+    return bucket[Math.min(idx, bucket.length - 1)];
+  }
+
+  function drawOne() {
+    var kind = pickKind();
+    // 保底：连续 4 张没出增益，第 5 张强制增益
+    if (state.pity >= PITY_MAX - 1) kind = "buff";
+    state.pity = kind === "buff" ? 0 : state.pity + 1;
+    return pickItem(kind);
+  }
+
+  /* ---------------- 美术拼装（全部 CSS background-position，不用 canvas） ---------------- */
+  function artStyle(art) {
+    if (art.mode === "icon") {
+      return "background-image:url('assets/generated/icons.png');background-size:700% 100%;background-position:" +
+        pct(art.cell, 7) + " 0%;";
+    }
+    if (art.mode === "prop") {
+      return "background-image:url('assets/generated/props.png');background-size:1500% 100%;background-position:" +
+        pct(art.cell, 15) + " 0%;";
+    }
+    if (art.mode === "enemy") {
+      return "background-image:url('assets/generated/enemies.png');background-size:500% 400%;background-position:" +
+        pct(art.col, 5) + " " + pct(art.row, 4) + ";";
+    }
+    if (art.mode === "weapon") {
+      return "background-image:url('assets/generated/" + art.file + "');background-size:contain;";
+    }
+    return "";
+  }
+
+  function pct(idx, total) {
+    if (total <= 1) return "0%";
+    return ((idx / (total - 1)) * 100).toFixed(4) + "%";
+  }
+
+  function artInnerHtml(art) {
+    if (art.mode === "emoji") return art.char;
+    return "";
+  }
+
+  /* ---------------- 渲染 ---------------- */
+  function renderWallet() {
+    elGold.textContent = String(state.gold);
+    elDraw.disabled = state.gold < COST || state.dealt !== null;
+  }
+
+  function renderPity() {
+    var bars = elPity.querySelectorAll("i");
+    for (var i = 0; i < bars.length; i++) {
+      bars[i].className = i < state.pity ? "on" : "";
+    }
+    elPityText.textContent = state.pity + "/" + PITY_MAX;
+  }
+
+  function renderDeal() {
+    elCards.innerHTML = "";
+    for (var i = 0; i < state.dealt.length; i++) {
+      var item = state.dealt[i];
+      var card = document.createElement("button");
+      card.className = "card";
+      card.type = "button";
+      card.dataset.idx = String(i);
+      card.innerHTML =
+        '<div class="card-inner">' +
+          '<div class="face back"><div class="rune">🔥</div><div class="hint">第 ' + (i + 1) + ' 张</div></div>' +
+          '<div class="face front ' + item.kind + '">' +
+            '<span class="kind ' + item.kind + '">' + KIND_LABEL[item.kind] + "</span>" +
+            '<div class="art" style="' + artStyle(item.art) + '">' + artInnerHtml(item.art) + "</div>" +
+            '<div class="cname">' + item.name + "</div>" +
+            '<div class="cdesc">' + item.desc + "</div>" +
+          "</div>" +
+        "</div>";
+      card.addEventListener("click", onPick);
+      elCards.appendChild(card);
+    }
+  }
+
+  function onPick(ev) {
+    if (state.picked >= 0) return;
+    var card = ev.currentTarget;
+    var idx = Number(card.dataset.idx);
+    state.picked = idx;
+    card.classList.add("flipped");
+
+    var others = elCards.querySelectorAll(".card");
+    for (var i = 0; i < others.length; i++) {
+      if (i !== idx) others[i].classList.add("dim");
+    }
+
+    var item = state.dealt[idx];
+    var cls = item.kind === "nerf" ? "nerf" : (item.kind === "buff" ? "buff" : "");
+    elLog.className = "log " + cls;
+    elLog.textContent = item.kind === "nerf"
+      ? "翻开的是减益：「" + item.name + "」—— " + item.desc
+      : "拿到「" + item.name + "」—— " + item.desc;
+
+    renderPity();
+    elDraw.disabled = false;
+    elDraw.textContent = "再抽一次";
+  }
+
+  function onDraw() {
+    if (state.gold < COST) return;
+    state.gold -= COST;
+    state.picked = -1;
+    state.dealt = [drawOne(), drawOne(), drawOne()];
+    elLog.className = "log";
+    elLog.textContent = "三张盖着的牌，挑一张翻开";
+    elDraw.disabled = true;
+    elDraw.textContent = "开始抽卡";
+    renderWallet();
+    renderDeal();
+    renderPity();
+  }
+
+  elDraw.addEventListener("click", onDraw);
+
+  elSeed.addEventListener("click", function () {
+    resetSeed((Math.floor(Math.random() * 0xffffffff) >>> 0));
+    state.dealt = null;
+    state.picked = -1;
+    elCards.innerHTML = "";
+    elLog.className = "log";
+    elLog.textContent = "已换种子，点「开始抽卡」重新来";
+    elDraw.textContent = "开始抽卡";
+    renderWallet();
+  });
+
+  window.addEventListener("keydown", function (e) {
+    var k = e.key;
+    if (k === "1" || k === "2" || k === "3") {
+      var idx = Number(k) - 1;
+      var btn = elCards.querySelector('.card[data-idx="' + idx + '"]');
+      if (btn) btn.click();
+    } else if (k === "Enter" || k === " ") {
+      if (!elDraw.disabled) { e.preventDefault(); onDraw(); }
+    }
+  });
+
+  resetSeed(state.seed);
+  renderWallet();
+  renderPity();
+})();
+</script>
+</body>
+</html>
