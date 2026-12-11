@@ -740,11 +740,15 @@
 
     .touch-buttons {
       position: absolute;
-      right: calc(24px + env(safe-area-inset-right, 0px));
-      bottom: calc(152px + env(safe-area-inset-bottom, 0px));
+      right: calc(18px + env(safe-area-inset-right, 0px));
+      bottom: calc(156px + env(safe-area-inset-bottom, 0px));
       display: flex;
-      flex-direction: column;
-      gap: 7px;
+      flex-direction: row;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 6px;
+      max-width: calc(100% - 36px);
       pointer-events: none;
     }
 
