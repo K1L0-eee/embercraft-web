@@ -1185,13 +1185,28 @@
 
   const INPUT_MODE_KEY = "embercraft_input_mode";
 
+  function readModeFromUrl() {
+    try {
+      const p = new URLSearchParams(window.location.search).get("mode");
+      if (p === "touch" || p === "pc") return p;
+    } catch (_err) {}
+    return null;
+  }
+
+  function detectTouchDevice() {
+    const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    const touchPoints = navigator.maxTouchPoints || 0;
+    return Boolean(coarse || touchPoints > 0);
+  }
+
   function loadInputMode() {
+    const fromUrl = readModeFromUrl();
+    if (fromUrl) return fromUrl;
     try {
       const saved = localStorage.getItem(INPUT_MODE_KEY);
       if (saved === "touch" || saved === "pc") return saved;
     } catch (_err) {}
-    const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-    return coarse ? "touch" : "pc";
+    return detectTouchDevice() ? "touch" : "pc";
   }
 
   function resetStickKnob(knobId) {
@@ -1206,6 +1221,18 @@
     document.querySelectorAll("[data-input-mode]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.inputMode === ui.inputMode);
     });
+    const hintEl = document.getElementById("mode-hint");
+    if (hintEl) {
+      const fromUrl = readModeFromUrl();
+      const saved = (() => {
+        try { return localStorage.getItem(INPUT_MODE_KEY); } catch (_err) { return null; }
+      })();
+      const auto = detectTouchDevice() ? "手机触屏" : "PC 键鼠";
+      const reason = fromUrl
+        ? "链接参数指定"
+        : (saved ? "记住的上次选择" : `按设备自动识别为「${auto}」`);
+      hintEl.textContent = `当前：${ui.inputMode === "touch" ? "手机触屏" : "PC 键鼠"}（${reason}）`;
+    }
     ui.touchMove = { x: 0, y: 0 };
     ui.touchAim = { x: 0, y: 0 };
     ui.touchMoveId = null;

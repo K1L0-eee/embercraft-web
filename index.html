@@ -793,6 +793,8 @@
 
     .mode-btn small { display: block; font-size: 10.5px; font-weight: 600; opacity: 0.85; margin-top: 2px; }
 
+    .mode-hint { font-size: 11px; color: #94a3b8; margin: -6px 0 12px; min-height: 15px; }
+
     /* Active buff / debuff chips (top-left of the stage) */
     .buff-bar {
       position: absolute;
@@ -1162,6 +1164,7 @@
             <button class="mode-btn" type="button" data-input-mode="pc">🖥 PC 键鼠<small>键盘 + 鼠标</small></button>
             <button class="mode-btn" type="button" data-input-mode="touch">📱 手机触屏<small>双摇杆 + 按钮</small></button>
           </div>
+          <div class="mode-hint" id="mode-hint"></div>
           <button class="btn-primary" id="btn-start">开始守夜（按 Enter）</button>
         </div>
       </div>
