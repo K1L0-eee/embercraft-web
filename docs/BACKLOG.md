@@ -82,3 +82,12 @@
 - [x] **[UI-004]** `[E]` 面板改为 The Forest 风格大图标瓷砖：`64px` 成品图标、去掉长描述（改挂 `title` 悬浮）、材料图标 + 数量内嵌瓷砖、单一操作按钮、可制作瓷砖高亮描边、已拥有角标与 🔒 锁定角标（2026-12-11 · `2bcd496`）
 - [x] **[UI-005]** `[E]` 工坊更名「背包工作台」（标题、底栏按钮、标题页操作提示同步改文案）（2026-12-11 · `2bcd496`）
 - [x] **[UI-006]** 采伐音效替换为实采样：新增 `assets/sfx/chop.wav` / `stone_1.wav` / `hit_metal_1.wav`，`audio.js` 增加 4 路轮转采样池，`harvest_hit` 按 `tree / stone / rich_ore` 分别播放；**拾取（`pickup`）与击破（`harvest_break`）音效保持原程序化合成不变**；`Audio` 不可用时自动回退原合成音（2026-12-11 · `2bcd496`）
+
+### Sprint 03（2026-12-11 · 采伐音效二次替换）
+
+- [x] **[UI-004（第二次）]** 采伐音效二次替换 —— 制作人原话：「砍木头音效替换为 `Z:\sound\impactWood_000.ogg`，挖铁音效替换为 `impactMetal_000.ogg`」（2026-12-11 · `9fc790a`）
+  - 落地：`assets/sfx/impactWood_000.ogg`（砍树）、`assets/sfx/impactMetal_000.ogg`（挖富铁矿）入库；石矿同步换成制作人 17:42 重新生成的 `stone_1.wav`（旧版哈希 `D88FB05C…` → 新版 `EDB4762E…`）。
+  - `audio.js` 的 `SAMPLE_SRC` 键位由 `chop/stone/metal` 改为 `wood/stone/metal`，与节点 `kind` 命名对齐；`harvest_hit` 映射不变（`tree→wood`、`stone→stone`、`rich_ore→metal`）。
+  - 校验：`node --check` 全绿、无头回归 `28/28` 通过、三个音频文件魔数正确（`OggS` / `RIFF`）。
+  - 遗留：旧 `assets/sfx/chop.wav`、`hit_metal_1.wav` 已无引用，等制作人确认后清理（未擅自删除）。
+  - ↳ 编号说明：本条沿用了制作人填的 `UI-004`，与 Sprint 02 的 `UI-004` 同名，故记作「第二次」以区分。
