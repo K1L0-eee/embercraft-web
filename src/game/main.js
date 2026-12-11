@@ -803,12 +803,16 @@
 
   document.getElementById("cheat-input").addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
+      // Enter/Escape must not bubble to the window handler: otherwise the same
+      // ESC that closes the console immediately opens the pause menu too.
       e.preventDefault();
+      e.stopPropagation();
       const input = e.target;
       runCheatCommand(input.value);
       input.value = "";
     } else if (e.key === "Escape") {
       e.preventDefault();
+      e.stopPropagation();
       setCheatOpen(false);
     }
   });
