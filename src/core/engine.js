@@ -553,6 +553,7 @@
       unarmedHintCd: 0,
       buffs: [],
       buffTick: 0,
+      attackBlocked: false,
       stats: {
         kills: 0,
         harvested: 0,
@@ -1083,18 +1084,26 @@
     const unarmed = !p.equipped || !WEAPONS[p.equipped];
     const w = unarmed ? WEAPONS.unarmed : WEAPONS[p.equipped];
     if (unarmed) {
-      if ((state.unarmedHintCd || 0) <= 0) {
+      if ((state.unarmedHintCd || 0) <= 0 && !state.attackBlocked) {
         state.unarmedHintCd = 6;
+        state.attackBlocked = true;
         emitError(state, "unarmed_attack", "空手只能轻击 8 点 · 按 E 打开背包工作台打造铁血大刀");
       }
     } else if (w.consumeType === "durability") {
       if ((p.durability[w.id] || 0) <= 0) {
-        emitError(state, "out_of_durability", "铁血大刀耐久耗尽！靠近工作台按 E 修复");
+        // Held attack must not spam the toast: one message per press
+        if (!state.attackBlocked) {
+          state.attackBlocked = true;
+          emitError(state, "out_of_durability", "铁血大刀耐久耗尽！靠近铁砧按 Q 修理");
+        }
         return false;
       }
     } else if (w.consumeType === "ammo") {
       if ((p.ammo[w.ammoKey] || 0) < (w.ammoPerShot || 1) && !isNextShotFree(state, p)) {
-        emitError(state, "out_of_ammo", `${w.ammoName}耗尽！靠近工作台按 E 补造或按 Q 切武器`);
+        if (!state.attackBlocked) {
+          state.attackBlocked = true;
+          emitError(state, "out_of_ammo", `${w.ammoName}耗尽！靠近铁砧按 Q 补造，或滚轮切换武器`);
+        }
         return false;
       }
     }
@@ -1210,7 +1219,7 @@
     const freeShot = freeEvery > 0 && p.shotCount % freeEvery === 0;
     if (!freeShot) {
       if ((p.ammo[w.ammoKey] || 0) < (w.ammoPerShot || 1)) {
-        emitError(state, "out_of_ammo", `${w.ammoName}已耗尽！`);
+        emitError(state, "out_of_ammo", `${w.ammoName}已耗尽！靠近铁砧按 Q 补造`);
         return;
       }
       p.ammo[w.ammoKey] -= w.ammoPerShot || 1;
@@ -1346,7 +1355,10 @@
     if (typeof inp.aimAngle === "number" && Number.isFinite(inp.aimAngle)) {
       p.aimAngle = inp.aimAngle;
     }
-    // Start attack/harvest BEFORE movement so the hero is rooted on the very same tick
+    // Start attack/harvest BEFORE movement so the hero is rooted on the very same tick.
+    // Holding the button must not repeat the "out of ammo / durability" toast: the
+    // latch clears only when the attack input is released.
+    if (!inp.attackPressed) state.attackBlocked = false;
     if (inp.attackPressed) {
       startAttackOrHarvest(state, p.aimAngle);
     }

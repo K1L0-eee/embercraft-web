@@ -500,7 +500,7 @@
       AudioMgr.playEvent({ type: "error" });
       renderer.consumeEvents([{
         type: "error",
-        message: `背包暂无${spec.name} · 按 E 打开工坊制作`,
+        message: `背包暂无${spec.name} · 按 E 打开背包工作台制作`,
         x: state.player.x,
         y: state.player.y
       }]);
