@@ -838,6 +838,34 @@
     return { ok: true, card };
   }
 
+  /**
+   * E 键的上下文交互目标：返回最近的可交互对象（"anvil" / "workbench" / "npc"）。
+   * 三个都够不着时返回 null —— UI 约定此时 E = 打开物品栏。
+   * 站点半径用 STATION_RADIUS，NPC 用 70；都够得着时取最近的。
+   */
+  function getInteractTarget(state) {
+    const p = state.player;
+    let best = null;
+    let bestD = Infinity;
+    const consider = (kind, x, y, radius) => {
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d <= radius && d < bestD) {
+        bestD = d;
+        best = kind;
+      }
+    };
+    for (let i = 0; i < state.buildings.length; i++) {
+      const b = state.buildings[i];
+      if (b.hp <= 0) continue;
+      if (b.kind === "anvil") consider("anvil", b.x, b.y, STATION_RADIUS);
+      else if (b.kind === "workbench") consider("workbench", b.x, b.y, STATION_RADIUS);
+    }
+    if (state.npc && state.npc.visible && state.npc.gachaUnlocked) {
+      consider("npc", state.npc.x, state.npc.y, 70);
+    }
+    return best;
+  }
+
   function getWorkbenches(state) {
     const list = [];
     for (let i = 0; i < state.buildings.length; i++) {
@@ -1931,6 +1959,7 @@
     getAnvils,
     isNearWorkbench,
     isNearAnvil,
+    getInteractTarget,
     isNearCampfire,
     isNearCampOrWorkbench,
     getNextWeaponUpgrade,

@@ -1145,11 +1145,6 @@
       return;
     }
     if (e.button === 2) {
-      // 靠近抽卡 NPC 时，右键优先打开抽卡，否则仍是取消放置
-      if (state.npc && state.npc.gachaUnlocked && Engine.isNearNpc(state)) {
-        setGachaOpen(true);
-        return;
-      }
       ui.buildKind = null;
       return;
     }
@@ -1241,9 +1236,19 @@
       return;
     }
     if (k === "e" && !ui.paused) {
-      if (ui.anvilOpen) setAnvilOpen(false);
-      if (ui.invOpen) setInvOpen(false);
-      setCraftOpen(!ui.craftOpen);
+      // E 是唯一的交互键：按距离决定打开哪个面板，周围什么都没有就是背包
+      if (ui.craftOpen || ui.anvilOpen || ui.invOpen || ui.gachaOpen) {
+        setCraftOpen(false);
+        setAnvilOpen(false);
+        setInvOpen(false);
+        setGachaOpen(false);
+        return;
+      }
+      const target = Engine.getInteractTarget(state);
+      if (target === "anvil") setAnvilOpen(true);
+      else if (target === "workbench") setCraftOpen(true);
+      else if (target === "npc") setGachaOpen(true);
+      else setInvOpen(true);
       return;
     }
     if (k === "m") {
