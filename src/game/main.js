@@ -1066,7 +1066,7 @@
       }
       logEl.className = "gacha-log";
       logEl.textContent = !status.unlocked
-        ? "抽卡尚未解锁：守过前两夜，第三天 NPC 会回来"
+        ? "抽卡尚未解锁：守过第一夜，第二天 NPC 就会带着它回来"
         : (status.gold < status.cost
           ? `金币不足（需要 ${status.cost}，现有 ${status.gold}）`
           : "三张盖牌，挑一张翻开");
@@ -1145,7 +1145,7 @@
       return;
     }
     if (e.button === 2) {
-      // 靠近第三天的 NPC 时，右键优先打开抽卡，否则仍是取消放置
+      // 靠近抽卡 NPC 时，右键优先打开抽卡，否则仍是取消放置
       if (state.npc && state.npc.gachaUnlocked && Engine.isNearNpc(state)) {
         setGachaOpen(true);
         return;

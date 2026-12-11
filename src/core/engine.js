@@ -565,7 +565,7 @@
         leaving: false,
         fade: 0,
         introDone: false,
-        day3Done: false,
+        gachaTalkDone: false,
         talkedDay3: false
       },
       dialogue: { active: false, id: null, index: 0, lines: [] },
@@ -667,7 +667,7 @@
     if (!state.dialogue || !state.dialogue.active) return false;
     const scriptId = state.dialogue.id;
     state.dialogue.active = false;
-    if (scriptId === "day3") {
+    if (scriptId === "gacha") {
       // 第三天这位不走了：留在营地当抽卡台
       state.npc.visible = true;
       state.npc.leaving = false;
@@ -783,7 +783,7 @@
     const st = getGachaStatus(state);
     if (!st.canDraw) {
       const msg = st.reason === "locked"
-        ? "抽卡还没解锁：守过前两夜，第三天 NPC 会带着它回来"
+        ? "抽卡还没解锁：守过第一夜，第二天 NPC 就会带着它回来"
         : (st.reason === "no_gold" ? `金币不足（一次 ${GACHA.cost}）` : "先把这次翻开的卡处理掉");
       emitError(state, st.reason || "gacha_locked", msg);
       return { ok: false, reason: st.reason };
@@ -1579,10 +1579,10 @@
       state.npc.introDone = true;
       startDialogue(state, "day1");
     }
-    // SYS-005: 第三天 NPC 带着抽卡回来
-    if (!state.npc.day3Done && state.day >= 3 && state.phase === "day") {
-      state.npc.day3Done = true;
-      startDialogue(state, "day3");
+    // SYS-005: 第二天 NPC 就带着抽卡回来
+    if (!state.npc.gachaTalkDone && state.day >= 2 && state.phase === "day") {
+      state.npc.gachaTalkDone = true;
+      startDialogue(state, "gacha");
     }
 
     // Dialogue freezes the world (time keeps breathing for animations, nothing else moves)

@@ -384,7 +384,7 @@
       { style: "banner", text: "按 E 打开背包工作台，先造一把大刀。空手……打不了硬仗。" },
       { style: "banner", text: "造好铁砧后，走近它按 Q：升级武器、补弹药、修刀都在那儿。" }
     ],
-    day3: [
+    gacha: [
       { style: "banner", text: "又见面了。看来你还没死。" },
       { style: "bubble", text: "我给你带了点东西——金币在这儿能换运气。" },
       { style: "banner", text: "走到我旁边，点鼠标右键，抽一张。抽到什么，全看命。" }
