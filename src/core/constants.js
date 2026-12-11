@@ -43,6 +43,23 @@
   };
 
   const WEAPONS = {
+    // Bare hands: always available, weak, costs nothing. Only used while
+    // player.equipped === null (before the broad blade is crafted).
+    unarmed: {
+      id: "unarmed",
+      name: "徒手",
+      tier: 0,
+      mode: "melee",
+      damage: 8,
+      cooldown: 0.62,
+      range: 44,
+      arcRad: 1.3,
+      knockback: 70,
+      consumeType: "none",
+      durationSec: 0.44,
+      fireRatio: 0.50,
+      impactCell: 2
+    },
     broad_blade: {
       id: "broad_blade",
       name: "铁血大刀",
@@ -187,7 +204,8 @@
     { id: "wall", type: "placeable", category: "build", name: "防御围墙", station: null, cost: { wood: 3, stone: 2 }, desc: "阻挡怪物路径 · 120 HP" },
     { id: "brazier", type: "placeable", category: "build", name: "供暖火盆", station: null, cost: { wood: 4, stone: 3 }, desc: "周围撑起 +75px 驱雾暖光圈" },
     { id: "turret", type: "placeable", category: "build", name: "自动箭塔", station: "workbench", cost: { wood: 5, stone: 4, iron: 3 }, desc: "自动索敌高伤慢射 · 伤害 20" },
-    { id: "crossbow", type: "weapon", category: "weapon", name: "Lv.2 猎魔连弩", station: "workbench", cost: { wood: 6, stone: 4, iron: 3 }, desc: "远程射击 · 附赠 20 枚雷光弩箭" },
+    { id: "broad_blade", type: "weapon", category: "weapon", name: "Lv.1 铁血大刀", station: "workbench", cost: { wood: 2, stone: 1 }, desc: "扇形近战挥砍 · 伤害 25 · 耐久 45" },
+    { id: "crossbow", type: "weapon", category: "weapon", name: "Lv.2 猎魔连弩", station: "workbench", cost: { wood: 6, stone: 4, iron: 3 }, requires: "broad_blade", desc: "远程射击 · 附赠 20 枚雷光弩箭" },
     { id: "sun_cannon", type: "weapon", category: "weapon", name: "Lv.3 炎阳三连炮", station: "workbench", cost: { wood: 8, stone: 8, iron: 6 }, requires: "crossbow", desc: "三发扇形弹幕 · 附赠 18 枚炎阳火弹" },
     { id: "ammo_bolt", type: "ammo", category: "supply", name: "雷光弩箭 ×12", station: "workbench", cost: { wood: 2, stone: 1 }, requires: "crossbow", ammoKey: "bolt", amount: 12, desc: "猎魔连弩弹药" },
     { id: "ammo_ember", type: "ammo", category: "supply", name: "炎阳火弹 ×10", station: "workbench", cost: { wood: 2, stone: 2 }, requires: "sun_cannon", ammoKey: "ember_shell", amount: 10, desc: "炎阳三连炮弹药" },

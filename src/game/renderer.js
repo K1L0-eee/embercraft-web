@@ -171,9 +171,9 @@
         const ev = events[i];
         if (ev.type === "melee_slash") {
           fx.slashes.push({ x: ev.x, y: ev.y - 8, angle: ev.angle, age: 0, dur: 0.21 });
-          if (ev.hitCount === 0) {
+          if (ev.hitCount === 0 && ev.weaponId !== "unarmed") {
             pushFloatText(ev.x + Math.cos(ev.angle) * 20, ev.y - 24, "空挥 · 不耗耐久", "#94a3b8", 0.7);
-          } else {
+          } else if (ev.hitCount > 0) {
             fx.shakeTimer = 0.08;
             fx.shakeMag = 1.5;
           }
@@ -249,6 +249,19 @@
         };
       }
       const w = rigData.weapons[player.equipped];
+      if (!w) {
+        // Unarmed: no weapon sprite, just the bare-handed hero frames
+        return {
+          isHarvestTool: false,
+          unarmed: true,
+          mode: "melee",
+          sourceFile: null,
+          cell: 0,
+          size: 0,
+          pivot: { x: 0, y: 0 },
+          recoilMult: 1.0
+        };
+      }
       return {
         isHarvestTool: false,
         mode: w.mode,
@@ -379,6 +392,7 @@
       };
 
       const drawWeapon = () => {
+        if (!vis.sourceFile) return; // unarmed: bare hands only
         const wImg = imgs[vis.sourceFile];
         if (!wImg || !wImg.complete) return;
         ctx.save();

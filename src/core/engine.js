@@ -206,10 +206,10 @@
         moving: false,
         walkTime: 0,
         cooldown: 0,
-        equipped: "broad_blade",
-        unlockedWeapons: ["broad_blade"],
+        equipped: null,
+        unlockedWeapons: [],
         durability: {
-          broad_blade: WEAPONS.broad_blade.maxDurability
+          broad_blade: 0
         },
         ammo: {
           bolt: 0,
@@ -241,6 +241,7 @@
       waveInitialized: false,
       nextEntityId: 1,
       fogToastCd: 0,
+      unarmedHintCd: 0,
       stats: {
         kills: 0,
         harvested: 0,
@@ -365,6 +366,9 @@
       const reqName = WEAPONS[r.requires] ? WEAPONS[r.requires].name : r.requires;
       return res("locked", `需先制作${reqName}`);
     }
+    if (r.type === "repair" && p.unlockedWeapons.indexOf("broad_blade") === -1) {
+      return res("locked", "需先打造铁血大刀");
+    }
     if (r.type === "repair" && (p.durability.broad_blade || 0) >= WEAPONS.broad_blade.maxDurability) {
       return res("full", "大刀耐久已满");
     }
@@ -403,6 +407,9 @@
       p.unlockedWeapons.push(w.id);
       p.equipped = w.id;
       p.action = null;
+      if (w.consumeType === "durability") {
+        p.durability[w.id] = w.maxDurability;
+      }
       if (w.consumeType === "ammo") {
         p.ammo[w.ammoKey] = (p.ammo[w.ammoKey] || 0) + (w.unlockAmmo || 16);
       }
@@ -707,8 +714,14 @@
       return true;
     }
 
-    const w = WEAPONS[p.equipped];
-    if (w.consumeType === "durability") {
+    const unarmed = !p.equipped || !WEAPONS[p.equipped];
+    const w = unarmed ? WEAPONS.unarmed : WEAPONS[p.equipped];
+    if (unarmed) {
+      if ((state.unarmedHintCd || 0) <= 0) {
+        state.unarmedHintCd = 6;
+        emitError(state, "unarmed_attack", "空手只能轻击 8 点 · 按 E 打开背包工作台打造铁血大刀");
+      }
+    } else if (w.consumeType === "durability") {
       if ((p.durability[w.id] || 0) <= 0) {
         emitError(state, "out_of_durability", "铁血大刀耐久耗尽！靠近工作台按 E 修复");
         return false;
@@ -939,6 +952,7 @@
 
     state.timeSec += dt;
     if (state.fogToastCd > 0) state.fogToastCd = Math.max(0, state.fogToastCd - dt);
+    if (state.unarmedHintCd > 0) state.unarmedHintCd = Math.max(0, state.unarmedHintCd - dt);
     if (state.player.hurtTimer > 0) state.player.hurtTimer = Math.max(0, state.player.hurtTimer - dt);
     if (state.player.cooldown > 0) state.player.cooldown = Math.max(0, state.player.cooldown - dt);
 

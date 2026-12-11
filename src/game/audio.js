@@ -45,6 +45,51 @@
       return ctx;
     }
 
+    // ---- Real sampled hit SFX (harvest swing only) ----
+    // Only the chopping/mining impact is sampled; pickup & node-break stay procedural.
+    const SAMPLE_SRC = {
+      chop: "assets/sfx/chop.wav",
+      stone: "assets/sfx/stone_1.wav",
+      metal: "assets/sfx/hit_metal_1.wav"
+    };
+    const SAMPLE_POOL_SIZE = 4;
+    const samplePools = {};
+
+    function samplePool(name) {
+      if (samplePools[name]) return samplePools[name];
+      const src = SAMPLE_SRC[name];
+      if (!src || typeof Audio === "undefined") return null;
+      const pool = { list: [], idx: 0 };
+      for (let i = 0; i < SAMPLE_POOL_SIZE; i++) {
+        try {
+          const el = new Audio(src);
+          el.preload = "auto";
+          pool.list.push(el);
+        } catch (_err) {
+          // Audio element unavailable: fall back to the procedural tone
+        }
+      }
+      samplePools[name] = pool;
+      return pool;
+    }
+
+    function playSample(name, gain) {
+      if (muted || volume <= 0.001) return false;
+      const pool = samplePool(name);
+      if (!pool || !pool.list.length) return false;
+      const el = pool.list[pool.idx % pool.list.length];
+      pool.idx += 1;
+      try {
+        el.volume = Math.max(0, Math.min(1, (gain || 0.85) * volume));
+        el.currentTime = 0;
+        const played = el.play();
+        if (played && typeof played.catch === "function") played.catch(() => {});
+      } catch (_err) {
+        return false;
+      }
+      return true;
+    }
+
     function tone(freq0, freq1, dur, type, vol, delay) {
       const ac = ensureContext();
       if (!ac) return;
@@ -71,9 +116,13 @@
         case "melee_slash":
           tone(360, 140, 0.09, "triangle", 0.08);
           break;
-        case "harvest_hit":
-          tone(ev.kind === "tree" ? 190 : 520, ev.kind === "tree" ? 110 : 320, 0.07, ev.kind === "tree" ? "triangle" : "square", 0.07);
+        case "harvest_hit": {
+          const sampleName = ev.kind === "tree" ? "chop" : (ev.kind === "rich_ore" ? "metal" : "stone");
+          if (!playSample(sampleName, 0.85)) {
+            tone(ev.kind === "tree" ? 190 : 520, ev.kind === "tree" ? 110 : 320, 0.07, ev.kind === "tree" ? "triangle" : "square", 0.07);
+          }
           break;
+        }
         case "harvest_break":
           tone(280, 560, 0.12, "triangle", 0.08);
           break;
@@ -164,8 +213,16 @@
       tone(659, 880, 0.12, "triangle", 0.09, 0.07);
     }
 
+    function unlock() {
+      const ac = ensureContext();
+      samplePool("chop");
+      samplePool("stone");
+      samplePool("metal");
+      return ac;
+    }
+
     return {
-      unlock: ensureContext,
+      unlock,
       setMuted,
       isMuted() { return muted; },
       setVolume,

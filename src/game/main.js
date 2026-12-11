@@ -241,6 +241,7 @@
       return `<span class="px-sprite px-prop" style="background-position:${spritePos(propMap[id], 15)};"></span>`;
     }
     const weaponImgMap = {
+      broad_blade: "assets/generated/weapon_broad_blade.png",
       crossbow: "assets/generated/weapon_crossbow.png",
       sun_cannon: "assets/generated/weapon_sun_cannon.png"
     };
@@ -305,30 +306,28 @@
       const r = list[i];
       const st = Engine.getRecipeStatus(state, r.id);
       const stationText = r.station === "workbench" ? "需工作台" : (r.station === "campfire" ? "需篝火" : "徒手");
+      const actionLabel = r.type === "weapon" ? "打造" : "制作";
 
-      const card = document.createElement("div");
-      card.className = `craft-card${st.canCraft ? " ready" : ""}`;
-      card.innerHTML = `
-        <div class="craft-card-head">
-          <div class="craft-preview-box">${renderRecipePreviewHtml(r.id)}</div>
-          <div class="craft-info">
-            <div class="craft-card-top">
-              <span class="craft-name">${r.name}</span>
-              ${r.type === "placeable" ? `<span class="craft-owned">背包 ×${st.owned}</span>` : ""}
-            </div>
-            <div class="craft-desc">${r.desc}</div>
-          </div>
-        </div>
-        <div class="craft-cost-row">${renderCostRowHtml(r.cost, state.inventory)}</div>
-        <div class="craft-foot">
-          <span class="craft-tag">${stationText}</span>
-          <div class="craft-btns">
-            ${r.type === "placeable" && st.owned > 0 ? `<button class="mini-btn place" data-place-id="${r.id}">去放置</button>` : ""}
-            <button class="mini-btn primary" data-craft-id="${r.id}" ${st.canCraft ? "" : "disabled"}>${st.canCraft ? "制作" : st.label}</button>
-          </div>
+      const ownedBadge = r.type === "placeable" && st.owned > 0 ? `<span class="tile-badge">×${st.owned}</span>` : "";
+      const lockBadge = st.reason === "locked" ? `<span class="tile-badge lock">🔒</span>` : "";
+      const placeBtn = r.type === "placeable" && st.owned > 0
+        ? `<button class="tile-btn place" data-place-id="${r.id}">去放置</button>`
+        : "";
+
+      const tile = document.createElement("div");
+      tile.className = `craft-tile${st.canCraft ? " ready" : " blocked"}`;
+      tile.title = `${r.desc} · ${stationText}`;
+      tile.innerHTML = `
+        ${ownedBadge}${lockBadge}
+        <div class="tile-icon">${renderRecipePreviewHtml(r.id)}</div>
+        <div class="tile-name">${r.name}</div>
+        <div class="tile-cost">${renderCostRowHtml(r.cost, state.inventory)}</div>
+        <div class="tile-foot">
+          ${placeBtn}
+          <button class="tile-btn primary" data-craft-id="${r.id}" ${st.canCraft ? "" : "disabled"}>${st.canCraft ? actionLabel : st.label}</button>
         </div>
       `;
-      grid.appendChild(card);
+      grid.appendChild(tile);
     }
 
     grid.querySelectorAll("[data-craft-id]").forEach((btn) => {
@@ -373,6 +372,57 @@
     ui.buildKind = kind;
   }
 
+  const WEAPON_ICONS = {
+    broad_blade: "assets/generated/weapon_broad_blade.png",
+    crossbow: "assets/generated/weapon_crossbow.png",
+    sun_cannon: "assets/generated/weapon_sun_cannon.png"
+  };
+
+  // Bottom-right floating weapon status: durability bar / ammo count.
+  // Hidden on the title screen, shows a bare-hand hint while unarmed.
+  function syncWeaponCorner(p, w) {
+    const el = document.getElementById("hud-weapon-corner");
+    if (!el) return;
+    if (!state || state.status !== "playing") {
+      el.classList.add("hidden");
+      return;
+    }
+    el.classList.remove("hidden");
+
+    const iconEl = document.getElementById("wc-icon");
+    const nameEl = document.getElementById("wc-name");
+    const fillEl = document.getElementById("wc-fill");
+    const valEl = document.getElementById("wc-value");
+
+    if (!w) {
+      el.classList.add("empty");
+      iconEl.style.backgroundImage = "none";
+      nameEl.textContent = "空手";
+      fillEl.style.width = "0%";
+      fillEl.className = "wc-fill";
+      valEl.textContent = "按 E 打造大刀";
+      return;
+    }
+
+    el.classList.remove("empty");
+    iconEl.style.backgroundImage = `url('${WEAPON_ICONS[w.id] || ""}')`;
+    nameEl.textContent = w.name;
+
+    if (w.consumeType === "durability") {
+      const cur = p.durability[w.id] || 0;
+      const ratio = Math.max(0, Math.min(1, cur / w.maxDurability));
+      fillEl.style.width = `${ratio * 100}%`;
+      fillEl.className = `wc-fill${ratio <= 0.25 ? " low" : ""}`;
+      valEl.textContent = `耐久 ${cur}/${w.maxDurability}`;
+    } else {
+      const ammo = p.ammo[w.ammoKey] || 0;
+      const full = Math.max(1, w.unlockAmmo || 20);
+      fillEl.style.width = `${Math.max(0, Math.min(1, ammo / full)) * 100}%`;
+      fillEl.className = `wc-fill${ammo <= 3 ? " low" : ""}`;
+      valEl.textContent = `${w.ammoName} ${ammo}`;
+    }
+  }
+
   function syncHud() {
     if (!state) return;
     const p = state.player;
@@ -397,12 +447,9 @@
     document.getElementById("hud-stone").textContent = state.inventory.stone;
     document.getElementById("hud-iron").textContent = state.inventory.iron;
 
-    const w = Constants.WEAPONS[p.equipped];
-    const wStat = w.consumeType === "durability"
-      ? `耐久 ${p.durability[w.id]}/${w.maxDurability}`
-      : `${w.ammoName} ${p.ammo[w.ammoKey] || 0}`;
-    document.getElementById("hud-weapon").textContent = `${w.name} · ${wStat}`;
+    const w = p.equipped ? Constants.WEAPONS[p.equipped] : null;
     document.getElementById("hud-fog").textContent = `${Engine.getCampfireRadius(state)}px`;
+    syncWeaponCorner(p, w);
 
     const skipBtn = document.getElementById("btn-skip-night");
     skipBtn.disabled = state.status !== "playing" || state.phase === "night";
