@@ -249,6 +249,27 @@
     return Math.max(1, (w.pellets || 1) + (spec.extraPellets || 0));
   }
 
+  /**
+   * Weapon stats at a given level (defaults to the current level), INCLUDING
+   * active buffs. Used by the anvil panel to show "current → after upgrade".
+   */
+  function getWeaponStats(state, weaponId, levelOverride) {
+    const w = WEAPONS[weaponId];
+    if (!w) return null;
+    const lv = Math.max(1, Math.min(WEAPON_MAX_LEVEL, levelOverride || getWeaponLevel(state, weaponId)));
+    const spec = getWeaponLevelSpec(weaponId, lv);
+    const mods = getBuffMods(state);
+    const pct = Math.min(3, Math.max(0.1, 1 + (spec.damagePct || 0) + mods.damagePct));
+    return {
+      level: lv,
+      pct,
+      damage: Math.max(1, Math.round((w.damage || 0) * pct)),
+      maxDurability: spec.maxDurability !== undefined ? spec.maxDurability : (w.maxDurability || 0),
+      cooldown: Math.max(0.1, (w.cooldown || 0) * (1 + (spec.cooldownPct || 0))),
+      pellets: Math.max(1, (w.pellets || 1) + (spec.extraPellets || 0))
+    };
+  }
+
   /** Live upgrade status of one weapon, for the anvil panel. */
   function getWeaponUpgradeInfo(state, weaponId) {
     const w = WEAPONS[weaponId];
@@ -1639,6 +1660,7 @@
     getEffectiveCost,
     getWeaponDamage,
     getWeaponLevel,
+    getWeaponStats,
     getMaxDurability,
     getWeaponCooldown,
     getWeaponPellets,

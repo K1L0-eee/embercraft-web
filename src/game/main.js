@@ -241,7 +241,7 @@
       <span class="st-badge ok">🔧 修理 · 🏹 弹药 · ⚒ 武器升级（下一步开放）</span>
     `;
 
-    // ---- Weapon upgrades (BAL-002) ----
+    // ---- Weapon upgrades (BAL-002): always show 当前 → 升级后 ----
     const upGrid = document.getElementById("anvil-upgrades");
     upGrid.innerHTML = "";
     const order = Constants.WEAPON_ORDER;
@@ -250,25 +250,49 @@
       const info = Engine.getWeaponUpgradeInfo(state, wid);
       if (!info) continue;
       const w = Constants.WEAPONS[wid];
-      const badge = info.owned ? `Lv.${info.level}` : "🔒";
-      const costHtml = info.cost
-        ? renderCostRowHtml(info.cost, state.inventory)
-        : `<span class="cost-chip">已达满级</span>`;
-      const btnLabel = info.maxed ? "已满级" : (info.canUpgrade ? info.label : info.label);
-      const btn = info.owned && !info.maxed
-        ? `<button class="tile-btn primary" data-upgrade-id="${wid}" ${info.canUpgrade ? "" : "disabled"}>${btnLabel}</button>`
+      const cur = Engine.getWeaponStats(state, wid);
+      const nxt = info.maxed ? null : Engine.getWeaponStats(state, wid, info.nextLevel);
+      const levelBadge = info.owned ? `Lv.${info.level}` : "未解锁";
+
+      let numsHtml;
+      if (!info.owned) {
+        numsHtml = `<div class="upg-nums"><span class="dim">先在 [E] 背包工作台解锁，之后可来这里升到 Lv.${info.maxLevel}</span></div>`;
+      } else if (nxt) {
+        const rows = [];
+        rows.push(`伤害 当前 <b>${cur.damage}</b> → 升级后 <b class="up">${nxt.damage}</b>`);
+        rows.push(`威力倍率 ${pctText(cur.pct)} → ${pctText(nxt.pct)}`);
+        if (nxt.maxDurability !== cur.maxDurability) rows.push(`耐久上限 ${cur.maxDurability} → ${nxt.maxDurability}`);
+        if (Math.abs(nxt.cooldown - cur.cooldown) > 1e-6) rows.push(`攻击间隔 ${cur.cooldown.toFixed(2)}s → ${nxt.cooldown.toFixed(2)}s`);
+        if (nxt.pellets !== cur.pellets) rows.push(`单次弹丸 ${cur.pellets} → ${nxt.pellets} 发`);
+        numsHtml = `<div class="upg-nums">${rows.join("<br>")}</div>`;
+      } else {
+        const bits = [`伤害 <b>${cur.damage}</b>（倍率 ${pctText(cur.pct)}）`];
+        if (cur.maxDurability) bits.push(`耐久上限 ${cur.maxDurability}`);
+        if (w.mode === "spread") bits.push(`单次弹丸 ${cur.pellets} 发`);
+        numsHtml = `<div class="upg-nums">${bits.join(" · ")} <span class="dim">· 已达满级</span></div>`;
+      }
+
+      const costHtml = info.cost ? renderCostRowHtml(info.cost, state.inventory) : "";
+      const btnHtml = info.owned && !info.maxed
+        ? `<button class="tile-btn primary" data-upgrade-id="${wid}" ${info.canUpgrade ? "" : "disabled"}>${
+            info.canUpgrade ? `升级到 Lv.${info.nextLevel}` : info.label
+          }</button>`
         : `<button class="tile-btn" disabled>${info.label}</button>`;
-      const tile = document.createElement("div");
-      tile.className = `craft-tile${info.canUpgrade ? " ready" : " blocked"}`;
-      tile.title = info.owned ? `${w.name} Lv.${info.level} / ${info.maxLevel}` : "尚未解锁这把武器";
-      tile.innerHTML = `
-        <span class="tile-badge${info.owned ? "" : " lock"}">${badge}</span>
-        <div class="tile-icon">${renderRecipePreviewHtml(wid)}</div>
-        <div class="tile-name">${w.name}</div>
-        <div class="tile-cost">${costHtml}</div>
-        <div class="tile-foot">${btn}</div>
+
+      const row = document.createElement("div");
+      row.className = `upg-row${info.canUpgrade ? " ready" : " blocked"}`;
+      row.innerHTML = `
+        <div class="upg-icon">${renderRecipePreviewHtml(wid)}</div>
+        <div class="upg-main">
+          <div class="upg-title">${w.name}<span class="upg-lv${info.owned ? "" : " lock"}">${levelBadge}</span></div>
+          ${numsHtml}
+        </div>
+        <div class="upg-side">
+          <div class="upg-cost">${costHtml}</div>
+          ${btnHtml}
+        </div>
       `;
-      upGrid.appendChild(tile);
+      upGrid.appendChild(row);
     }
     upGrid.querySelectorAll("[data-upgrade-id]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -325,6 +349,10 @@
   function spritePos(idx, total) {
     if (total <= 1) return "0% 0%";
     return `${((idx / (total - 1)) * 100).toFixed(4)}% 0%`;
+  }
+
+  function pctText(v) {
+    return `${Math.round((v || 0) * 100)}%`;
   }
 
   function renderRecipePreviewHtml(id) {
@@ -510,12 +538,16 @@
       fillEl.style.width = "0%";
       fillEl.className = "wc-fill";
       valEl.textContent = "按 E 打造大刀";
+      const dmgEl2 = document.getElementById("wc-dmg");
+      if (dmgEl2) dmgEl2.textContent = "伤害 8（徒手）";
       return;
     }
 
     el.classList.remove("empty");
     iconEl.style.backgroundImage = `url('${WEAPON_ICONS[w.id] || ""}')`;
     nameEl.textContent = `${w.name} Lv.${Engine.getWeaponLevel(state, w.id)}`;
+    const dmgEl = document.getElementById("wc-dmg");
+    if (dmgEl) dmgEl.textContent = `伤害 ${Engine.getWeaponDamage(state, w.id)}`;
 
     if (w.consumeType === "durability") {
       const maxDur = Engine.getMaxDurability(state, w.id);
