@@ -384,6 +384,37 @@
     @keyframes wcPulse { from { opacity: 0.5; } to { opacity: 1; } }
     .wc-value { font-size: 10.5px; font-weight: 800; color: #cbd5e1; letter-spacing: 0.2px; }
 
+    /* Active buff / debuff chips (top-left of the stage) */
+    .buff-bar {
+      position: absolute;
+      left: 10px;
+      top: 10px;
+      z-index: 6;
+      pointer-events: none;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      max-width: 58%;
+    }
+
+    .buff-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(2, 6, 23, 0.8);
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      white-space: nowrap;
+    }
+
+    .buff-chip.buff { border-color: #10b981; color: #6ee7b7; }
+    .buff-chip.nerf { border-color: #ef4444; color: #fca5a5; }
+    .buff-chip .st { color: #fde047; }
+
     .craft-tabs {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -579,6 +610,9 @@
     <div class="stage-wrap">
       <canvas id="game-canvas" width="1024" height="600"></canvas>
 
+      <!-- ACTIVE BUFFS (top-left) -->
+      <div class="buff-bar" id="hud-buffs"></div>
+
       <!-- WEAPON STATUS CORNER (bottom-right · pointer-events: none) -->
       <div class="weapon-corner hidden" id="hud-weapon-corner">
         <div class="wc-icon px-sprite" id="wc-icon"></div>
@@ -599,6 +633,7 @@
             <div><b>[E] 打开背包工作台</b>：造工作台/武器/补给</div>
             <div><b>[1] [2] [3] [4]</b>：近身放置携带设施</div>
             <div><b>[Q] / 滚轮 / [N]</b>：切武器 / 提前入夜</div>
+            <div><b>[P] 调试</b>：随机获得一个 buff（开发期，Shift+P 清空）</div>
             <div><b>ESC</b>：取消放置 / 暂停与选项</div>
           </div>
           <button class="btn-primary" id="btn-start">开始守夜（按 Enter）</button>

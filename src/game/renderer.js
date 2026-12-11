@@ -186,6 +186,16 @@
           if (parts.length) {
             pushFloatText(ev.x, ev.y - 18, parts.join(" "), yKeys.includes("iron") ? "#fb923c" : (yKeys[0] === "wood" ? "#86efac" : "#e2e8f0"), 0.9);
           }
+        } else if (ev.type === "buff_gain") {
+          pushFloatText(
+            ev.x,
+            ev.y - 28,
+            `「${ev.name}」`,
+            ev.kind === "buff" ? "#6ee7b7" : "#fca5a5",
+            1.1
+          );
+        } else if (ev.type === "heal") {
+          pushFloatText(ev.x, ev.y - 20, `+${ev.amount}`, "#6ee7b7", 0.7);
         } else if (ev.type === "pickup") {
           const label = ev.resource === "wood"
             ? "木材"

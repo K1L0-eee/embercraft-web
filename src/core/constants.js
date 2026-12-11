@@ -296,6 +296,29 @@
     };
   }
 
+  /**
+   * Roguelike buffs / debuffs (SYS-006).
+   * Effects NEVER touch raw numbers like WEAPONS.damage: they only contribute
+   * percentage points / flats into one modifier object built by Engine.getBuffMods().
+   * damagePct only affects the held weapon; turretPct / turretRatePct only the turrets.
+   */
+  const BUFFS = {
+    regen: { id: "regen", kind: "buff", name: "篝火余温", desc: "每 3 秒回复 2 点生命", mods: { regenAmount: 2, regenInterval: 3 } },
+    power: { id: "power", kind: "buff", name: "刃上添火", desc: "武器伤害 +15%", mods: { damagePct: 0.15 } },
+    swift: { id: "swift", kind: "buff", name: "轻身步法", desc: "移动速度 +12%", mods: { speedPct: 0.12 } },
+    vigor: { id: "vigor", kind: "buff", name: "夜行体魄", desc: "生命上限 +20", mods: { maxHpFlat: 20 } },
+    light: { id: "light", kind: "buff", name: "旺火", desc: "安全光圈 +40px", mods: { lightFlat: 40 } },
+    ammo: { id: "ammo", kind: "buff", name: "省着点打", desc: "每 5 次射击免 1 发弹药", mods: { ammoFreeEvery: 5 } },
+    chop: { id: "chop", kind: "buff", name: "老木匠手", desc: "采伐速度 +20%", mods: { harvestPct: 0.2 } },
+    thrift: { id: "thrift", kind: "buff", name: "精打细算", desc: "制作耗材 −20%", mods: { costPct: -0.2 } },
+    turret_dmg: { id: "turret_dmg", kind: "buff", name: "塔尖淬火", desc: "箭塔伤害 +25%", mods: { turretPct: 0.25 } },
+    turret_rate: { id: "turret_rate", kind: "buff", name: "连射机括", desc: "箭塔射速 +15%", mods: { turretRatePct: 0.15 } },
+    slow: { id: "slow", kind: "nerf", name: "湿透的靴子", desc: "移动速度 −10%", mods: { speedPct: -0.1 } },
+    bleed: { id: "bleed", kind: "nerf", name: "暗影侵体", desc: "每秒 −0.5 生命（最低留 1）", mods: { hpDrainPerSec: 0.5 } },
+    hunt: { id: "hunt", kind: "nerf", name: "被盯上了", desc: "怪物移速 +10%", mods: { enemySpeedPct: 0.1 } },
+    gloom: { id: "gloom", kind: "nerf", name: "阴云压顶", desc: "安全光圈 −30px", mods: { lightFlat: -30 } }
+  };
+
   const ACHIEVEMENTS = {
     first_harvest: { id: "first_harvest", title: "林间初伐", desc: "首次砍伐树木或开采矿石获取建材" },
     first_build: { id: "first_build", title: "营地雏形", desc: "在安全区内建起第一座防御建筑" },
@@ -322,6 +345,7 @@
     ENEMIES,
     WAVES,
     getWavePlan,
+    BUFFS,
     ACHIEVEMENTS
   };
 });

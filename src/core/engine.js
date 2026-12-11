@@ -23,6 +23,7 @@
     BUILDINGS,
     RECIPES,
     ENEMIES,
+    BUFFS,
     getWavePlan,
     ACHIEVEMENTS
   } = Constants;
@@ -73,12 +74,186 @@
     }
   }
 
+  /* ==================== Roguelike buffs / modifiers (SYS-006) ==================== */
+
+  function getBuffStacks(state, id) {
+    const list = state.buffs || [];
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id === id) return list[i].stacks;
+    }
+    return 0;
+  }
+
+  /**
+   * Aggregate every active buff / debuff into ONE flat modifier object.
+   * Percentages are additive percentage points (never multiplicative), so the
+   * stacking rule lives in exactly one place.
+   */
+  function getBuffMods(state) {
+    const out = {
+      damagePct: 0,
+      speedPct: 0,
+      maxHpFlat: 0,
+      lightFlat: 0,
+      harvestPct: 0,
+      costPct: 0,
+      turretPct: 0,
+      turretRatePct: 0,
+      enemySpeedPct: 0,
+      hpDrainPerSec: 0,
+      regenAmount: 0,
+      regenInterval: 3,
+      ammoFreeEvery: 0
+    };
+    const list = state.buffs || [];
+    for (let i = 0; i < list.length; i++) {
+      const entry = list[i];
+      const def = BUFFS[entry.id];
+      if (!def) continue;
+      const stacks = entry.stacks || 1;
+      const mods = def.mods || {};
+      const keys = Object.keys(mods);
+      for (let k = 0; k < keys.length; k++) {
+        const key = keys[k];
+        if (key === "regenInterval") {
+          out.regenInterval = mods.regenInterval;
+        } else if (key === "ammoFreeEvery") {
+          out.ammoFreeEvery = out.ammoFreeEvery > 0
+            ? Math.min(out.ammoFreeEvery, mods.ammoFreeEvery)
+            : mods.ammoFreeEvery;
+        } else if (out[key] !== undefined) {
+          out[key] += mods[key] * stacks;
+        }
+      }
+    }
+    return out;
+  }
+
+  function addBuff(state, id, stacks) {
+    const def = BUFFS[id];
+    if (!def) return false;
+    const amount = Math.max(1, Math.round(stacks || 1));
+    let entry = null;
+    for (let i = 0; i < state.buffs.length; i++) {
+      if (state.buffs[i].id === id) {
+        entry = state.buffs[i];
+        break;
+      }
+    }
+    if (entry) {
+      entry.stacks += amount;
+    } else {
+      entry = { id, kind: def.kind, name: def.name, stacks: amount };
+      state.buffs.push(entry);
+    }
+    state.events.push({
+      type: "buff_gain",
+      id,
+      kind: def.kind,
+      name: def.name,
+      desc: def.desc,
+      stacks: entry.stacks,
+      x: state.player.x,
+      y: state.player.y
+    });
+    return true;
+  }
+
+  function removeBuff(state, id) {
+    for (let i = state.buffs.length - 1; i >= 0; i--) {
+      if (state.buffs[i].id !== id) continue;
+      if (state.buffs[i].stacks <= 1) state.buffs.splice(i, 1);
+      else state.buffs[i].stacks -= 1;
+      return true;
+    }
+    return false;
+  }
+
+  function clearBuffs(state) {
+    state.buffs = [];
+    state.buffTick = 0;
+  }
+
+  /** Per-tick buff settlement: max-HP modifier, life drain, periodic regen. */
+  function applyBuffTick(state, mods, dt) {
+    const p = state.player;
+    const maxHp = (p.baseMaxHp || PLAYER.maxHp) + (mods.maxHpFlat || 0);
+    if (p.maxHp !== maxHp) {
+      p.maxHp = maxHp;
+      if (p.hp > maxHp) p.hp = maxHp;
+    }
+    if (mods.hpDrainPerSec > 0 && p.hp > 1) {
+      p.hp = Math.max(1, p.hp - mods.hpDrainPerSec * dt);
+    }
+    if (mods.regenAmount > 0) {
+      state.buffTick += dt;
+      const interval = Math.max(0.5, mods.regenInterval || 3);
+      while (state.buffTick >= interval) {
+        state.buffTick -= interval;
+        if (p.hp < p.maxHp) {
+          p.hp = Math.min(p.maxHp, p.hp + mods.regenAmount);
+          state.events.push({ type: "heal", amount: mods.regenAmount, x: p.x, y: p.y });
+        }
+      }
+    } else {
+      state.buffTick = 0;
+    }
+  }
+
+  /**
+   * THE single exit for weapon damage: base value (100%) × (1 + upgrade% + buff%).
+   * Additive percentage points, clamped to 300% so stacking can never run away.
+   */
+  function getWeaponDamage(state, weaponId) {
+    const w = WEAPONS[weaponId];
+    if (!w) return 0;
+    const mods = getBuffMods(state);
+    const upgradePct = w.upgradePct || 0;
+    const pct = Math.min(3, Math.max(0.1, 1 + upgradePct + mods.damagePct));
+    return Math.max(1, Math.round((w.damage || 0) * pct));
+  }
+
+  /** Turrets do NOT inherit weapon buffs; they read their own turret channels. */
+  function getTurretStats(state) {
+    const spec = BUILDINGS.turret;
+    const mods = getBuffMods(state);
+    const dmgPct = Math.min(3, Math.max(0.1, 1 + mods.turretPct));
+    const ratePct = Math.min(3, Math.max(0.2, 1 + mods.turretRatePct));
+    return {
+      damage: Math.max(1, Math.round(spec.damage * dmgPct)),
+      cooldown: spec.cooldown / ratePct,
+      range: spec.range,
+      projSpeed: spec.projSpeed,
+      projCell: spec.projCell
+    };
+  }
+
+  /** Recipe costs after the "精打细算" style modifiers (rounded up, never negative). */
+  function getEffectiveCost(state, cost) {
+    const mods = getBuffMods(state);
+    const pct = Math.max(-0.9, Math.min(0.9, mods.costPct || 0));
+    const out = {};
+    const keys = Object.keys(cost || {});
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      out[k] = Math.max(0, Math.ceil(cost[k] * (1 + pct) - 1e-9));
+    }
+    return out;
+  }
+
+  function isNextShotFree(state, player) {
+    const mods = getBuffMods(state);
+    const every = mods.ammoFreeEvery || 0;
+    return every > 0 && ((player.shotCount || 0) + 1) % every === 0;
+  }
+
   function getCampfireRadius(state) {
     const dayCfg = getDayConfig(state.day);
     let mult = 1.0;
     if (state.phase === "night") mult = FOG.nightShrink;
     else if (state.phase === "dusk") mult = FOG.duskShrink;
-    return Math.round(dayCfg.fogRadius * mult);
+    const mods = getBuffMods(state);
+    return Math.max(60, Math.round(dayCfg.fogRadius * mult + (mods.lightFlat || 0)));
   }
 
   function getSafeZones(state) {
@@ -206,6 +381,8 @@
         moving: false,
         walkTime: 0,
         cooldown: 0,
+        baseMaxHp: PLAYER.maxHp,
+        shotCount: 0,
         equipped: null,
         unlockedWeapons: [],
         durability: {
@@ -243,6 +420,8 @@
       nextEntityId: 1,
       fogToastCd: 0,
       unarmedHintCd: 0,
+      buffs: [],
+      buffTick: 0,
       stats: {
         kills: 0,
         harvested: 0,
@@ -413,8 +592,9 @@
     if (r.station === "campfire" && !isNearCampfire(state)) {
       return res("no_station", "需靠近篝火");
     }
-    if (!canAfford(state.inventory, r.cost)) {
-      return res("no_resources", `材料不足（${costLabel(r.cost)}）`);
+    const effectiveCost = getEffectiveCost(state, r.cost);
+    if (!canAfford(state.inventory, effectiveCost)) {
+      return res("no_resources", `材料不足（${costLabel(effectiveCost)}）`);
     }
     return res(null, "可制作");
   }
@@ -427,7 +607,7 @@
     }
     const r = status.recipe;
     const p = state.player;
-    deductResources(state.inventory, r.cost);
+    deductResources(state.inventory, getEffectiveCost(state, r.cost));
 
     if (r.type === "placeable") {
       p.items[r.id] = (p.items[r.id] || 0) + 1;
@@ -738,7 +918,7 @@
         targetNodeId: targetNode.id,
         aimAngle: ang,
         elapsed: 0,
-        durationSec: HARVEST.durationSec,
+        durationSec: HARVEST.durationSec / (1 + getBuffMods(state).harvestPct),
         fireRatio: HARVEST.fireRatio,
         fired: false
       };
@@ -759,7 +939,7 @@
         return false;
       }
     } else if (w.consumeType === "ammo") {
-      if ((p.ammo[w.ammoKey] || 0) <= 0) {
+      if ((p.ammo[w.ammoKey] || 0) < (w.ammoPerShot || 1) && !isNextShotFree(state, p)) {
         emitError(state, "out_of_ammo", `${w.ammoName}耗尽！靠近工作台按 E 补造或按 Q 切武器`);
         return false;
       }
@@ -826,6 +1006,7 @@
 
     const w = WEAPONS[action.weaponId];
     if (w.mode === "melee") {
+      const weaponDamage = getWeaponDamage(state, w.id);
       let hitCount = 0;
       for (let i = state.enemies.length - 1; i >= 0; i--) {
         const e = state.enemies[i];
@@ -837,14 +1018,14 @@
         const angDiff = Math.abs(wrapAngle(Math.atan2(dy, dx) - action.aimAngle));
         if (d <= 28 || angDiff <= w.arcRad * 0.5 + 0.18) {
           hitCount += 1;
-          e.hp -= w.damage;
+          e.hp -= weaponDamage;
           e.hitFlash = 0.15;
-          state.stats.damageDealt += w.damage;
+          state.stats.damageDealt += weaponDamage;
           const nx = d > 1 ? dx / d : Math.cos(action.aimAngle);
           const ny = d > 1 ? dy / d : Math.sin(action.aimAngle);
           e.knockVx = nx * w.knockback;
           e.knockVy = ny * w.knockback;
-          state.events.push({ type: "hit", weaponId: w.id, impactCell: w.impactCell, damage: w.damage, x: e.x, y: e.y });
+          state.events.push({ type: "hit", weaponId: w.id, impactCell: w.impactCell, damage: weaponDamage, x: e.x, y: e.y });
           if (e.hp <= 0) {
             awardKill(state, e);
             state.enemies.splice(i, 1);
@@ -868,12 +1049,19 @@
       return;
     }
 
-    // Ranged / Spread fire (consumes 1 ammo per shot)
-    if ((p.ammo[w.ammoKey] || 0) < (w.ammoPerShot || 1)) {
-      emitError(state, "out_of_ammo", `${w.ammoName}已耗尽！`);
-      return;
+    // Ranged / Spread fire (consumes 1 ammo per shot unless "省着点打" makes it free)
+    p.shotCount = (p.shotCount || 0) + 1;
+    const shotMods = getBuffMods(state);
+    const freeEvery = shotMods.ammoFreeEvery || 0;
+    const freeShot = freeEvery > 0 && p.shotCount % freeEvery === 0;
+    if (!freeShot) {
+      if ((p.ammo[w.ammoKey] || 0) < (w.ammoPerShot || 1)) {
+        emitError(state, "out_of_ammo", `${w.ammoName}已耗尽！`);
+        return;
+      }
+      p.ammo[w.ammoKey] -= w.ammoPerShot || 1;
     }
-    p.ammo[w.ammoKey] -= w.ammoPerShot || 1;
+    const shotDamage = getWeaponDamage(state, w.id);
     const pellets = w.mode === "spread" ? (w.pellets || 3) : 1;
     const spread = w.spreadRad || 0;
     const muzX = p.x + Math.cos(action.aimAngle) * 16;
@@ -887,7 +1075,7 @@
         weaponId: w.id,
         cell: w.projCell,
         impactCell: w.impactCell,
-        damage: w.damage,
+        damage: shotDamage,
         x: muzX,
         y: muzY,
         vx: Math.cos(ang) * w.projSpeed,
@@ -987,6 +1175,10 @@
     if (state.player.hurtTimer > 0) state.player.hurtTimer = Math.max(0, state.player.hurtTimer - dt);
     if (state.player.cooldown > 0) state.player.cooldown = Math.max(0, state.player.cooldown - dt);
 
+    // SYS-006: aggregate buff / debuff modifiers once per tick
+    const buffMods = getBuffMods(state);
+    applyBuffTick(state, buffMods, dt);
+
     // 1. Immediate commands
     if (inp.selectWeapon) selectWeapon(state, inp.selectWeapon);
     if (inp.cycleWeapon) cycleWeapon(state, inp.cycleWeapon);
@@ -1014,8 +1206,8 @@
       const ny = my / mag;
       p.moving = true;
       p.walkTime += dt;
-      p.vx = nx * PLAYER.speed;
-      p.vy = ny * PLAYER.speed;
+      p.vx = nx * PLAYER.speed * (1 + buffMods.speedPct);
+      p.vy = ny * PLAYER.speed * (1 + buffMods.speedPct);
       p.facing = resolveStardewFacing(mx, my, p.facing);
       let nextX = p.x + p.vx * dt;
       let nextY = p.y + p.vy * dt;
@@ -1071,8 +1263,9 @@
       }
     }
 
-    // 6. Auto-Turrets AI
+    // 6. Auto-Turrets AI (turret buffs live in their own channel, not weapon buffs)
     const turretSpec = BUILDINGS.turret;
+    const turretStats = getTurretStats(state);
     for (let i = 0; i < state.buildings.length; i++) {
       const b = state.buildings[i];
       if (b.hp <= 0) continue;
@@ -1081,7 +1274,7 @@
       if (b.cooldown > 0) b.cooldown -= dt;
       if (b.cooldown <= 0 && state.enemies.length > 0) {
         let bestE = null;
-        let bestD = turretSpec.range;
+        let bestD = turretStats.range;
         for (let ei = 0; ei < state.enemies.length; ei++) {
           const e = state.enemies[ei];
           if (e.hp <= 0) continue;
@@ -1092,7 +1285,7 @@
           }
         }
         if (bestE) {
-          b.cooldown = turretSpec.cooldown;
+          b.cooldown = turretStats.cooldown;
           const ang = Math.atan2(bestE.y - (b.y - 10), bestE.x - b.x);
           state.projectiles.push({
             id: `prj_${state.nextEntityId++}`,
@@ -1100,7 +1293,7 @@
             weaponId: "turret",
             cell: turretSpec.projCell,
             impactCell: 2,
-            damage: turretSpec.damage,
+            damage: turretStats.damage,
             x: b.x,
             y: b.y - 10,
             vx: Math.cos(ang) * turretSpec.projSpeed,
@@ -1268,8 +1461,8 @@
       } else if (dPlayer > 1) {
         const nx = (p.x - e.x) / dPlayer;
         const ny = (p.y - e.y) / dPlayer;
-        e.vx = nx * e.speed;
-        e.vy = ny * e.speed;
+        e.vx = nx * e.speed * (1 + buffMods.enemySpeedPct);
+        e.vy = ny * e.speed * (1 + buffMods.enemySpeedPct);
         e.x = Math.max(12, Math.min(state.worldSize - 12, e.x + e.vx * dt));
         e.y = Math.max(12, Math.min(state.worldSize - 12, e.y + e.vy * dt));
       }
@@ -1308,6 +1501,14 @@
     isNearCampOrWorkbench,
     getNextWeaponUpgrade,
     getRecipeStatus,
+    getEffectiveCost,
+    getWeaponDamage,
+    getTurretStats,
+    getBuffMods,
+    getBuffStacks,
+    addBuff,
+    removeBuff,
+    clearBuffs,
     craftRecipe,
     canPlaceBuilding,
     placeBuilding,

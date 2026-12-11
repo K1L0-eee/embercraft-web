@@ -423,6 +423,28 @@
     }
   }
 
+  // Active buff / debuff chips (top-left). Six are shown, the rest are summarized.
+  function syncBuffHud() {
+    const el = document.getElementById("hud-buffs");
+    if (!el || !state) return;
+    const list = state.buffs || [];
+    if (!list.length) {
+      if (el.innerHTML !== "") el.innerHTML = "";
+      return;
+    }
+    let html = "";
+    const shown = list.slice(0, 6);
+    for (let i = 0; i < shown.length; i++) {
+      const b = shown[i];
+      const def = Constants.BUFFS[b.id];
+      const icon = b.kind === "nerf" ? "☠" : "✦";
+      const stacks = b.stacks > 1 ? ` <span class="st">×${b.stacks}</span>` : "";
+      html += `<span class="buff-chip ${b.kind}" title="${def ? def.desc : ""}">${icon} ${b.name}${stacks}</span>`;
+    }
+    if (list.length > 6) html += `<span class="buff-chip">+${list.length - 6}</span>`;
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
+
   function syncHud() {
     if (!state) return;
     const p = state.player;
@@ -447,6 +469,7 @@
     document.getElementById("hud-stone").textContent = state.inventory.stone;
     document.getElementById("hud-iron").textContent = state.inventory.iron;
     document.getElementById("hud-gold").textContent = state.inventory.gold || 0;
+    syncBuffHud();
 
     const w = p.equipped ? Constants.WEAPONS[p.equipped] : null;
     document.getElementById("hud-fog").textContent = `${Engine.getCampfireRadius(state)}px`;
@@ -558,6 +581,21 @@
     }
     if (k === "f") {
       toggleFullscreen();
+      return;
+    }
+    // DEV-ONLY debug key: P = grant a random buff/debuff, Shift+P = clear all.
+    // Remove this whole block once the gacha (SYS-005) is wired up.
+    if (k === "p") {
+      if (e.shiftKey) {
+        Engine.clearBuffs(state);
+      } else {
+        const ids = Object.keys(Constants.BUFFS);
+        const id = ids[Math.floor(Math.random() * ids.length)];
+        Engine.addBuff(state, id);
+      }
+      handleEngineEvents(state.events);
+      state.events = [];
+      syncHud();
       return;
     }
     if (ui.craftOpen && (k === "arrowleft" || k === "arrowright" || k === "tab")) {
