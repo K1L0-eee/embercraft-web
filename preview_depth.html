@@ -94,7 +94,7 @@
     </button>
     <button class="mode-btn" data-mode="3">
       ③ 身体中线 + 椭圆脚印（方案 A2）
-      <small>排序 p.y−14 / b.y+3 · 碰撞：扁椭圆 ry=4</small>
+      <small>排序 p.y−锚点高度（可调）· 碰撞：扁椭圆 ry=4</small>
     </button>
 
     <div class="row">
@@ -115,9 +115,16 @@
     </div>
     <div class="row" style="display:block;">
       <label for="overlap" style="font-size:11.5px;color:#cbd5e1;">
-        需要的水平重叠：<b id="overlap-val">25</b>%
+        需要的水平重叠：<b id="overlap-val">40</b>%
       </label>
-      <input type="range" id="overlap" min="0" max="80" step="5" value="25" style="width:100%;accent-color:#f97316;margin-top:4px;" />
+      <input type="range" id="overlap" min="0" max="90" step="5" value="40" style="width:100%;accent-color:#f97316;margin-top:4px;" />
+    </div>
+    <div class="row" style="display:block;">
+      <label for="bodyline" style="font-size:11.5px;color:#cbd5e1;">
+        ③ 排序锚点高度（离脚点）：<b id="bodyline-val">14</b>px
+      </label>
+      <input type="range" id="bodyline" min="0" max="40" step="1" value="14" style="width:100%;accent-color:#f97316;margin-top:4px;" />
+      <div style="font-size:10px;color:#64748b;margin-top:2px;">越大＝越晚被建筑遮住；0 就是脚底</div>
     </div>
     <div class="row" style="display:block;">
       <label for="footprint" style="font-size:11.5px;color:#cbd5e1;">
@@ -177,6 +184,8 @@
 
   // 建筑碰撞半径与游戏保持一致（BUILDINGS.*.radius）
   const BUILDING_RADIUS = { workbench: 16, anvil: 16, wall: 15, turret: 15, brazier: 13 };
+  // 建筑实体的可视宽度（props 目标尺寸，用来算“玩家是否真的压在它下面”）
+  const BUILDING_WIDTH = { workbench: 34, anvil: 34, wall: 36, turret: 34, brazier: 30 };
   // 道具格（不可穿过，但不参与碰撞判定，和游戏一致）
   const NODE_KINDS = { pine_tree: 8, stone_ore: 9, rich_ore: 10 };
 
@@ -187,7 +196,8 @@
     debug: true,
     footprintRy: 4,
     smartOcclusion: true,
-    overlapNeed: 0.25,
+    overlapNeed: 0.4,
+    bodyOffset: 14,
     keys: new Set(),
     player: { x: scene.campfire.x, y: scene.campfire.y + 70, facing: "south", walkTime: 0, moving: false },
     buildings: [],
@@ -224,7 +234,7 @@
 
   // ---------------- 排序锚点（三档方案） ----------------
   function playerAnchor() {
-    if (state.mode === 3) return state.player.y - 14;
+    if (state.mode === 3) return state.player.y - state.bodyOffset;
     if (state.mode === 2) return state.player.y + PLAYER_FEET_OFFSET;
     return state.player.y;
   }
@@ -238,7 +248,7 @@
    * 用来解决「侧下方贴着建筑走，却被建筑盖住一截」的问题。
    */
   function horizontalCoverFactor(b) {
-    const halfW = PCS / 2 - 6;
+    const halfW = (BUILDING_WIDTH[b.kind] || PCS) / 2;
     const d = Math.abs(state.player.x - b.x);
     if (d >= halfW) return 0;
     return 1 - d / halfW;
@@ -507,6 +517,24 @@
     ctx.fillText(state.collide ? "碰撞：开" : "碰撞：关", 452, 30);
     ctx.fillStyle = state.smartOcclusion ? "#6ee7b7" : "#fca5a5";
     ctx.fillText(state.smartOcclusion ? `遮挡：压在下方才遮（${Math.round(state.overlapNeed * 100)}%）` : "遮挡：纯排序", 540, 30);
+
+    // 最近建筑的实时读数，方便调参
+    let nearest = null;
+    let nearestD = Infinity;
+    for (let i = 0; i < state.buildings.length; i++) {
+      const b = state.buildings[i];
+      const d = Math.abs(state.player.x - b.x);
+      if (d < nearestD) { nearestD = d; nearest = b; }
+    }
+    if (nearest) {
+      const f = Math.round(horizontalCoverFactor(nearest) * 100);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "12px Microsoft YaHei, sans-serif";
+      ctx.fillText(
+        `最近建筑：水平重叠 ${f}%（阈值 ${Math.round(state.overlapNeed * 100)}%，半宽 ${Math.round((BUILDING_WIDTH[nearest.kind] || PCS) / 2)}px）`,
+        20, 58
+      );
+    }
     ctx.restore();
   }
 
@@ -582,6 +610,10 @@
     document.getElementById("overlap").addEventListener("input", (e) => {
       state.overlapNeed = Number(e.target.value) / 100;
       document.getElementById("overlap-val").textContent = String(e.target.value);
+    });
+    document.getElementById("bodyline").addEventListener("input", (e) => {
+      state.bodyOffset = Number(e.target.value);
+      document.getElementById("bodyline-val").textContent = String(state.bodyOffset);
     });
 
     window.addEventListener("keydown", (e) => {
