@@ -1,0 +1,7 @@
+{
+  "name": "embercraft-web",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
