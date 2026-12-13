@@ -5349,6 +5349,8 @@ window.EMBERCRAFT_ASSETS = {
     "asset_sha256": {
       "enemies.png": "01de9c5b8ff1a9d3c2af35752a7a488edce19d43e46d2847c709df21e0c37599",
       "hero_spritesheet.png": "7db89dc01e614292f9b00d234ed72faea277e03b5cd637238086d829733b31a2",
+      "hud_clock_bezel.png": "994a21a83b724811cb017ed6626c94ef6881227c3db2ee0314cb03225d1db2e4",
+      "hud_clock_icons.png": "85728ee769d9e3c5d9f8ab91021da677e5757007a6a57d8f7b47a197c1cbd594",
       "icons.png": "a3439b70eb45f907637f06f13dd5d6ac2aa07e6d71e54c3fd2c54752949234b1",
       "projectiles.png": "2b7d616e39ba5d77e17403bc34ef2c80d55d8581d29accf4ce26addd23b69548",
       "props.png": "e53d3b07aa5877d7af95d054e342c057cec2eec3caa8b60b1f5d236f41b29aba",

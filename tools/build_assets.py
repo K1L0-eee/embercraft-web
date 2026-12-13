@@ -1084,6 +1084,26 @@ def build_harvest_tools() -> PixelCanvas:
     return sheet
 
 
+def build_hud_clock_bezel() -> PixelCanvas:
+    """Load forged-iron & ember clock/minimap bezel (128x128 RGBA)."""
+    src = decode_png_to_canvas(ROOT / "assets" / "pixellab" / "ui" / "clock_bezel.png")
+    if src.width != 128 or src.height != 128:
+        return downsample_pixel_art(src, 128, 128)
+    return src
+
+
+def build_hud_clock_icons() -> PixelCanvas:
+    """3x 64x64 HUD clock phase icons: 0=day, 1=dusk, 2=night."""
+    sheet = PixelCanvas(64 * 3, 64)
+    names = ("clock_day.png", "clock_dusk.png", "clock_night.png")
+    for idx, fname in enumerate(names):
+        icon = decode_png_to_canvas(ROOT / "assets" / "pixellab" / "ui" / fname)
+        if icon.width != 64 or icon.height != 64:
+            icon = downsample_pixel_art(icon, 64, 64)
+        sheet.blit(icon, idx * 64, 0)
+    return sheet
+
+
 def build_icons() -> PixelCanvas:
     """7 unified 16x16 UI & drop icons: wood, stone, rich_ore, bolt, ember_shell, heart, durability."""
     cs = 16
@@ -1203,6 +1223,8 @@ def build_all() -> int:
         "vfx_hit.png": build_vfx_hit(),
         "tools_harvest.png": build_harvest_tools(),
         "icons.png": build_icons(),
+        "hud_clock_bezel.png": build_hud_clock_bezel(),
+        "hud_clock_icons.png": build_hud_clock_icons(),
     }
     generated_files = list(png_targets.keys())
     for fname, canvas in png_targets.items():

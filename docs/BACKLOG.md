@@ -293,3 +293,12 @@
     - `tests/architecture.test.js`：自动化执行 4 项架构门禁——`src/core/*.js` 零 DOM 校验、6 个核心 JS 文件 `node --check` 语法校验、`index.html` / `src/game/*.js` 的 `file://` 可玩红线校验（禁 `type="module"` / `fetch(` / `toDataURL(`）、以及 `createRng` 确定性校验。
     - `package.json`：提供最小零依赖 `"test": "node --test"` 入口脚本。
   - 校验：`node --test` 27/27 测试全部通过（含 202 条引擎断言 + 4 项架构门禁）、`src/core/*.js` 零 DOM 命中 = 0。
+
+### Sprint 19（2026-12-13 · 锻铁余烬风时钟与小地图像素美化）
+
+- [x] **[ART-002]** 接入 Nano Banana 生成的「锻铁余烬风」HUD 时钟与小地图外框部件（2026-12-13 · 本次提交）
+  - 落地：
+    - `assets/pixellab/ui/clock_bezel.png`（128×128 镂空锻铁余烬外框，带 12/6/9 点铜铆钉）、`clock_day.png` / `clock_dusk.png` / `clock_night.png`（64×64 三态像素图标）。
+    - `tools/build_assets.py`：新增 `build_hud_clock_bezel()` 与 `build_hud_clock_icons()`，编译产出 `hud_clock_bezel.png` 与 `hud_clock_icons.png`（192×64 三格图集），双跑 `manifest.json` SHA-256 完全一致。
+    - `src/game/renderer.js`：`drawClock()` 升级为锻铁余烬外框 + 中心锻铁徽章 + 三态像素图标 + 菱形余烬箭尖指针 + 底部 `Day N` 铜铆钉铭牌；`drawMiniMap()` 同步套用同款锻铁外框。
+  - 校验：双跑构建确定性 `True`、`node --test` 27/27 通过、Chrome 无头实机截图验收通过。

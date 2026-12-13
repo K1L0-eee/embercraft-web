@@ -28,7 +28,9 @@
     "icons.png",
     "weapon_broad_blade.png",
     "weapon_crossbow.png",
-    "weapon_sun_cannon.png"
+    "weapon_sun_cannon.png",
+    "hud_clock_bezel.png",
+    "hud_clock_icons.png"
   ];
 
   function lerp(a, b, t) {
@@ -587,11 +589,24 @@
         { phase: "night", start: 270, span: 90, color: "#4b4a86", dim: "rgba(75,74,134,0.24)" }
       ];
 
-      ctx.save();
-      drawPixelPlate(cx, cy, R, "rgba(12, 10, 9, 0.92)");
+      const bezelImg = imgs["hud_clock_bezel.png"];
+      const iconsImg = imgs["hud_clock_icons.png"];
+      const hasBezel = Boolean(bezelImg && bezelImg.complete && bezelImg.naturalWidth > 0);
+      const hasIcons = Boolean(iconsImg && iconsImg.complete && iconsImg.naturalWidth > 0);
 
-      // 三段环
-      const ringMid = R - 10;
+      ctx.save();
+      if (hasBezel) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, R - 2, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(14, 11, 10, 0.94)";
+        ctx.fill();
+      } else {
+        drawPixelPlate(cx, cy, R, "rgba(12, 10, 9, 0.92)");
+      }
+
+      // 三段环（落在外框镂空内圈）
+      const ringMid = hasBezel ? R - 17 : R - 10;
+      const ringWidth = hasBezel ? 15 : 12;
       for (let i = 0; i < segs.length; i++) {
         const s = segs[i];
         const a0 = ((s.start - 90) * Math.PI) / 180;
@@ -600,13 +615,13 @@
         ctx.arc(cx, cy, ringMid, a0, a1);
         const active = s.phase === state.phase;
         if (active) {
-          ctx.lineWidth = 17;
+          ctx.lineWidth = ringWidth + 5;
           ctx.strokeStyle = s.dim;
           ctx.stroke();
           ctx.beginPath();
           ctx.arc(cx, cy, ringMid, a0, a1);
         }
-        ctx.lineWidth = 12;
+        ctx.lineWidth = ringWidth;
         ctx.strokeStyle = active ? s.color : s.dim;
         ctx.stroke();
         if (active) {
@@ -618,63 +633,133 @@
         }
       }
 
-      // 段分隔铆钉（12 点 / 6 点 / 9 点方向）
-      for (let i = 0; i < segs.length; i++) {
-        const a = ((segs[i].start - 90) * Math.PI) / 180;
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(a);
-        ctx.fillStyle = "#1c1a17";
-        ctx.fillRect(ringMid - 8, -8, 10, 16);
-        ctx.fillStyle = "#8c97a6";
-        ctx.fillRect(ringMid - 7, -6, 8, 12);
-        ctx.fillStyle = "#3a4150";
-        ctx.fillRect(ringMid - 5, -2, 4, 4);
-        ctx.restore();
+      // 叠加锻铁余烬外框（自带 12/6/9 点铜铆钉）
+      if (hasBezel) {
+        const bezelSz = (R + 6) * 2;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(bezelImg, Math.round(cx - bezelSz / 2), Math.round(cy - bezelSz / 2), bezelSz, bezelSz);
+      } else {
+        for (let i = 0; i < segs.length; i++) {
+          const a = ((segs[i].start - 90) * Math.PI) / 180;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(a);
+          ctx.fillStyle = "#1c1a17";
+          ctx.fillRect(ringMid - 8, -8, 10, 16);
+          ctx.fillStyle = "#8c97a6";
+          ctx.fillRect(ringMid - 7, -6, 8, 12);
+          ctx.fillStyle = "#3a4150";
+          ctx.fillRect(ringMid - 5, -2, 4, 4);
+          ctx.restore();
+        }
       }
 
-      // 指针：深色描边 + 亮芯 + 橙色箭尖 + 中心轴
+      // 中心锻铁徽章底盘
+      ctx.beginPath();
+      ctx.arc(cx, cy, 21, 0, Math.PI * 2);
+      ctx.fillStyle = "#18161a";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#1c1a17";
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18.5, 0, Math.PI * 2);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "#5c6370";
+      ctx.stroke();
+
+      // 中心三态像素图标（日/昏/夜）
+      if (hasIcons) {
+        const slot = state.phase === "day" ? 0 : (state.phase === "dusk" ? 1 : 2);
+        const iconSz = 32;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(
+          iconsImg,
+          slot * 64, 0, 64, 64,
+          Math.round(cx - iconSz / 2), Math.round(cy - iconSz / 2), iconSz, iconSz
+        );
+      } else {
+        drawClockIconShape(cx, cy - 6, 24, state.phase, true);
+      }
+
+      // 锻铁余烬指针：深色描边 + 钢质针身 + 菱形余烬晶尖 + 铜铆钉轴心
       const seg = segs.find((s) => s.phase === state.phase) || segs[0];
       const dur = Math.max(0.001, state.phaseDuration || 1);
       const t = Math.max(0, Math.min(1, 1 - state.phaseTimer / dur));
       const ang = ((seg.start + seg.span * t - 90) * Math.PI) / 180;
+      const tipR = ringMid + 5;
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(ang);
       ctx.fillStyle = "#1c1a17";
-      ctx.fillRect(-4, -4, ringMid - 6, 8);
-      ctx.fillStyle = "#f8fafc";
-      ctx.fillRect(-2, -2, ringMid - 12, 4);
-      ctx.fillStyle = "#f97316";
-      ctx.fillRect(ringMid - 18, -5, 10, 10);
+      ctx.fillRect(-4, -3.5, tipR - 2, 7);
+      ctx.fillStyle = "#9ca3af";
+      ctx.fillRect(-2, -1.5, tipR - 10, 3);
+      // 菱形余烬箭尖
+      ctx.beginPath();
+      ctx.moveTo(tipR - 13, 0);
+      ctx.lineTo(tipR - 6, -5.5);
+      ctx.lineTo(tipR + 2, 0);
+      ctx.lineTo(tipR - 6, 5.5);
+      ctx.closePath();
       ctx.fillStyle = "#1c1a17";
-      ctx.fillRect(ringMid - 14, -3, 6, 6);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(tipR - 11, 0);
+      ctx.lineTo(tipR - 6, -3.5);
+      ctx.lineTo(tipR, 0);
+      ctx.lineTo(tipR - 6, 3.5);
+      ctx.closePath();
+      ctx.fillStyle = "#f97316";
+      ctx.fill();
+      ctx.fillStyle = "#fde047";
+      ctx.fillRect(tipR - 7, -1.5, 4, 3);
       ctx.restore();
+
+      // 中心铜铆钉轴心
       ctx.beginPath();
       ctx.arc(cx, cy, 5, 0, Math.PI * 2);
       ctx.fillStyle = "#1c1a17";
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(cx, cy, 3, 0, Math.PI * 2);
-      ctx.fillStyle = "#8c97a6";
+      ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = "#b45309";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx - 0.8, cy - 0.8, 1.4, 0, Math.PI * 2);
+      ctx.fillStyle = "#f59e0b";
       ctx.fill();
 
-      // 中心图标（放大，带深色描边模拟像素轮廓）
-      drawClockIconShape(cx, cy - 6, 24, state.phase, true);
+      // 底部锻铁铆钉铭牌（Day N）
+      const pw = 62;
+      const ph = 20;
+      const px = Math.round(cx - pw / 2);
+      const py = Math.round(cy + R - 4);
+      ctx.fillStyle = "#1c1a17";
+      ctx.fillRect(px - 2, py - 2, pw + 4, ph + 4);
+      ctx.fillStyle = "#25272e";
+      ctx.fillRect(px, py, pw, ph);
+      ctx.fillStyle = "#6b7280";
+      ctx.fillRect(px, py, pw, 2);
+      // 四角铜铆钉
+      ctx.fillStyle = "#c2783a";
+      ctx.fillRect(px + 3, py + 3, 3, 3);
+      ctx.fillRect(px + pw - 6, py + 3, 3, 3);
+      ctx.fillRect(px + 3, py + ph - 6, 3, 3);
+      ctx.fillRect(px + pw - 6, py + ph - 6, 3, 3);
 
-      // 天数
-      ctx.fillStyle = "#f1e7d8";
-      ctx.font = "bold 13px Microsoft YaHei, sans-serif";
+      ctx.fillStyle = "#f5ead6";
+      ctx.font = "bold 12px Microsoft YaHei, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(`Day ${state.day}`, cx, cy + R - 10);
+      ctx.fillText(`Day ${state.day}`, cx, py + 14);
 
       // 阶段剩余（夜里显示剩余怪数）
       const remain = state.phase === "night"
         ? `剩 ${state.enemies.length + state.waveQueue.length} 怪`
         : `${Math.ceil(Math.max(0, state.phaseTimer))}s`;
-      ctx.fillStyle = "rgba(203, 213, 225, 0.85)";
+      ctx.fillStyle = "rgba(226, 232, 240, 0.9)";
       ctx.font = "11px Microsoft YaHei, sans-serif";
-      ctx.fillText(remain, cx, cy + R + 15);
+      ctx.fillText(remain, cx, cy + R + 28);
       ctx.textAlign = "left";
       ctx.restore();
     }
@@ -767,6 +852,15 @@
       ctx.fillRect(pp.x - 1, pp.y - 1, 2, 2);
 
       ctx.restore();
+
+      const radarBezel = imgs["hud_clock_bezel.png"];
+      if (radarBezel && radarBezel.complete && radarBezel.naturalWidth > 0) {
+        const bezelSz = (r + 6) * 2;
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(radarBezel, Math.round(mx - bezelSz / 2), Math.round(my - bezelSz / 2), bezelSz, bezelSz);
+        ctx.restore();
+      }
     }
 
     /** 史莱姆死亡留下的减速粘液（地面贴花） */
