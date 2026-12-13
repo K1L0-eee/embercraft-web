@@ -2,6 +2,7 @@
   "name": "embercraft-web",
   "private": true,
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "balance": "node tools/balance_report.js"
   }
 }

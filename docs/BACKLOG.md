@@ -310,3 +310,10 @@
     - `.github/workflows/deploy.yml`：`verify` 作业在 `ubuntu-latest`（Python 3.11 + Node.js 24）执行双跑 `tools/build_assets.py` 校验 `manifest.json` SHA-256 一致性，再跑 `node --test`（27 项测试：202 条引擎断言 + 4 项架构门禁）；全绿后打包精简静态站点 `_site/`（`index.html`、`preview_*.html`、`src/`、`assets/generated/`、`assets/sfx/` + `.nojekyll`）交由 `deploy` 作业发布至 GitHub Pages。
     - `.gitignore`：新增 `_site/` 忽略规则。
   - 待办（制作人端）：在本地绑定 `origin` 远程仓库并 `git push -u origin main`，同时在 GitHub 仓库开启 `Settings → Pages → Source: GitHub Actions`。
+
+### Sprint 21（2026-12-14 · SOC 数值平衡报告工具与 Stage 5 README）
+
+- [x] **[BAL-005 / DOC-001]** 新增 SOC 数值平衡静态分析脚本与 Stage 5 项目主页 README（2026-12-14 · 本次提交）
+  - 落地：
+    - `tools/balance_report.js` + `docs/BALANCE_REPORT.md`：零依赖静态读取 `constants.js` 与 `scene_compiled.json`，输出武器 `Lv.1→Lv.3` DPS/TTK 矩阵、5 夜波次压力比与金币抽卡经济、全图资源供给利用率审计（木 `80.3%` / 石 `58.6%` / 铁 `78.8%`）及 Day 1 防软锁校验；`package.json` 新增 `"balance"` 脚本。
+    - `README.md`：含 CI 徽章、GitHub Pages 在线试玩链接、3 套验收/演示工作台入口、SOC 玩法概览、资产与配置生产 SOP Mermaid 流程图、数值与无头测试质量门禁说明。
