@@ -1,0 +1,83 @@
+name: Verify & Deploy EmberCraft
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Verify deterministic asset build (double-run SHA-256)
+        run: |
+          python tools/build_assets.py
+          H1=$(sha256sum assets/generated/manifest.json | awk '{print $1}')
+          python tools/build_assets.py
+          H2=$(sha256sum assets/generated/manifest.json | awk '{print $1}')
+          echo "Build 1 manifest SHA-256: $H1"
+          echo "Build 2 manifest SHA-256: $H2"
+          if [ "$H1" != "$H2" ]; then
+            echo "ERROR: Asset build is non-deterministic!"
+            exit 1
+          fi
+
+      - name: Run headless engine & architecture tests
+        run: node --test
+
+      - name: Stage static GitHub Pages bundle
+        if: github.event_name != 'pull_request'
+        run: |
+          rm -rf _site
+          mkdir -p _site/assets
+          cp index.html preview_stage1.html preview_gacha.html preview_depth.html _site/
+          cp -r src _site/src
+          cp -r assets/generated _site/assets/generated
+          cp -r assets/sfx _site/assets/sfx
+          touch _site/.nojekyll
+
+      - name: Setup Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: verify
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

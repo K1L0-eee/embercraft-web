@@ -246,8 +246,8 @@ renderer.render 顺序：
 2. ~~**BACKLOG 活跃池没清理**~~（已于 2026-12-13 解决）：已将 `BAL-003/004`、`SYS-002/004/005`、`UI-010` 归档对齐，活跃区只保留 `UI-002` 与 `UI-015c`。
 3. ~~**UI-003 / UI-015 未归档**~~（已于 2026-12-13 解决）：移动端 A/B 阶段已归档至 Sprint 16，剩余 C 阶段保留为 `UI-015c`。
 4. **主界面背景那块"棕色光斑"**：是篝火安全区的低分辨率暖光，在标题页偏抢眼，可选优化（暗角再压暗，或标题页只画静态剪影）。**没有查证成 bug，别当 bug 修**。
-5. **无 `tests/` 目录、无 CI**（Stage 3/4 未开工）。
-6. **GitHub Pages 未上线**：离开局域网只能用本地静态服务器。
+5. ~~**无 `tests/` 目录、无 CI**~~（已于 2026-12-13 解决）：Stage 3 `tests/` 与 Stage 4 `.github/workflows/deploy.yml` 均已就绪。
+6. **GitHub Pages 待绑定推送**：`.github/workflows/deploy.yml` 已就绪，本地仓库尚未配置 `origin` 远程，绑定并推送 `main`、在 GitHub 开启 `Settings → Pages → Source: GitHub Actions` 即可上线。
 7. **未引用的旧资源**：`assets/sfx/chop.wav`、`assets/sfx/hit_metal_1.wav`、`assets/pixellab/props/brazier_clean.png`、`assets/pixellab/props/anvil_bright.png`（删之前必须问制作人）。
 8. **`docs/prompts/` 下有几份未跟踪文件**（美术窗口产出），不要擅自提交/删除。
 9. 手机端 C 阶段（摇杆死区/按钮透明度设置）未做。

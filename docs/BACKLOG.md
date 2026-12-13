@@ -302,3 +302,11 @@
     - `tools/build_assets.py`：新增 `build_hud_clock_bezel()` 与 `build_hud_clock_icons()`，编译产出 `hud_clock_bezel.png` 与 `hud_clock_icons.png`（192×64 三格图集），双跑 `manifest.json` SHA-256 完全一致。
     - `src/game/renderer.js`：`drawClock()` 升级为锻铁余烬外框 + 中心锻铁徽章 + 三态像素图标 + 菱形余烬箭尖指针 + 底部 `Day N` 铜铆钉铭牌；`drawMiniMap()` 同步套用同款锻铁外框。
   - 校验：双跑构建确定性 `True`、`node --test` 27/27 通过、Chrome 无头实机截图验收通过。
+
+### Sprint 20（2026-12-13 · Stage 4 CI/CD 质量门禁与 GitHub Pages 自动部署）
+
+- [x] **[CI-001]** Stage 4：新增 `.github/workflows/deploy.yml` 自动化质量门禁与 GitHub Pages 部署流水线（2026-12-13 · 本次提交）
+  - 落地：
+    - `.github/workflows/deploy.yml`：`verify` 作业在 `ubuntu-latest`（Python 3.11 + Node.js 24）执行双跑 `tools/build_assets.py` 校验 `manifest.json` SHA-256 一致性，再跑 `node --test`（27 项测试：202 条引擎断言 + 4 项架构门禁）；全绿后打包精简静态站点 `_site/`（`index.html`、`preview_*.html`、`src/`、`assets/generated/`、`assets/sfx/` + `.nojekyll`）交由 `deploy` 作业发布至 GitHub Pages。
+    - `.gitignore`：新增 `_site/` 忽略规则。
+  - 待办（制作人端）：在本地绑定 `origin` 远程仓库并 `git push -u origin main`，同时在 GitHub 仓库开启 `Settings → Pages → Source: GitHub Actions`。
