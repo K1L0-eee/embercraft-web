@@ -25,8 +25,8 @@ node --check src/game/audio.js
 node --check src/game/renderer.js
 node --check src/game/main.js
 
-# 2) 无头断言（当前 202 条，必须 202 passed, 0 failed）
-node "$env:TEMP\ember_verify.js"
+# 2) 无头断言与架构门禁（tests/，含 202 条引擎断言 + 4 项架构门禁，必须全部通过）
+node --test
 
 # 3) 只在动过美术/配置/图集时跑：双跑一致性
 python tools/build_assets.py
@@ -36,8 +36,7 @@ $h2 = (Get-FileHash assets\generated\manifest.json -Algorithm SHA256).Hash
 "DETERMINISTIC=$($h1 -eq $h2)"   # 必须 True，且两次都打印 [BUILD OK]
 ```
 
-**⚠️ 最大隐患：无头断言脚本在 `%TEMP%\ember_verify.js`，不在仓库里**（983 行，202 条断言）。
-换机器/清临时目录就没了。第一个该做的事见 §8-1：把它搬进 `tests/` 并加一条 `npm test` 等价脚本。
+**✅ Stage 3 已完成（2026-12-13）**：原 `%TEMP%\ember_verify.js` 的 202 条无头断言已正式迁入 `tests/engine.test.js`，并配套 `tests/architecture.test.js` 与 `package.json`（`node --test` 跑通）。
 
 浏览器验证：直接开 [index.html](file:///z:/embercraft-web/index.html)。手机上同一 WiFi 可访问本机静态服务器（若还开着）：
 `http://192.168.71.69:8080/index.html`（`python -m http.server 8080 --bind 0.0.0.0`，在仓库根目录跑）。
@@ -243,9 +242,9 @@ renderer.render 顺序：
 
 ## 7. 已知问题（按优先级）
 
-1. **无头断言只在 `%TEMP%`**：`C:\Users\chxz\AppData\Local\Temp\ember_verify.js`。换环境即丢。应搬到 `tests/verify.js` 并写进 README。
-2. **BACKLOG 活跃池没清理**：`BUG-001`、`BAL-003`、`BAL-004`、`SYS-002/004/005`、`UI-010` 都已交付并有 Sprint 归档，但活跃区仍是 `- [ ]`，下一个 AI 会误判为未做（历史上 `BAL-002` 就踩过，见 `09b8121`）。
-3. **UI-003 / UI-015 未归档**：移动端实际 A/B 两阶段都做完了，条目仍开着。
+1. ~~**无头断言只在 `%TEMP%`**~~（已于 2026-12-13 解决）：已迁入 `tests/engine.test.js` 并接入 `node --test`（含 `tests/architecture.test.js` 架构门禁）。
+2. ~~**BACKLOG 活跃池没清理**~~（已于 2026-12-13 解决）：已将 `BAL-003/004`、`SYS-002/004/005`、`UI-010` 归档对齐，活跃区只保留 `UI-002` 与 `UI-015c`。
+3. ~~**UI-003 / UI-015 未归档**~~（已于 2026-12-13 解决）：移动端 A/B 阶段已归档至 Sprint 16，剩余 C 阶段保留为 `UI-015c`。
 4. **主界面背景那块"棕色光斑"**：是篝火安全区的低分辨率暖光，在标题页偏抢眼，可选优化（暗角再压暗，或标题页只画静态剪影）。**没有查证成 bug，别当 bug 修**。
 5. **无 `tests/` 目录、无 CI**（Stage 3/4 未开工）。
 6. **GitHub Pages 未上线**：离开局域网只能用本地静态服务器。
