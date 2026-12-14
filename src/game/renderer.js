@@ -1080,12 +1080,34 @@
         });
       }
 
-      // 8-Frame Animated Campfire
+      // 8-Frame Animated Campfire + SOC Fuel Bar
       const fireCell = cfAnim.start_cell + (Math.floor(state.timeSec * cfAnim.fps) % cfAnim.frames);
       drawables.push({
         y: state.campfire.y + SORT_BASE_OFFSET,
         draw: () => {
-          ctx.drawImage(propImg, fireCell * pcs, 0, pcs, pcs, state.campfire.x - pcs / 2, state.campfire.y - 61, pcs, pcs);
+          const cf = state.campfire;
+          ctx.drawImage(propImg, fireCell * pcs, 0, pcs, pcs, cf.x - pcs / 2, cf.y - 61, pcs, pcs);
+          if (typeof cf.fuel === "number") {
+            const maxF = cf.maxFuel || 100;
+            const ratio = Math.max(0, Math.min(1, cf.fuel / maxF));
+            const bw = 28;
+            const bx = Math.round(cf.x - bw / 2);
+            const by = Math.round(cf.y + 6);
+            ctx.fillStyle = "rgba(12, 10, 9, 0.85)";
+            ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
+            const tier = Engine.getCampfireTier ? Engine.getCampfireTier(state) : "high";
+            ctx.fillStyle = tier === "high" ? "#f97316" : (tier === "mid" ? "#f59e0b" : "#ef4444");
+            ctx.fillRect(bx, by, Math.round(bw * ratio), 3);
+            if (cf.fuel < 75 && Math.hypot(state.player.x - cf.x, state.player.y - cf.y) <= 46) {
+              ctx.fillStyle = "rgba(12, 10, 9, 0.78)";
+              ctx.fillRect(Math.round(cf.x - 22), Math.round(cf.y - 34), 44, 11);
+              ctx.fillStyle = "#fdba74";
+              ctx.font = "bold 8px Microsoft YaHei, sans-serif";
+              ctx.textAlign = "center";
+              ctx.fillText("[E] 添柴", cf.x, cf.y - 26);
+              ctx.textAlign = "left";
+            }
+          }
         }
       });
 

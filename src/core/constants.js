@@ -38,6 +38,22 @@
     brazierRadius: 75
   };
 
+  const CAMPFIRE_FUEL = {
+    max: 100,
+    start: 85,
+    dayDrain: 0.45,
+    duskDrain: 0.75,
+    nightDrain: 1.0,
+    woodCost: 1,
+    woodGain: 28,
+    highThreshold: 60,
+    lowThreshold: 20,
+    midRadiusMult: 0.80,
+    lowRadiusMult: 0.52,
+    lowEnemySpeedMult: 1.15,
+    interactRadius: 46
+  };
+
   const PLAYER = {
     maxHp: 100,
     speed: 108,
@@ -478,6 +494,7 @@
     DAY_SCHEDULE,
     getDayConfig,
     FOG,
+    CAMPFIRE_FUEL,
     PLAYER,
     WEAPONS,
     WEAPON_ORDER,

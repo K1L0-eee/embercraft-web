@@ -13,6 +13,7 @@
   const {
     getDayConfig,
     FOG,
+    CAMPFIRE_FUEL,
     PLAYER,
     WEAPONS,
     WEAPON_ORDER,
@@ -415,13 +416,53 @@
     return every > 0 && ((player.shotCount || 0) + 1) % every === 0;
   }
 
+  function getCampfireTier(state) {
+    const cf = state.campfire;
+    const fuel = cf && typeof cf.fuel === "number" ? cf.fuel : CAMPFIRE_FUEL.start;
+    if (fuel >= CAMPFIRE_FUEL.highThreshold) return "high";
+    if (fuel >= CAMPFIRE_FUEL.lowThreshold) return "mid";
+    return "low";
+  }
+
   function getCampfireRadius(state) {
     const dayCfg = getDayConfig(state.day);
     let mult = 1.0;
     if (state.phase === "night") mult = FOG.nightShrink;
     else if (state.phase === "dusk") mult = FOG.duskShrink;
+    const tier = getCampfireTier(state);
+    const fuelMult = tier === "high"
+      ? 1.0
+      : (tier === "mid" ? CAMPFIRE_FUEL.midRadiusMult : CAMPFIRE_FUEL.lowRadiusMult);
     const mods = getBuffMods(state);
-    return Math.max(60, Math.round(dayCfg.fogRadius * mult + (mods.lightFlat || 0)));
+    return Math.max(60, Math.round(dayCfg.fogRadius * mult * fuelMult + (mods.lightFlat || 0)));
+  }
+
+  function stokeCampfire(state) {
+    const cf = state.campfire;
+    const p = state.player;
+    const dist = Math.hypot(p.x - cf.x, p.y - cf.y);
+    if (dist > CAMPFIRE_FUEL.interactRadius) {
+      return { ok: false, reason: "too_far" };
+    }
+    const maxFuel = cf.maxFuel || CAMPFIRE_FUEL.max;
+    if (cf.fuel >= maxFuel - 1) {
+      return { ok: false, reason: "full" };
+    }
+    if ((state.inventory.wood || 0) < CAMPFIRE_FUEL.woodCost) {
+      state.events.push({ type: "error", code: "no_wood", message: "木材不足，无法添柴", x: cf.x, y: cf.y - 24 });
+      return { ok: false, reason: "no_wood" };
+    }
+    state.inventory.wood -= CAMPFIRE_FUEL.woodCost;
+    cf.fuel = Math.min(maxFuel, (cf.fuel || 0) + CAMPFIRE_FUEL.woodGain);
+    state.events.push({
+      type: "floating_text",
+      text: `添柴 +${CAMPFIRE_FUEL.woodGain} 燃料`,
+      x: cf.x,
+      y: cf.y - 26,
+      color: "#fb923c"
+    });
+    state.events.push({ type: "stoke_campfire", fuel: cf.fuel });
+    return { ok: true, fuel: cf.fuel };
   }
 
   function getSafeZones(state) {
@@ -534,7 +575,7 @@
       phase: "day",
       phaseTimer: day1.day,
       phaseDuration: day1.day,
-      campfire: { x: campfire.x, y: campfire.y },
+      campfire: { x: campfire.x, y: campfire.y, fuel: CAMPFIRE_FUEL.start, maxFuel: CAMPFIRE_FUEL.max },
       player: {
         x: campfire.x + 28,
         y: campfire.y + 12,
@@ -928,6 +969,13 @@
     }
     if (state.npc && state.npc.visible && state.npc.gachaUnlocked) {
       consider("npc", state.npc.x, state.npc.y, NPC_TALK_RADIUS);
+    }
+    if (state.campfire) {
+      const cf = state.campfire;
+      const maxFuel = cf.maxFuel || CAMPFIRE_FUEL.max;
+      if (cf.fuel < maxFuel - 1 && (state.inventory.wood || 0) >= CAMPFIRE_FUEL.woodCost) {
+        consider("campfire", cf.x, cf.y, CAMPFIRE_FUEL.interactRadius);
+      }
     }
     return best;
   }
@@ -1737,6 +1785,14 @@
     if (state.fogToastCd > 0) state.fogToastCd = Math.max(0, state.fogToastCd - dt);
     if (state.unarmedHintCd > 0) state.unarmedHintCd = Math.max(0, state.unarmedHintCd - dt);
 
+    // SOC 篝火燃料消耗（白天慢 / 黄昏中 / 黑夜快）
+    if (state.campfire && typeof state.campfire.fuel === "number") {
+      const drain = state.phase === "night"
+        ? CAMPFIRE_FUEL.nightDrain
+        : (state.phase === "dusk" ? CAMPFIRE_FUEL.duskDrain : CAMPFIRE_FUEL.dayDrain);
+      state.campfire.fuel = Math.max(0, state.campfire.fuel - drain * dt);
+    }
+
     // 地面危险区（史莱姆粘液）计时
     for (let hi = state.hazards.length - 1; hi >= 0; hi--) {
       state.hazards[hi].ttl -= dt;
@@ -2173,8 +2229,9 @@
         const nx = (p.x - e.x) / dPlayer;
         const ny = (p.y - e.y) / dPlayer;
         const rageMul = (e.kind === "overlord" && e.hp < e.maxHp * 0.5) ? 1.3 : 1;
-        e.vx = nx * e.speed * rageMul * (1 + buffMods.enemySpeedPct);
-        e.vy = ny * e.speed * rageMul * (1 + buffMods.enemySpeedPct);
+        const fuelEnemyMul = getCampfireTier(state) === "low" ? CAMPFIRE_FUEL.lowEnemySpeedMult : 1;
+        e.vx = nx * e.speed * rageMul * fuelEnemyMul * (1 + buffMods.enemySpeedPct);
+        e.vy = ny * e.speed * rageMul * fuelEnemyMul * (1 + buffMods.enemySpeedPct);
         e.x = Math.max(12, Math.min(state.worldSize - 12, e.x + e.vx * dt));
         e.y = Math.max(12, Math.min(state.worldSize - 12, e.y + e.vy * dt));
       }
@@ -2214,6 +2271,8 @@
     canAfford,
     deductResources,
     addResources,
+    getCampfireTier,
+    stokeCampfire,
     getCampfireRadius,
     getSafeZones,
     isInsideSafeZone,

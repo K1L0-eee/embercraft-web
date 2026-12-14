@@ -1337,7 +1337,11 @@
     if (target === "anvil") setAnvilOpen(true);
     else if (target === "workbench") setCraftOpen(true);
     else if (target === "npc") setGachaOpen(true);
-    else setCraftOpen(true);
+    else if (target === "campfire") {
+      Engine.stokeCampfire(state);
+      handleEngineEvents(state.events);
+      syncHud();
+    } else setCraftOpen(true);
   }
 
   /** 半屏浮动摇杆：手指任意位置按下就成为圆心（左半屏=移动，右半屏=瞄准开火） */
