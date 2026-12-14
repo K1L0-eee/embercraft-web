@@ -55,8 +55,35 @@
     cHoldStart: 0
   };
 
+  const CHRONICLE_KEY = "embercraft_chronicle";
+
+  function loadChronicle() {
+    try {
+      const raw = localStorage.getItem(CHRONICLE_KEY);
+      if (raw) {
+        const obj = JSON.parse(raw);
+        if (obj && typeof obj === "object") return obj;
+      }
+    } catch (_err) {}
+    return { runs: 0, lastOutcome: null, lastDeathDay: 0, lastKiller: null };
+  }
+
+  function saveChronicle(outcome, day, killer) {
+    const prev = loadChronicle();
+    const next = {
+      runs: (prev.runs || 0) + 1,
+      lastOutcome: outcome,
+      lastDeathDay: outcome === "victory" ? (day || 5) : (day || 1),
+      lastKiller: killer || null
+    };
+    try { localStorage.setItem(CHRONICLE_KEY, JSON.stringify(next)); } catch (_err) {}
+  }
+
   function newRun(startPlaying) {
-    state = Engine.createGameState(assets.scene, assets.rig, { startPlaying: Boolean(startPlaying) });
+    state = Engine.createGameState(assets.scene, assets.rig, {
+      startPlaying: Boolean(startPlaying),
+      chronicle: loadChronicle()
+    });
     ui.buildKind = null;
     ui.paused = false;
     ui.craftOpen = false;
@@ -99,10 +126,12 @@
       if (ev.type === "achievement") {
         ui.toastQueue.push({ title: ev.title, desc: ev.desc });
       } else if (ev.type === "victory") {
+        saveChronicle("victory", state.day, null);
         setCraftOpen(false);
         setPaused(false);
         showEndModal("victory");
       } else if (ev.type === "defeat") {
+        saveChronicle("defeat", ev.day || state.day, ev.killer || state.lastKiller || null);
         setCraftOpen(false);
         setPaused(false);
         showEndModal("defeat");

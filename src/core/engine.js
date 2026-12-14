@@ -601,8 +601,11 @@
         fade: 0,
         introDone: false,
         gachaTalkDone: false,
+        day5BarkDone: false,
         talkedDay3: false
       },
+      chronicle: opts.chronicle || null,
+      lastKiller: null,
       dialogue: { active: false, id: null, index: 0, lines: [] },
       gacha: { pity: 0, pending: null, nerfs: 0 },
       hazards: [],
@@ -681,10 +684,23 @@
 
   /* ==================== NPC dialogue (SYS-004) ==================== */
 
-  function getNpcScript(scriptId) {
+  function getNpcScript(scriptId, state) {
     const script = NPC_INTRO[scriptId];
     if (!script || !script.length) return null;
-    return script.map((line) => ({ style: line.style, text: line.text }));
+    const lines = script.map((line) => ({ style: line.style, text: line.text }));
+    if (scriptId === "day1" && state && state.chronicle && state.chronicle.runs > 0 && NPC_INTRO.day1Loop) {
+      const ch = state.chronicle;
+      let opener = null;
+      if (ch.lastOutcome === "victory") {
+        opener = NPC_INTRO.day1Loop.victory;
+      } else if (ch.lastKiller && NPC_INTRO.day1Loop[ch.lastKiller]) {
+        opener = NPC_INTRO.day1Loop[ch.lastKiller];
+      } else if (NPC_INTRO.day1Loop.generic) {
+        opener = NPC_INTRO.day1Loop.generic.replace("{day}", String(ch.lastDeathDay || 1));
+      }
+      if (opener) lines[0].text = opener;
+    }
+    return lines;
   }
 
   function isDialogueActive(state) {
@@ -698,7 +714,7 @@
   }
 
   function startDialogue(state, scriptId) {
-    const lines = getNpcScript(scriptId);
+    const lines = getNpcScript(scriptId, state);
     if (!lines) return false;
     state.dialogue = { active: true, id: scriptId, index: 0, lines };
     state.npc.visible = true;
@@ -1692,6 +1708,17 @@
       state.npc.gachaTalkDone = true;
       startDialogue(state, "gacha");
     }
+    // 第五夜前灰鸦轻提示（不暂停世界）
+    if (!state.npc.day5BarkDone && state.day === FINAL_DAY && state.phase === "day" && NPC_INTRO.day5Bark) {
+      state.npc.day5BarkDone = true;
+      state.events.push({
+        type: "floating_text",
+        text: NPC_INTRO.day5Bark,
+        x: state.npc.x,
+        y: state.npc.y - 36,
+        color: "#fbbf24"
+      });
+    }
 
     // Dialogue freezes the world (time keeps breathing for animations, nothing else moves)
     if (isDialogueActive(state)) {
@@ -1884,11 +1911,12 @@
           if (p.hurtTimer <= 0) {
             p.hurtTimer = PLAYER.hurtInvuln;
             p.hp = Math.max(0, p.hp - prj.damage);
+            state.lastKiller = prj.weaponId || "bat";
             if (state.phase === "night") state.nightDamageTaken = true;
-      state.events.push({ type: "player_hurt", damage: prj.damage, x: p.x, y: p.y });
+            state.events.push({ type: "player_hurt", damage: prj.damage, x: p.x, y: p.y });
             if (p.hp <= 0) {
               state.status = "defeat";
-              state.events.push({ type: "defeat", day: state.day });
+              state.events.push({ type: "defeat", day: state.day, killer: state.lastKiller });
               return state;
             }
           }
@@ -2005,11 +2033,12 @@
           if (e.chargeTime > 0 && dPlayer <= e.radius + p.radius + 2 && p.hurtTimer <= 0) {
             p.hurtTimer = PLAYER.hurtInvuln;
             p.hp = Math.max(0, p.hp - e.damage);
+            state.lastKiller = e.kind;
             if (state.phase === "night") state.nightDamageTaken = true;
             state.events.push({ type: "player_hurt", damage: e.damage, x: p.x, y: p.y });
             if (p.hp <= 0) {
               state.status = "defeat";
-              state.events.push({ type: "defeat", day: state.day });
+              state.events.push({ type: "defeat", day: state.day, killer: state.lastKiller });
               return state;
             }
           }
@@ -2035,11 +2064,12 @@
           if (dPlayer <= e.radius + p.radius + 4 && p.hurtTimer <= 0) {
             p.hurtTimer = PLAYER.hurtInvuln;
             p.hp = Math.max(0, p.hp - 6);
+            state.lastKiller = e.kind;
             if (state.phase === "night") state.nightDamageTaken = true;
             state.events.push({ type: "player_hurt", damage: 6, x: p.x, y: p.y });
             if (p.hp <= 0) {
               state.status = "defeat";
-              state.events.push({ type: "defeat", day: state.day });
+              state.events.push({ type: "defeat", day: state.day, killer: state.lastKiller });
               return state;
             }
           }
@@ -2117,11 +2147,12 @@
           if (e.contactAcc >= 0.5) {
             e.contactAcc -= 0.5;
             p.hp = Math.max(0, p.hp - 3);
+            state.lastKiller = e.kind;
             if (state.phase === "night") state.nightDamageTaken = true;
             state.events.push({ type: "player_hurt", damage: 3, x: p.x, y: p.y });
             if (p.hp <= 0) {
               state.status = "defeat";
-              state.events.push({ type: "defeat", day: state.day });
+              state.events.push({ type: "defeat", day: state.day, killer: state.lastKiller });
               return state;
             }
           }
@@ -2129,11 +2160,12 @@
           e.cooldown = e.attackCd;
           p.hurtTimer = PLAYER.hurtInvuln;
           p.hp = Math.max(0, p.hp - e.damage);
+          state.lastKiller = e.kind;
           if (state.phase === "night") state.nightDamageTaken = true;
           state.events.push({ type: "player_hurt", damage: e.damage, x: p.x, y: p.y });
           if (p.hp <= 0) {
             state.status = "defeat";
-            state.events.push({ type: "defeat", day: state.day });
+            state.events.push({ type: "defeat", day: state.day, killer: state.lastKiller });
             return state;
           }
         }
